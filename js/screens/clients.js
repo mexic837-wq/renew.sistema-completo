@@ -1025,6 +1025,55 @@ function _showCallCenterLeadModal(client, allProys, db) {
   document.getElementById('btn-cc-lead-close').addEventListener('click', () => modal.remove());
 }
 
+// ── Plantillas completadas del cliente (sin tener que crear el proyecto) ──
+// Cada plantilla guarda su PDF en adjuntos_oficina o en el nivel superior del cliente.
+const DOCS_CLIENTE = [
+  { keys: ['app_url', 'credit_app_url'], name: 'Aplicación de Crédito', icon: 'fa-credit-card', color: '#3b82f6' },
+  { keys: ['adjunto_id_url', 'id_photo', 'id_photo_url'], name: 'Identificación (Aplicante)', icon: 'fa-id-card', color: '#8b5cf6', image: true },
+  { keys: ['co_applicant_id_url'], name: 'Identificación (Co-aplicante)', icon: 'fa-id-card', color: '#8b5cf6', image: true },
+  { keys: ['orden_trabajo_url'], name: 'Orden de Trabajo', icon: 'fa-wrench', color: '#14b8a6' },
+  { keys: ['contrato_water_url', 'contrato_solar_url', 'contrato_home_url', 'contrato_url'], name: 'Contrato', icon: 'fa-file-signature', color: '#f59e0b' },
+  { keys: ['plantilla_pozo_url'], name: 'Especificaciones de Pozo', icon: 'fa-water', color: '#0ea5e9' },
+  { keys: ['confirmacion_instalacion_url'], name: 'Confirmación de Instalación', icon: 'fa-check', color: '#22c55e' },
+  { keys: ['extras_instalacion_url'], name: 'Extras de Instalación', icon: 'fa-sack-dollar', color: '#f59e0b' },
+  { keys: ['orden_instalacion_url'], name: 'Orden de Instalación', icon: 'fa-screwdriver-wrench', color: '#14b8a6' },
+  { keys: ['recibo_url', 'recibo_vendedor_url', 'recibo_tecnico_url'], name: 'Recibo de Pago', icon: 'fa-receipt', color: '#64748b' },
+];
+
+function _plantillasClienteHtml(client) {
+  const esUrl = (v) => typeof v === 'string' && /^(https?:|\/api\/|\/uploads\/)/.test(v);
+  const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const adj = (client.adjuntos_oficina && !Array.isArray(client.adjuntos_oficina)) ? client.adjuntos_oficina : {};
+  const vistos = new Set();
+  const docs = [];
+  DOCS_CLIENTE.forEach((d) => {
+    d.keys.forEach((k) => {
+      [adj[k], client[k]].forEach((u) => {
+        if (esUrl(u) && !vistos.has(u)) { vistos.add(u); docs.push({ ...d, url: u }); }
+      });
+    });
+  });
+  if (!docs.length) return '';
+
+  return `
+      <div style="margin:16px 24px 0;flex-shrink:0;">
+        <p style="font-size:0.75rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin:0 0 8px;">Plantillas completadas (${docs.length})</p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${docs.map((d) => `
+            <a href="${escAttr(d.url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;text-decoration:none;">
+              <div style="width:36px;height:36px;border-radius:10px;background:${d.color}1a;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <i class="fa-solid ${d.icon}" style="color:${d.color};font-size:0.95rem;"></i>
+              </div>
+              <div style="flex:1;min-width:0;">
+                <p style="margin:0;font-size:0.9rem;font-weight:700;color:var(--text-primary);">${d.name}</p>
+                <p style="margin:0;font-size:0.7rem;color:var(--text-muted);">${d.image ? 'Imagen' : 'PDF'} · Toca para abrir</p>
+              </div>
+              <i class="fa-solid fa-arrow-up-right-from-square" style="color:var(--text-muted);font-size:0.8rem;"></i>
+            </a>`).join('')}
+        </div>
+      </div>`;
+}
+
 // ── Prospecto Info Modal (Minimalist) ────────────────────────
 function _showProspectoModal(client, user, db) {
   const existing = document.getElementById('modal-prospecto-info');
@@ -1082,6 +1131,8 @@ function _showProspectoModal(client, user, db) {
         </div>
         
       </div>
+
+      ${_plantillasClienteHtml(client)}
 
       <!-- Notas -->
       <div style="margin:16px 24px 0;flex-shrink:0;">
