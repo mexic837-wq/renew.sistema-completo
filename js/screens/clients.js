@@ -1144,7 +1144,7 @@ function _showProspectoModal(client, user, db) {
       </div>
 
       <!-- Footer Buttons -->
-      <div style="margin:24px 24px;padding-top:16px;border-top:1px dashed var(--border);display:flex;flex-direction:column;gap:12px;flex-shrink:0;">
+      <div style="position:sticky;bottom:0;margin-top:16px;padding:14px 24px calc(16px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -8px 20px rgba(15,23,42,0.06);display:flex;flex-direction:column;gap:10px;flex-shrink:0;z-index:2;">
         ${client.macro_estado === 'Declinado' 
           ? `
              <div style="background:rgba(239,68,68,0.1); border-left:3px solid #ef4444; padding:12px; border-radius:8px; margin-bottom:4px;">
@@ -1517,11 +1517,22 @@ function _showPipelineSelector(client, user) {
     });
   const isActuallyAdmin = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'manager'].includes(r));
 
+  // Representante por defecto: el que trajo / tiene asignado al cliente (igual que "Rep:" en la tarjeta);
+  // si no hay, quien está creando el proyecto.
+  let repDefId = client.vendedor_asignado_id || client.responsable_id || client.creador_id || client.origen_id;
+  if (repDefId && String(repDefId).includes(',')) repDefId = String(repDefId).split(',')[0].trim();
+  let repDef = activeWorkers.find(w => String(w.id) === String(repDefId));
+  if (!repDef) {
+    const nom = String(client.vendedor_asignado_nombre || client.origen_nombre || '').trim().toLowerCase();
+    if (nom) repDef = activeWorkers.find(w => `${w.nombre || ''} ${w.apellido || ''}`.trim().toLowerCase() === nom);
+  }
+  const repSelId = String(repDef ? repDef.id : user.id);
+
   const repsHTML = `
     <div style="margin-bottom: 20px;">
       <label style="display:block; font-size:0.8rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:8px;">Representante Asignado</label>
       <select id="pip-selector-rep" style="width:100%; padding:12px; border-radius:12px; background:var(--surface-alt); border:1px solid var(--border); color:var(--text-primary); font-size:0.95rem; outline:none;">
-        ${activeWorkers.map(w => `<option value="${w.id}" ${w.id === user.id ? 'selected' : ''}>${w.nombre} ${w.apellido || ''}</option>`).join('')}
+        ${activeWorkers.map(w => `<option value="${w.id}" ${String(w.id) === repSelId ? 'selected' : ''}>${w.nombre} ${w.apellido || ''}</option>`).join('')}
       </select>
     </div>
   `;
