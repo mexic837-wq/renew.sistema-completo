@@ -271,9 +271,9 @@ export async function renderClients() {
           btn.innerHTML = '<i class="fa-solid fa-grip-vertical"></i>Vista Kanban';
           btn.style.cssText += ';display:inline-flex;align-items:center;justify-content:center;gap:5px;';
         } else if (tabKey === 'declinados') {
-          btn.textContent = 'Declinados';
+          btn.textContent = 'Declinado';
         } else {
-          btn.textContent = { prospectos: 'Prospectos', clientes: 'Clientes en Proceso', cerrados: 'Clientes Cerrados' }[tabKey] || btn.textContent;
+          btn.textContent = { prospectos: 'Prospecto', clientes: 'Cliente', cerrados: 'Cerrado' }[tabKey] || btn.textContent;
         }
       }
 
@@ -529,16 +529,16 @@ async function _renderList(user, container) {
   
   if (btnPros) {
       if (isTecnico) btnPros.innerHTML = (t('clients_tab_prospects_tech') || 'Nuevas Citas') + ` <span style="font-size:0.8em;opacity:0.8">(${countProspectos})</span>`;
-      else btnPros.innerHTML = `Prospectos <span style="font-size:0.8em;opacity:0.8">(${countProspectos})</span>`;
+      else btnPros.innerHTML = `Prospecto <span style="font-size:0.8em;opacity:0.8">(${countProspectos})</span>`;
   }
   if (btnCli) {
       if (isTecnico) btnCli.innerHTML = (t('clients_tab_clients_tech') || 'Citas Cerradas') + ` <span style="font-size:0.8em;opacity:0.8">(${countClientes})</span>`;
-      else btnCli.innerHTML = `Clientes en Proceso <span style="font-size:0.8em;opacity:0.8">(${countClientes})</span>`;
+      else btnCli.innerHTML = `Cliente <span style="font-size:0.8em;opacity:0.8">(${countClientes})</span>`;
   }
   const btnCer = document.querySelector('[data-clients-tab="cerrados"]');
-  if (btnCer) btnCer.innerHTML = `Clientes Cerrados <span style="font-size:0.8em;opacity:0.8">(${countCerrados})</span>`;
+  if (btnCer) btnCer.innerHTML = `Cerrado <span style="font-size:0.8em;opacity:0.8">(${countCerrados})</span>`;
   if (btnDec) {
-      btnDec.innerHTML = `Declinados <span style="font-size:0.8em;opacity:0.8">(${countDeclinados})</span>`;
+      btnDec.innerHTML = `Declinado <span style="font-size:0.8em;opacity:0.8">(${countDeclinados})</span>`;
   }
   // ---------------------------------------------
 
@@ -588,6 +588,27 @@ async function _renderList(user, container) {
       return currentClientsTab === 'cerrados' ? esCerrado(clientProjects) : !esCerrado(clientProjects);
     });
   }
+
+  // Orden en todas las pestañas (y en el Kanban): del más reciente al más viejo,
+  // según la fecha en que se agregó o en que cambió de estado por última vez.
+  const ahoraMas1d = Date.now() + 86400000;
+  const aMs = (v) => {
+    if (!v) return 0;
+    const s = String(v);
+    const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T12:00:00' : s).getTime();
+    return isNaN(t) || t > ahoraMas1d ? 0 : t; // se ignoran fechas futuras (citas, instalaciones)
+  };
+  const fechaActividad = (c) => {
+    const adj = c.adjuntos_oficina && typeof c.adjuntos_oficina === 'object' ? c.adjuntos_oficina : {};
+    let max = Math.max(aMs(c.created_at), aMs(c.fecha_registro), aMs(c.fecha_conversion), aMs(c.fecha_cierre), aMs(c.updated_at), aMs(adj.fecha_declinado), aMs(adj.fecha_estado));
+    (projectsByClient.get(c.id) || []).forEach(p => {
+      if (activePipelineObj && String(p.pipeline_id) !== String(activePipelineObj.id)) return;
+      max = Math.max(max, aMs(p.created_at), aMs(p.fecha), aMs(p.fecha_cierre), aMs(p.updated_at));
+    });
+    return max;
+  };
+  const actividad = new Map(filtered.map(c => [c.id, fechaActividad(c)]));
+  filtered.sort((a, b) => (actividad.get(b.id) || 0) - (actividad.get(a.id) || 0));
 
   console.log('Rendering list for technician:', isTecnico, 'Found:', filtered.length, 'records');
 
@@ -1278,9 +1299,11 @@ function _showProspectoModal(client, user, db) {
         modal.remove();
         try {
           const { updateClientMaestro } = await import('../api.js');
+          const adjPrev = client.adjuntos_oficina && typeof client.adjuntos_oficina === 'object' ? client.adjuntos_oficina : {};
           await updateClientMaestro(client.id, { 
             macro_estado: 'Declinado', 
-            motivo_declinado: motivo 
+            motivo_declinado: motivo,
+            adjuntos_oficina: { ...adjPrev, fecha_declinado: new Date().toISOString() }
           });
           import('../components/toast.js').then(m => m.showToast('Prospecto declinado', 'success'));
           // Reload view
