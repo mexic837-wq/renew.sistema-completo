@@ -521,6 +521,15 @@ window.returnFromDetail = function() {
   [80, 350, 800].forEach(ms => setTimeout(restore, ms));
 };
 
+// Tipo de skeleton que se muestra al entrar a cada pantalla
+const SKELETON_TIPO = {
+  dashboard: 'grid', hub: 'grid', menu: 'grid', academy: 'grid', catalogo: 'grid',
+  'new-client': 'form', detail: 'form', 'credit-app': 'form', 'work-order': 'form', 'contract-app': 'form',
+  'confirmacion-instalacion': 'form', 'plantilla-pozo': 'form', 'extras-instalacion': 'form', plantillas: 'form',
+  'mi-calendario': 'calendar', 'mi-mapa': 'map'
+};
+let _ultimaPantalla = null;
+
 export function navigate(screen, param = null) {
   // Auth guard
   const user = getCurrentUser();
@@ -556,6 +565,12 @@ export function navigate(screen, param = null) {
   const target = document.getElementById(`screen-${screen}`);
   if (!target) return;
   target.classList.add('active');
+
+  // Skeleton loading al cambiar de pantalla (no en el login ni al re-renderizar la misma)
+  if (screen !== 'login' && screen !== _ultimaPantalla && window.RenewSkeleton) {
+    window.RenewSkeleton.show(target, SKELETON_TIPO[screen] || 'list');
+  }
+  _ultimaPantalla = screen;
 
   // Render screen content
   switch (screen) {

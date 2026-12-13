@@ -3223,9 +3223,21 @@ window.showProblemModal = (proyId) => {
     document.body.appendChild(m);
 };
 
+// Skeleton loading al cambiar de sección (no al re-renderizar la misma sección)
+let _ultimaVistaSkeleton = null;
+const SKELETON_VISTA = {
+  kanban: 'kanban', calendario: 'calendar', 'rendimiento-global': 'grid', academia: 'grid',
+  constructor: 'list', roles: 'list', 'chats-agente': 'list', whatsapp: 'list', marketing: 'grid'
+};
+
 window.renderView = async function renderView() {
   let db = getDB();
   if (!db) return; // Wait for initDB if called too early
+
+  if (state.activeView !== _ultimaVistaSkeleton && window.RenewSkeleton && UI.canvas) {
+    window.RenewSkeleton.show(UI.canvas, SKELETON_VISTA[state.activeView] || 'table', { zIndex: 45 });
+  }
+  _ultimaVistaSkeleton = state.activeView;
   
   // Clear contextual controls from previous view
   const viewControls = document.getElementById('view-context-controls');
