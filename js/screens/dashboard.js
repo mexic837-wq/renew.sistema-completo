@@ -801,8 +801,8 @@ export function _renderToolsForPipeline(user, activeUnit) {
       icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>`,
       action: () => { window.location.href = 'admin.html'; }, delay: '0.24s'
     } : null,
-    ((user.permisos && 'app_adelantos' in user.permisos) ? user.permisos.app_adelantos : !isAdmin) ? {
-      name: 'Mis Adelantos', tag: 'RRHH',
+    ((user.permisos && 'app_adelantos' in user.permisos) ? user.permisos.app_adelantos : true) ? {
+      name: allRoles.some(r => ['admin', 'administrador', 'administrator', 'ceo'].includes(r)) ? 'Adelantos' : 'Mis Adelantos', tag: 'RRHH',
       gradient: 'linear-gradient(90deg,#0ea5e9,#2563eb)',
       iconBg: 'rgba(14,165,233,0.12)', iconColor: '#0ea5e9',
       icon: `<i class="fa-solid fa-hand-holding-dollar"></i>`,
