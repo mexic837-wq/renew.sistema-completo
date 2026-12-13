@@ -235,6 +235,7 @@ export async function renderClients() {
       deptContainer.querySelectorAll('.dept-filter-pill').forEach(pill => {
         pill.addEventListener('click', () => {
           activeDeptFilter = pill.dataset.dept === 'Todos' ? 'Todos' : 'Renew ' + pill.dataset.dept;
+          _skeletonLista(document.getElementById('lista-clientes-movil'), currentClientsTab);
           renderClients(); 
         });
       });
@@ -284,6 +285,7 @@ export async function renderClients() {
         document.querySelectorAll('[data-clients-tab]').forEach(b => b.classList.remove('active'));
         fresh.classList.add('active');
         currentClientsTab = fresh.dataset.clientsTab;
+        _skeletonLista(container, currentClientsTab);
         // Kanban manages its own padding internally
         if (currentClientsTab === 'kanban') {
           container.classList.remove('px-4');
@@ -358,6 +360,15 @@ export async function renderClients() {
 }
 
 // ── Render client/prospect list ──────────────────────────────
+// Skeleton loading al cambiar de pestaña (Prospecto, Cliente, Cerrado, Declinado, Kanban) o de unidad
+function _skeletonLista(container, tab) {
+  if (!container || !window.RenewSkeleton) return;
+  window.RenewSkeleton.show(container, tab === 'kanban' ? 'kanban' : 'list', {
+    clave: 'clients-tab:' + tab,
+    revisar: () => currentClientsTab === tab && !!document.querySelector('#screen-clients.active')
+  });
+}
+
 async function _renderList(user, container) {
   const todosClientes = await getClientesMaestro(true);
   const db = getDB();
@@ -589,26 +600,40 @@ async function _renderList(user, container) {
     });
   }
 
-  // Orden en todas las pestañas (y en el Kanban): del más reciente al más viejo,
-  // según la fecha en que se agregó o en que cambió de estado por última vez.
-  const ahoraMas1d = Date.now() + 86400000;
+  // Orden en todas las pestañas (y en el Kanban): del más reciente al más viejo, según
+  // la fecha en que el cliente entró a su etapa actual. Es la misma fecha que se muestra
+  // en la tarjeta, para que el orden siempre coincida con lo que se ve:
+  //   Prospecto → cuando se agregó · Cliente → cuando se creó su proyecto
+  //   Cerrado → cuando se cerró     · Declinado → cuando se declinó
   const aMs = (v) => {
     if (!v) return 0;
     const s = String(v);
     const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T12:00:00' : s).getTime();
-    return isNaN(t) || t > ahoraMas1d ? 0 : t; // se ignoran fechas futuras (citas, instalaciones)
+    return isNaN(t) ? 0 : t;
   };
-  const fechaActividad = (c) => {
+  const fechaAgregado = (c) => c.fecha || c.fecha_inicio || c.fecha_registro || c.created_at || null;
+  const masReciente = (vals) => vals.filter(Boolean).reduce((m, v) => (aMs(v) > aMs(m) ? v : m), null);
+  const etapaDe = (c) => {
+    if (c.macro_estado === 'Declinado') return 'declinado';
+    const ps = proyectosDelFiltro(projectsByClient.get(c.id) || []);
+    if (!ps.length) return 'prospecto';
+    return esCerrado(projectsByClient.get(c.id) || []) ? 'cerrado' : 'cliente';
+  };
+  // Devuelve { fecha, etiqueta } de la etapa actual del cliente
+  const fechaEtapa = (c) => {
+    const ps = proyectosDelFiltro(projectsByClient.get(c.id) || []);
     const adj = c.adjuntos_oficina && typeof c.adjuntos_oficina === 'object' ? c.adjuntos_oficina : {};
-    let max = Math.max(aMs(c.created_at), aMs(c.fecha_registro), aMs(c.fecha_conversion), aMs(c.fecha_cierre), aMs(c.updated_at), aMs(adj.fecha_declinado), aMs(adj.fecha_estado));
-    (projectsByClient.get(c.id) || []).forEach(p => {
-      if (activePipelineObj && String(p.pipeline_id) !== String(activePipelineObj.id)) return;
-      max = Math.max(max, aMs(p.created_at), aMs(p.fecha), aMs(p.fecha_cierre), aMs(p.updated_at));
-    });
-    return max;
+    // En la pestaña Prospecto todos se muestran como prospecto (aunque tengan proyecto en otra unidad)
+    const etapa = currentClientsTab === 'prospectos' && !isTecnico ? 'prospecto' : etapaDe(c);
+    let fecha = null, etiqueta = '';
+    if (etapa === 'declinado') { fecha = adj.fecha_declinado; etiqueta = 'Declinado: '; }
+    else if (etapa === 'cerrado') { fecha = masReciente(ps.map(p => p.fecha_cierre)) || c.fecha_cierre; etiqueta = 'Cerrado: '; }
+    else if (etapa === 'cliente') { fecha = masReciente(ps.map(p => p.created_at || p.fecha)) || c.fecha_conversion; etiqueta = 'Cliente desde: '; }
+    if (!fecha) { fecha = fechaAgregado(c); etiqueta = etapa === 'declinado' ? 'Declinado: ' : ''; }
+    return { fecha, etiqueta };
   };
-  const actividad = new Map(filtered.map(c => [c.id, fechaActividad(c)]));
-  filtered.sort((a, b) => (actividad.get(b.id) || 0) - (actividad.get(a.id) || 0));
+  const fechasEtapa = new Map(filtered.map(c => [c.id, fechaEtapa(c)]));
+  filtered.sort((a, b) => aMs(fechasEtapa.get(b.id)?.fecha) - aMs(fechasEtapa.get(a.id)?.fecha));
 
   console.log('Rendering list for technician:', isTecnico, 'Found:', filtered.length, 'records');
 
@@ -751,10 +776,10 @@ async function _renderList(user, container) {
     }
 
     const dateOptions = { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-    const fechaDecl = c.macro_estado === 'Declinado' && c.adjuntos_oficina && typeof c.adjuntos_oficina === 'object' ? c.adjuntos_oficina.fecha_declinado : null;
-    const fechaCard = fechaDecl || c.fecha || c.fecha_inicio || null;
+    const etapaCard = fechasEtapa.get(c.id) || { fecha: c.fecha || c.fecha_inicio || null, etiqueta: '' };
+    const fechaCard = etapaCard.fecha ? String(etapaCard.fecha) : null;
     const dateStr = fechaCard
-      ? (fechaDecl ? 'Declinado: ' : '') + new Date(fechaCard.length === 10 ? fechaCard + 'T12:00:00' : fechaCard).toLocaleString('en-US', fechaCard.length === 10 ? { year: 'numeric', month: 'numeric', day: 'numeric' } : dateOptions)
+      ? etapaCard.etiqueta + new Date(fechaCard.length === 10 ? fechaCard + 'T12:00:00' : fechaCard).toLocaleString('en-US', fechaCard.length === 10 ? { year: 'numeric', month: 'numeric', day: 'numeric' } : dateOptions)
       : 'Sin fecha';
     const targetId = proy ? proy.id : null;
 

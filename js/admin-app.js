@@ -3396,29 +3396,34 @@ window.renderView = async function renderView() {
         });
     }
     
-    // Orden: del más reciente al más viejo, según la fecha en que se agregó
-    // o en que cambió de estado por última vez (igual que la pantalla Clientes de la app).
-    const ahoraMas1d = Date.now() + 86400000;
+    // Orden: del más reciente al más viejo, según la fecha en que el cliente entró a su
+    // etapa actual (igual que la pantalla Clientes de la app):
+    //   Prospecto → cuando se agregó · Cliente → cuando se creó su proyecto
+    //   Cerrado → cuando se cerró     · Declinado → cuando se declinó
+    const { isProjectFinished: _terminado } = await import('./api.js');
     const aMs = (v) => {
         if (!v) return 0;
         const s = String(v);
         const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T12:00:00' : s).getTime();
-        return isNaN(t) || t > ahoraMas1d ? 0 : t; // se ignoran fechas futuras (citas, instalaciones)
+        return isNaN(t) ? 0 : t;
     };
+    const masReciente = (vals) => vals.filter(Boolean).reduce((m, v) => (aMs(v) > aMs(m) ? v : m), null);
     const proysPorCliente = new Map();
     allProys.forEach(p => {
         if (!p.cliente_id) return;
         if (!proysPorCliente.has(p.cliente_id)) proysPorCliente.set(p.cliente_id, []);
         proysPorCliente.get(p.cliente_id).push(p);
     });
-    const actividad = new Map(clientesFiltrados.map(c => {
+    const fechaEtapa = (c) => {
+        const ps = proysPorCliente.get(c.id) || [];
         const adj = c.adjuntos_oficina && typeof c.adjuntos_oficina === 'object' ? c.adjuntos_oficina : {};
-        let max = Math.max(aMs(c.created_at), aMs(c.fecha_registro), aMs(c.fecha_conversion), aMs(c.fecha_cierre), aMs(c.updated_at), aMs(adj.fecha_declinado), aMs(adj.fecha_estado));
-        (proysPorCliente.get(c.id) || []).forEach(p => {
-            max = Math.max(max, aMs(p.created_at), aMs(p.fecha), aMs(p.fecha_cierre), aMs(p.updated_at));
-        });
-        return [c.id, max];
-    }));
+        let f = null;
+        if (c.macro_estado === 'Declinado') f = adj.fecha_declinado;
+        else if (ps.length && ps.every(p => _terminado(p, db))) f = masReciente(ps.map(p => p.fecha_cierre)) || c.fecha_cierre;
+        else if (ps.length) f = masReciente(ps.map(p => p.created_at || p.fecha)) || c.fecha_conversion;
+        return aMs(f || c.fecha || c.fecha_inicio || c.fecha_registro || c.created_at);
+    };
+    const actividad = new Map(clientesFiltrados.map(c => [c.id, fechaEtapa(c)]));
     // Copia: no reordenar la lista original de la base local
     clientesFiltrados = clientesFiltrados.slice().sort((a, b) => (actividad.get(b.id) || 0) - (actividad.get(a.id) || 0));
 

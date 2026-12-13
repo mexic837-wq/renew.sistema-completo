@@ -306,7 +306,8 @@
         var top = Math.max(r.top, 0);
         var left = Math.max(r.left, 0);
         var right = Math.min(r.right, window.innerWidth);
-        var bottom = Math.min(r.bottom > top + 40 ? r.bottom : window.innerHeight, window.innerHeight);
+        // Siempre hasta el final de la ventana: aunque el contenido actual sea corto, la sección nueva puede ser larga
+        var bottom = window.innerHeight;
         ov.style.top = top + 'px';
         ov.style.left = left + 'px';
         ov.style.width = Math.max(right - left, 0) + 'px';
