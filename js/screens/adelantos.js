@@ -8,7 +8,7 @@
 import { getDB, getCurrentUser, saveGranular, deleteRecord, uploadFile } from '../api.js';
 
 // Solo estos rangos administran adelantos
-const ROLES_GESTION = ['admin', 'administrador', 'administrator', 'ceo'];
+const ROLES_GESTION = ['admin', 'administrador', 'ceo']; // igual que ROLES_ADMIN en server.js
 
 const esPagado = (a) => a.status === 'Solventado' || a.status === 'Pagado';
 const money = (n) => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

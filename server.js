@@ -180,6 +180,28 @@ function requiereSesion({ soloAdmin = false } = {}) {
 
 const esAdmin = (u) => ROLES_ADMIN.test(rolesTexto(u));
 
+// Sesión opcional: devuelve el usuario activo del pase (si lo hay y es válido) o null.
+// Se usa en lecturas que no deben romperse sin sesión, pero que filtran datos privados.
+async function usuarioOpcional(req) {
+    try {
+        const cab = req.headers.authorization || '';
+        const token = cab.startsWith('Bearer ') ? cab.slice(7) : String(req.query.t || '');
+        if (!token) return null;
+        const datos = jwt.verify(token, AUTH_SECRET);
+        const { data: u } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended').eq('id', datos.sub).maybeSingle();
+        return u && !u.is_suspended ? u : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// Préstamos y adelantos: Admin/CEO ven todos; cada trabajador solo los suyos; sin sesión, ninguno.
+function filtrarAdelantos(lista, sesion) {
+    if (!sesion) return [];
+    if (esAdmin(sesion)) return lista;
+    return lista.filter(a => String(a.trabajador_id) === String(sesion.id));
+}
+
 // Reglas al guardar usuarios desde una sesión que no es Admin/CEO:
 // - Nadie se cambia (ni le cambia a otro) el rol, la suspensión o los permisos.
 // - Su propio perfil sí lo puede editar, incluida su contraseña.
@@ -217,6 +239,7 @@ const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma'];
 function tablaProhibida(table, sesion) {
     if (TABLAS_SOLO_SERVIDOR.includes(table)) return 'Esta tabla no se puede modificar desde la app';
     if (table === 'usuarios' && !esAdmin(sesion)) return 'Solo Admin o CEO pueden borrar usuarios';
+    if (table === 'rrhh_adelantos' && !esAdmin(sesion)) return 'Solo Admin o CEO pueden gestionar adelantos';
     return null;
 }
 
@@ -299,7 +322,10 @@ app.get('/api/db', async (req, res) => {
             'rrhh_adelantos', 'admin_roles'
         ];
         
-        const results = await Promise.all(tables.map(t => fetchWithTimeout(t)));
+        const [results, sesion] = await Promise.all([
+            Promise.all(tables.map(t => fetchWithTimeout(t))),
+            usuarioOpcional(req)
+        ]);
         
         const maxId = (arr, prefix) => {
             if (!arr || !arr.length) return `${prefix}1`;
@@ -456,7 +482,7 @@ app.get('/api/db', async (req, res) => {
                 ...m,
                 image_url: fixUrl(m.image_url)
             })),
-            rrhh_adelantos:          results[19].data || [],
+            rrhh_adelantos:          filtrarAdelantos(results[19].data || [], sesion),
             Admin_Roles:             results[20].data || [],
             // Compute counters dynamically from real data — avoids collision bugs
             Counters: {
@@ -1238,7 +1264,8 @@ app.post('/api/db', requiereSesion(), async (req, res) => {
             syncTasks.push(supabase.from('partners_directorio').upsert(mappedPrv, { onConflict: 'id' }));
         }
 
-        if (db.rrhh_adelantos?.length) {
+        // Adelantos: solo Admin/CEO pueden escribirlos
+        if (db.rrhh_adelantos?.length && esAdmin(req.usuario)) {
             const cleanAdelantos = db.rrhh_adelantos.map(a => ({
                 id: a.id,
                 trabajador_id: a.trabajador_id || null,
@@ -1422,6 +1449,7 @@ app.post('/api/upsert', requiereSesion(), async (req, res) => {
             return res.status(400).json({ error: 'Formato incorrecto. Se requiere "table" y un array "records".' });
         }
         if (TABLAS_SOLO_SERVIDOR.includes(table)) return res.status(403).json({ error: 'Esta tabla no se puede modificar desde la app' });
+        if (table === 'rrhh_adelantos' && !esAdmin(req.usuario)) return res.status(403).json({ error: 'Solo Admin o CEO pueden gestionar adelantos' });
         
         console.log(`[SUPABASE GRANULAR] Upserting ${records.length} records into ${table}...`);
         

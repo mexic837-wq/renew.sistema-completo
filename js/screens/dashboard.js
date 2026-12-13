@@ -802,7 +802,7 @@ export function _renderToolsForPipeline(user, activeUnit) {
       action: () => { window.location.href = 'admin.html'; }, delay: '0.24s'
     } : null,
     ((user.permisos && 'app_adelantos' in user.permisos) ? user.permisos.app_adelantos : true) ? {
-      name: allRoles.some(r => ['admin', 'administrador', 'administrator', 'ceo'].includes(r)) ? 'Adelantos' : 'Mis Adelantos', tag: 'RRHH',
+      name: allRoles.some(r => ['admin', 'administrador', 'ceo'].includes(r)) ? 'Adelantos' : 'Mis Adelantos', tag: 'RRHH',
       gradient: 'linear-gradient(90deg,#0ea5e9,#2563eb)',
       iconBg: 'rgba(14,165,233,0.12)', iconColor: '#0ea5e9',
       icon: `<i class="fa-solid fa-hand-holding-dollar"></i>`,
