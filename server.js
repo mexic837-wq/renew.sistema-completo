@@ -2780,6 +2780,65 @@ app.post('/api/generar-orden', async (req, res) => {
 // Permite que enlaces independientes (Vercel / n8n) sincronicen automáticamente prospectos,
 // proyectos dinámicos, PDFs y fotos de ID en Renew OS según las plantillas del sistema.
 // Acepta tanto /api/webhook/formulario-externo como /api/webhook/formulario
+// Aplicación de crédito → el cliente pasa a "En Proceso" con un proyecto en la FASE 1 del pipeline
+// de su unidad (Water / Home). Si ya tiene un proyecto en ese pipeline, no se crea otro ni se mueve.
+// Si la fase 1 tiene un campo de tipo "Aplicación de Crédito", se llena con el PDF (sin avanzar de fase).
+async function crearProyectoFase1PorCredito({ clienteId, dept, responsableId, responsableNombre, pdfUrl, fechaIso, origen }) {
+    const { data: pipelines } = await supabase.from('admin_pipelines').select('*');
+    const clave = String(dept || 'Renew Water').toLowerCase().replace('renew ', '');
+    const pip = (pipelines || []).find(p => String(p.nombre || '').trim().toLowerCase() === String(dept || '').toLowerCase())
+        || (pipelines || []).find(p => String(p.nombre || '').toLowerCase().includes(clave))
+        || (pipelines || []).find(p => p.id === 'pip_water');
+    if (!pip) throw new Error(`No existe el pipeline de ${dept}`);
+
+    const { data: existentes } = await supabase.from('proyectos_dinamicos').select('id, fase_id').eq('cliente_id', clienteId).eq('pipeline_id', pip.id);
+    if (existentes && existentes.length) return { creado: false, proyectoId: existentes[0].id, pipelineId: pip.id, faseId: existentes[0].fase_id };
+
+    const { data: fases } = await supabase.from('admin_fases').select('*').eq('pipeline_id', pip.id).order('orden', { ascending: true });
+    const fase1 = (fases || [])[0];
+    if (!fase1) throw new Error(`El pipeline ${pip.nombre} no tiene fases`);
+
+    const fecha = fechaIso || new Date().toISOString();
+    const proyectoId = `proy_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`;
+    const nuevo = {
+        id: proyectoId,
+        cliente_id: clienteId,
+        pipeline_id: pip.id,
+        fase_id: fase1.id,
+        responsable_id: responsableId || null,
+        fecha: fecha.split('T')[0],
+        created_at: fecha,
+        estado: 'Activo',
+        ultima_actividad: new Date().toISOString(),
+        ultima_actividad_label: 'Aplicación de Crédito Recibida',
+        colaboradores: [],
+        discusion: [{
+            id: `disc_${Date.now()}`,
+            autor: responsableNombre || 'Sistema',
+            fecha: new Date().toISOString(),
+            mensaje: `Proyecto iniciado en ${fase1.nombre} por Aplicación de Crédito (${origen || 'sistema'}).`
+        }]
+    };
+    let { error } = await supabase.from('proyectos_dinamicos').insert([nuevo]);
+    if (error && String(error.message || '').includes('created_at')) {
+        delete nuevo.created_at; // la tabla no tiene esa columna: se usa "fecha"
+        ({ error } = await supabase.from('proyectos_dinamicos').insert([nuevo]));
+    }
+    if (error) throw error;
+
+    if (pdfUrl) {
+        const { data: campos } = await supabase.from('admin_campos_formulario').select('id, tipo').eq('fase_id', fase1.id);
+        const campo = (campos || []).find(c => /cr[eé]dito/i.test(c.tipo || ''));
+        if (campo) {
+            await supabase.from('respuestas_dinamicas').upsert({
+                id: `resp_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+                proyecto_id: proyectoId, campo_id: campo.id, valor: pdfUrl
+            }, { onConflict: 'id' });
+        }
+    }
+    return { creado: true, proyectoId, pipelineId: pip.id, faseId: fase1.id };
+}
+
 const handlerFormularioExterno = async (req, res) => {
     try {
         console.log('[WEBHOOK-SYNC] Recibida petición de sincronización de formulario externo...');
@@ -3027,8 +3086,10 @@ const handlerFormularioExterno = async (req, res) => {
                 adjuntos_oficina: adjuntos,
                 departamentos_activos: depts,
                 departamento: resolvedDept,
-                estado: isWorkOrder ? 'En Proceso' : (existingCli.estado || 'Lead'),
-                macro_estado: isWorkOrder ? 'Clientes' : (existingCli.macro_estado || 'Prospectos')
+                // Orden de trabajo y aplicación de crédito: el cliente pasa a "En Proceso"
+                // (un declinado/cancelado que vuelve a aplicar también se reactiva)
+                estado: 'En Proceso',
+                macro_estado: isWorkOrder ? 'Clientes' : 'En Proceso'
             };
             if (!isWorkOrder && pdfUrl) updateData.credit_app_url = pdfUrl;
             if (idPhotoUrl) {
@@ -3059,8 +3120,8 @@ const handlerFormularioExterno = async (req, res) => {
                 state_id: stateId,
                 dob: dob,
                 empresa: '',
-                estado: isWorkOrder ? 'En Proceso' : 'Lead',
-                macro_estado: isWorkOrder ? 'Clientes' : 'Prospectos',
+                estado: 'En Proceso',
+                macro_estado: isWorkOrder ? 'Clientes' : 'En Proceso',
                 fecha: todayDate,
                 fecha_inicio: nowIso,
                 departamento: resolvedDept,
@@ -3084,7 +3145,8 @@ const handlerFormularioExterno = async (req, res) => {
         }
 
         // 6. Lógica de Proyecto según el tipo de formulario:
-        // - Aplicación de Crédito: SE QUEDA COMO PROSPECTO (sin proyecto en Kanban aún). La aplicación queda vinculada en su perfil para que cuando sea aprobada, se comience el proyecto.
+        // - Aplicación de Crédito: pasa a EN PROCESO, con su proyecto en la FASE 1 del pipeline
+        //   (si ya tiene un proyecto en ese pipeline, se deja donde está).
         // - Orden de Trabajo: CLIENTE APROBADO (crea o avanza el proyecto en proyectos_dinamicos en la fase de Orden de Trabajo).
         let proyecto = null;
         let proyectoId = null;
@@ -3196,7 +3258,12 @@ const handlerFormularioExterno = async (req, res) => {
                 }
             }
         } else {
-            console.log(`[WEBHOOK-SYNC] Aplicación de Crédito guardada exitosamente como Prospecto (sin proyecto en Kanban). Cliente: ${clienteId}`);
+            const r = await crearProyectoFase1PorCredito({
+                clienteId, dept: resolvedDept, responsableId, responsableNombre, pdfUrl,
+                fechaIso: nowIso, origen: 'enlace independiente'
+            });
+            proyectoId = r.proyectoId; pipelineId = r.pipelineId; targetFaseId = r.faseId;
+            console.log(`[WEBHOOK-SYNC] Aplicación de Crédito → En Proceso. Cliente: ${clienteId} | Proyecto: ${proyectoId} (${r.creado ? 'nuevo, fase 1' : 'ya existía'})`);
         }
 
         console.log(`[WEBHOOK-SYNC] Sincronización exitosa | Cliente: ${clienteId} | Proyecto: ${proyectoId}`);

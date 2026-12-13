@@ -112,9 +112,10 @@ window.addEventListener('message', async (e) => {
               state_id,
               departamentos_activos: [resolvedDept]
           };
-          // pipelineName defaults to resolvedDept if Work Order, null if Credit App (just Prospect)
-          const pipelineToCreate = isWorkOrder ? resolvedDept : null;
-          const newProyRes = await createDynamicDeal({ cliente: newCliObj, respuestas: {}, pipelineName: pipelineToCreate });
+          // Orden de trabajo y Aplicación de Crédito: se crea el proyecto en la fase 1 del pipeline
+          // (el cliente pasa directo a "En Proceso" en vez de quedar como Prospecto)
+          const newProyRes = await createDynamicDeal({ cliente: newCliObj, respuestas: {}, pipelineName: resolvedDept });
+          if (!isWorkOrder) window.__rsCreditoProyectoNuevo = newProyRes && newProyRes.id;
           
           if (newProyRes && newProyRes.id) {
               proyectoId = newProyRes.id;
@@ -126,6 +127,31 @@ window.addEventListener('message', async (e) => {
           } else {
               throw new Error("No se pudo auto-crear el registro para el nuevo cliente.");
           }
+      } else if (!proyectoId && !isWorkOrder && clienteId) {
+        // Aplicación de Crédito sobre un cliente ya existente sin proyecto en esa unidad:
+        // pasa a "En Proceso" con un proyecto nuevo en la fase 1
+        const cli = (db.Clientes_Maestro || []).find(c => String(c.id) === String(clienteId));
+        const businessSelection = formData?.ca_business_section || 'Renew Water';
+        const dept = businessSelection === 'Home Improvment' ? 'Renew Home' : 'Renew Water';
+        const pip = (db.Admin_Pipelines || []).find(p => String(p.nombre || '').trim().toLowerCase() === dept.toLowerCase());
+        const yaTiene = pip && (db.Proyectos_Dinamicos || []).some(p => String(p.cliente_id) === String(clienteId) && String(p.pipeline_id) === String(pip.id));
+        if (cli && pip && !yaTiene) {
+          // createDynamicDeal reasigna el vendedor a quien envía: se conserva el que ya tenía el cliente
+          const vendPrev = { id: cli.vendedor_asignado_id, nombre: cli.vendedor_asignado_nombre };
+          const nuevo = await createDynamicDeal({ cliente_id: clienteId, respuestas: {}, pipelineName: dept, responsable_id: vendPrev.id || undefined });
+          if (vendPrev.id) {
+            cli.vendedor_asignado_id = vendPrev.id;
+            cli.vendedor_asignado_nombre = vendPrev.nombre;
+          }
+          if (cli.macro_estado === 'Declinado' || /prospect/i.test(cli.macro_estado || '')) cli.macro_estado = 'En Proceso';
+          cli.estado = 'En Proceso';
+          const { saveGranular: sgCli } = await import('./api.js');
+          await sgCli('clientes_maestro', [cli]);
+          if (nuevo && nuevo.id) {
+            proyectoId = nuevo.id;
+            window.__rsCreditoProyectoNuevo = nuevo.id;
+          }
+        }
       } else if (!proyectoId) {
         console.warn('[APP] No proyectoId in message, skipping advancement.');
       }
@@ -227,6 +253,12 @@ window.addEventListener('message', async (e) => {
 
       // Advance phase and pass flattened responses to the webhook
       const advOptions = {};
+      // Proyecto recién creado por la aplicación de crédito: se queda en la fase 1
+      // (se guarda la aplicación en su campo, pero no avanza de fase)
+      if (!isWorkOrder && project && window.__rsCreditoProyectoNuevo === project.id) {
+        advOptions.preventAutoAdvance = true;
+      }
+      window.__rsCreditoProyectoNuevo = null;
       if (e.data.type === 'CREDIT_APP_SUBMITTED' && project) {
         const curFase = db.Admin_Fases?.find(f => f.id === project.fase_id);
         if (curFase && curFase.nombre.toLowerCase().includes('aprobación')) {
@@ -261,7 +293,10 @@ window.addEventListener('message', async (e) => {
       // ── END WORK ORDER SCHEDULE PERSISTENCE ─────────────────────────────
 
       let successMsg = '';
-      if (res.didAdvance) {
+      const creditoFase1 = !isWorkOrder && advOptions.preventAutoAdvance && project && !(db.Admin_Fases?.find(f => f.id === project.fase_id)?.nombre || '').toLowerCase().includes('aprobación');
+      if (creditoFase1) {
+        successMsg = 'Aplicación de Crédito guardada. El cliente pasó a En Proceso (fase 1).';
+      } else if (res.didAdvance) {
         successMsg = isWorkOrder 
           ? 'Orden de Trabajo Procesada. Fase avanzada automáticamente.'
           : 'Aplicación de Crédito Procesada. Fase avanzada automáticamente.';
