@@ -568,7 +568,10 @@ export function navigate(screen, param = null) {
 
   // Skeleton loading al cambiar de pantalla (no en el login ni al re-renderizar la misma)
   if (screen !== 'login' && screen !== _ultimaPantalla && window.RenewSkeleton) {
-    window.RenewSkeleton.show(target, SKELETON_TIPO[screen] || 'list');
+    window.RenewSkeleton.show(target, SKELETON_TIPO[screen] || 'list', {
+      clave: screen,
+      revisar: () => target.classList.contains('active') // solo se aprende si la pantalla sigue abierta
+    });
   }
   _ultimaPantalla = screen;
 

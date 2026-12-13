@@ -3235,7 +3235,12 @@ window.renderView = async function renderView() {
   if (!db) return; // Wait for initDB if called too early
 
   if (state.activeView !== _ultimaVistaSkeleton && window.RenewSkeleton && UI.canvas) {
-    window.RenewSkeleton.show(UI.canvas, SKELETON_VISTA[state.activeView] || 'table', { zIndex: 45 });
+    const vistaSk = state.activeView;
+    window.RenewSkeleton.show(UI.canvas, SKELETON_VISTA[vistaSk] || 'table', {
+      zIndex: 45,
+      clave: vistaSk,
+      revisar: () => state.activeView === vistaSk // solo se aprende si sigue en la misma sección
+    });
   }
   _ultimaVistaSkeleton = state.activeView;
   

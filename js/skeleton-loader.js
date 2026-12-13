@@ -145,6 +145,139 @@
         }
     };
 
+    /* --------------------------------------------------------
+       Forma real de cada sección
+       Al terminar de cargar una sección se guarda SOLO la geometría
+       visible (dónde hay avatares, íconos, textos, botones y tarjetas;
+       nunca el texto ni los datos). La próxima vez el skeleton se
+       dibuja con esa misma forma.
+       -------------------------------------------------------- */
+    var FORMAS_VER = 'rsk2';
+    var formasMem = {};
+    var MAX_FORMAS = 320;
+
+    function claveForma(clave) { return FORMAS_VER + ':' + location.pathname + ':' + clave; }
+
+    function leerForma(clave) {
+        var k = claveForma(clave);
+        if (formasMem[k]) return formasMem[k];
+        try { var raw = localStorage.getItem(k); if (raw) return (formasMem[k] = JSON.parse(raw)); } catch (e) { /* sin acceso */ }
+        return null;
+    }
+    function guardarForma(clave, forma) {
+        var k = claveForma(clave);
+        formasMem[k] = forma;
+        try { localStorage.setItem(k, JSON.stringify(forma)); } catch (e) { /* almacenamiento lleno: queda en memoria */ }
+    }
+
+    function alfa(color) {
+        if (!color || color === 'transparent') return 0;
+        var m = color.match(/rgba?\(([^)]+)\)/);
+        if (!m) return 1;
+        var p = m[1].split(/[\s,\/]+/).filter(Boolean);
+        return p.length >= 4 ? parseFloat(p[3]) : 1;
+    }
+    function radio(cs, w, h) {
+        var r = cs.borderTopLeftRadius || '0';
+        var n = r.indexOf('%') > -1 ? Math.min(w, h) * parseFloat(r) / 100 : parseFloat(r) || 0;
+        return Math.round(Math.min(n, Math.min(w, h) / 2));
+    }
+
+    // Recorre el contenido visible y devuelve figuras: [tipo, x, y, w, h, radio]
+    // tipo: 'b' bloque (ícono, foto, botón, campo, etiqueta), 't' línea de texto, 'c' tarjeta (solo contorno)
+    function medir(target) {
+        var base = target.getBoundingClientRect();
+        if (base.width < 50) return null;
+        var ox = base.left, oy = base.top - (target.scrollTop || 0);
+        var altoMax = window.innerHeight + 40;
+        var figuras = [];
+        var bgBase = fondoDe(target);
+
+        function add(t, r, rad) {
+            if (figuras.length >= MAX_FORMAS) return;
+            var x = r.left - ox, y = r.top - oy, w = r.width, h = r.height;
+            if (w < 3 || h < 3 || y > altoMax || y + h < 0 || x > base.width || x + w < 0) return;
+            figuras.push([t, Math.round(x), Math.round(y), Math.round(w), Math.round(h), rad || 0]);
+        }
+
+        function visitar(el, prof) {
+            if (figuras.length >= MAX_FORMAS || prof > 40) return;
+            var cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0 || cs.position === 'fixed') return;
+            var r = el.getBoundingClientRect();
+            if (r.top - oy > altoMax) return;
+            var tag = el.tagName;
+            var conTam = r.width >= 3 && r.height >= 3;
+
+            // Elementos "sólidos": se dibujan como un bloque y no se mira adentro
+            if (/^(IMG|SVG|CANVAS|VIDEO|IFRAME|PICTURE)$/i.test(tag) || (tag === 'I' && conTam)) {
+                add('b', r, radio(cs, r.width, r.height)); return;
+            }
+            if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(tag) || el.getAttribute('role') === 'button') {
+                if (tag === 'INPUT' && /^(checkbox|radio|hidden)$/i.test(el.type)) { if (el.type !== 'hidden') add('b', r, radio(cs, r.width, r.height)); return; }
+                add('b', r, radio(cs, r.width, r.height) || 8); return;
+            }
+            var tieneFondo = (alfa(cs.backgroundColor) > 0.04 && cs.backgroundColor !== bgBase) || (cs.backgroundImage && cs.backgroundImage !== 'none');
+            var tieneBorde = (parseFloat(cs.borderTopWidth) > 0 && alfa(cs.borderTopColor) > 0.04) || (parseFloat(cs.borderBottomWidth) > 0 && alfa(cs.borderBottomColor) > 0.04);
+            var tieneSombra = cs.boxShadow && cs.boxShadow !== 'none';
+
+            // Etiquetas, chips, avatares con iniciales, íconos con fondo
+            var cuadrado = r.width <= 160 && r.height <= 160 && r.width / r.height > 0.7 && r.width / r.height < 1.4;
+            if (conTam && tieneFondo && ((r.height <= 64 && r.width <= 420) || cuadrado)) {
+                add('b', r, radio(cs, r.width, r.height) || 6); return;
+            }
+            // Tarjetas y contenedores con borde / sombra / fondo
+            if (conTam && (tieneFondo || tieneBorde || tieneSombra) && r.width >= 40 && r.height >= 30) {
+                add('c', r, radio(cs, r.width, r.height));
+            }
+
+            for (var n = el.firstChild; n; n = n.nextSibling) {
+                if (n.nodeType === 3) {
+                    if (!n.textContent.trim()) continue;
+                    var rg = document.createRange();
+                    rg.selectNodeContents(n);
+                    var rects = rg.getClientRects();
+                    var fs = parseFloat(cs.fontSize) || 14;
+                    for (var i = 0; i < rects.length && i < 6; i++) {
+                        var rr = rects[i];
+                        var alto = Math.max(Math.min(fs * 0.72, rr.height * 0.7), 6);
+                        add('t', { left: rr.left, top: rr.top + (rr.height - alto) / 2, width: rr.width, height: alto }, Math.round(alto / 2));
+                    }
+                } else if (n.nodeType === 1) {
+                    visitar(n, prof + 1);
+                }
+            }
+        }
+
+        for (var c = target.firstElementChild; c; c = c.nextElementSibling) visitar(c, 0);
+        if (figuras.length < 4) return null; // pantalla vacía o aún sin contenido
+        return { w: Math.round(base.width), f: figuras };
+    }
+
+    function dibujarForma(forma) {
+        var html = '';
+        for (var i = 0; i < forma.f.length; i++) {
+            var f = forma.f[i];
+            var pos = 'left:' + f[1] + 'px;top:' + f[2] + 'px;width:' + f[3] + 'px;height:' + f[4] + 'px;border-radius:' + f[5] + 'px;';
+            if (f[0] === 'c') html += '<div style="position:absolute;' + pos + 'border:1px solid var(--rsk-line);"></div>';
+            else html += '<div class="rsk-b" style="position:absolute;' + pos + '"></div>';
+        }
+        return '<div style="position:relative;width:100%;height:100%;">' + html + '</div>';
+    }
+
+    // Guarda la forma de la sección cuando ya terminó de cargar (y otra vez un poco después, por las fotos)
+    function aprender(estado) {
+        if (!estado.clave) return;
+        [60, 1200].forEach(function (ms) {
+            setTimeout(function () {
+                if (actual || !estado.target.isConnected) return; // ya se navegó a otra sección
+                if (estado.revisar && !estado.revisar()) return;
+                var forma = medir(estado.target);
+                if (forma) guardarForma(estado.clave, forma);
+            }, ms);
+        });
+    }
+
     var actual = null; // { overlay, observer, timers, start, target }
 
     function limpiar(estado) {
@@ -165,6 +298,7 @@
         ov.classList.add('rsk-out');
         setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); }, 240);
         if (actual === estado) actual = null;
+        aprender(estado);
     }
 
     function ubicar(ov, target) {
@@ -199,12 +333,19 @@
         ov.style.setProperty('--rsk-line', oscuro ? 'rgba(255,255,255,0.07)' : '#e5eaf0');
         ov.style.background = fondoDe(target);
         if (opciones.zIndex) ov.style.zIndex = opciones.zIndex;
-        var plantilla = PLANTILLAS[variante] || PLANTILLAS.list;
-        ov.innerHTML = '<div class="rsk-pad" style="' + (opciones.padding || '') + '">' + plantilla() + '</div>';
         ubicar(ov, target);
+        // Si ya conocemos la forma real de esta sección (y el ancho no cambió), se usa esa
+        var forma = opciones.clave ? leerForma(opciones.clave) : null;
+        var anchoActual = parseFloat(ov.style.width) || 0;
+        if (forma && Math.abs(forma.w - anchoActual) <= 24) {
+            ov.innerHTML = dibujarForma(forma);
+        } else {
+            var plantilla = PLANTILLAS[variante] || PLANTILLAS.list;
+            ov.innerHTML = '<div class="rsk-pad" style="' + (opciones.padding || '') + '">' + plantilla() + '</div>';
+        }
         document.body.appendChild(ov);
 
-        var estado = { overlay: ov, target: target, start: Date.now(), cerrado: false, listoMin: false, quieto: false };
+        var estado = { overlay: ov, target: target, clave: opciones.clave || null, revisar: opciones.revisar || null, start: Date.now(), cerrado: false, listoMin: false, quieto: false };
         estado.reubicar = function () { ubicar(ov, target); };
         window.addEventListener('resize', estado.reubicar);
 
