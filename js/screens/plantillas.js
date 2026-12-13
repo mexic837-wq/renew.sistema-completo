@@ -211,6 +211,18 @@ export function renderPlantillas() {
             iconColor: '#0ea5e9',
             cat:    'water',
             navigate: 'plantilla-pozo'
+        },
+        {
+            id:     'programa-h2o',
+            title:  'Programa H₂O',
+            sub:    'Renew Water + International H₂O',
+            desc:   'Formulario del nuevo programa con International H₂O. Se abre en DocuSign.',
+            icon:   '<i class="fa-solid fa-droplet"></i>',
+            iconBg: 'rgba(6,182,212,.12)',
+            iconColor: '#06b6d4',
+            cat:    'water',
+            // Enlace externo: se abre en una pestaña nueva en vez de una plantilla del sistema
+            url:    'https://apps.docusign.com/webforms/us/6d16542adb85181dc6de522764337abe'
         }
     ];
 
@@ -235,7 +247,7 @@ export function renderPlantillas() {
         }
 
         grid.innerHTML = filtered.map(tpl => `
-        <div class="plant-card" onclick="window.appNavigate('${tpl.navigate}')"
+        <div class="plant-card" data-tpl="${tpl.id}"
              style="--card-accent:${tpl.iconBg};">
             <div style="display:flex;align-items:flex-start;gap:14px;">
                 <div class="plant-card-icon" style="background:${tpl.iconBg};">
@@ -249,12 +261,23 @@ export function renderPlantillas() {
             </div>
             <div style="display:flex;justify-content:flex-end;">
                 <div class="plant-card-arrow" style="background:${tpl.iconBg};color:${tpl.iconColor};">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    ${tpl.url
+                        ? '<i class="fa-solid fa-arrow-up-right-from-square" style="font-size:12px;"></i>'
+                        : `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                         <path d="M5 12h14M12 5l7 7-7 7"/>
-                    </svg>
+                    </svg>`}
                 </div>
             </div>
         </div>`).join('');
+
+        grid.querySelectorAll('.plant-card[data-tpl]').forEach(card => {
+            card.addEventListener('click', () => {
+                const tpl = templates.find(t => t.id === card.dataset.tpl);
+                if (!tpl) return;
+                if (tpl.url) window.open(tpl.url, '_blank', 'noopener');
+                else window.appNavigate(tpl.navigate);
+            });
+        });
     }
 
     // Category buttons
