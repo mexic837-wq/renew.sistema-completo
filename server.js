@@ -235,7 +235,7 @@ async function limitarCambiosUsuarios(registros, sesion) {
 }
 
 // Tablas que la app nunca toca directamente, y borrado de usuarios solo para Admin/CEO
-const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma'];
+const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento'];
 function tablaProhibida(table, sesion) {
     if (TABLAS_SOLO_SERVIDOR.includes(table)) return 'Esta tabla no se puede modificar desde la app';
     if (table === 'usuarios' && !esAdmin(sesion)) return 'Solo Admin o CEO pueden borrar usuarios';
@@ -970,6 +970,403 @@ app.post('/api/calendar/sync', requiereSesion(), async (req, res) => {
     } catch (error) {
         console.error('[CALENDAR] Sync Error:', error);
         res.status(500).json({ error: error.message });
+    }
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SERVICIOS (mantenimientos) — tabla servicios_mantenimiento
+// Permisos:
+//   - Admin/CEO: ven y gestionan todos.
+//   - Vendedor: ve y gestiona los servicios de SUS clientes (vendedor_asignado_id).
+//   - Técnico: ve los servicios que tiene asignados y los puede marcar como realizados.
+// Al crear/editar/borrar se sincroniza el evento en Google Calendar (mismo calendario
+// de la empresa) invitando a los técnicos, y se les avisa por WhatsApp.
+// ══════════════════════════════════════════════════════════════════════════════
+const SERV_CALENDAR_ID = process.env.SERVICIOS_CALENDAR_ID || 'c_0300a26935f9ffbe1772a440f9070fa95f02f551157e69bd0d71092777559943@group.calendar.google.com';
+const SERV_N8N_CALENDARIO = process.env.N8N_SERVICIOS_CALENDARIO || 'https://n8n.renewgroup.site/webhook/servicios-calendario';
+const SERV_N8N_NOTIF = 'https://n8n.renewgroup.site/webhook/notifiaciones-generales';
+const SERV_LINK = 'https://renewgroup.site/index.html?deepScreen=servicios';
+const SERV_UNIDADES = ['Renew Water', 'Renew Solar'];
+const SERV_ZONA = 'America/New_York';
+const SERV_CAMPOS_CLIENTE = 'id, nombre, telefono, email, direccion, vendedor_asignado_id, vendedor_asignado_nombre, departamento, macro_estado';
+
+const esTecnicoUsr = (u) => /t[eé]cnico|instalador/.test(rolesTexto(u));
+const idsVendedor = (cli) => String(cli?.vendedor_asignado_id || '').split(',').map(s => s.trim()).filter(Boolean);
+const servGestiona = (sesion, cli) => esAdmin(sesion) || idsVendedor(cli).includes(String(sesion.id));
+const servTecnicos = (s) => (Array.isArray(s?.tecnico_ids) ? s.tecnico_ids : []).map(String);
+const servVe = (sesion, s, cli) => servGestiona(sesion, cli) || servTecnicos(s).includes(String(sesion.id));
+const nombreUsr = (u) => `${u?.nombre || ''} ${u?.apellido || ''}`.trim();
+
+function servFechaLegible(iso) {
+    try {
+        return new Date(iso).toLocaleString('es-US', { timeZone: SERV_ZONA, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+    } catch (e) { return String(iso || ''); }
+}
+
+async function servUsuarios(ids) {
+    const lista = [...new Set((ids || []).map(String))];
+    if (!lista.length) return [];
+    const { data } = await supabase.from('usuarios').select('id, nombre, apellido, telefono, email, rol').in('id', lista);
+    return data || [];
+}
+
+async function servCliente(id) {
+    const { data } = await supabase.from('clientes_maestro').select(SERV_CAMPOS_CLIENTE).eq('id', id).maybeSingle();
+    return data || null;
+}
+
+// Evento de Google Calendar para un servicio
+function servEvento(s, cli, tecnicos) {
+    const inicio = new Date(s.fecha_programada);
+    const fin = new Date(inicio.getTime() + (Number(s.duracion_min) || 60) * 60000);
+    const hecho = s.estado === 'Realizado';
+    const lineas = [
+        `Servicio: ${s.tipo || 'Mantenimiento'} (${s.unidad})`,
+        `Estado: ${s.estado}`,
+        `Cliente: ${cli?.nombre || ''}`,
+        cli?.telefono ? `Teléfono: ${cli.telefono}` : '',
+        cli?.direccion ? `Dirección: ${cli.direccion}` : '',
+        tecnicos.length ? `Técnicos: ${tecnicos.map(nombreUsr).join(', ')}` : '',
+        s.descripcion ? `\n${s.descripcion}` : '',
+        hecho && s.trabajo_realizado ? `\nTrabajo realizado: ${s.trabajo_realizado}` : '',
+        `\nVer en Renew OS: ${SERV_LINK}`,
+    ].filter(Boolean);
+    return {
+        summary: `${hecho ? '✅' : '🔧'} ${s.tipo || 'Mantenimiento'} ${s.unidad.replace('Renew ', '')} — ${cli?.nombre || 'Cliente'}`,
+        description: lineas.join('\n'),
+        location: cli?.direccion || '',
+        start: { dateTime: inicio.toISOString(), timeZone: SERV_ZONA },
+        end: { dateTime: fin.toISOString(), timeZone: SERV_ZONA },
+        colorId: hecho ? '10' : (s.unidad === 'Renew Solar' ? '5' : '7'),
+        attendees: tecnicos.filter(t => t.email).map(t => ({ email: t.email, displayName: nombreUsr(t) })),
+    };
+}
+
+// 1º intenta con el flujo de n8n (cuenta de Google con OAuth: sí puede enviar invitaciones).
+// Si n8n no responde, usa la cuenta de servicio (sin invitaciones si Google no lo permite).
+// Devuelve { eventId, invitaciones } o lanza error.
+async function servCalendario(accion, s, cli, tecnicos) {
+    if (accion === 'actualizar' && !s.google_event_id) accion = 'crear';
+    const evento = accion === 'eliminar' ? null : servEvento(s, cli, tecnicos);
+    try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 15000);
+        const r = await fetch(SERV_N8N_CALENDARIO, {
+            method: 'POST', signal: ctrl.signal,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                accion, calendarId: SERV_CALENDAR_ID, eventId: s.google_event_id || null, servicioId: s.id,
+                evento: evento && { ...evento, attendeeEmails: evento.attendees.map(a => a.email).join(',') },
+            }),
+        });
+        clearTimeout(t);
+        if (r.ok) {
+            const j = await r.json().catch(() => ({}));
+            const d = Array.isArray(j) ? j[0] : j;
+            const eventId = d?.eventId || d?.id || s.google_event_id || null;
+            if (accion === 'eliminar' || eventId) return { eventId, invitaciones: true, via: 'n8n' };
+        }
+        console.warn(`[SERVICIOS] n8n calendario respondió ${r.status}; uso la cuenta de servicio`);
+    } catch (e) {
+        console.warn('[SERVICIOS] n8n calendario no disponible:', e.message);
+    }
+
+    const KEY_PATH = path.join(__dirname, 'credenciales-calendario.json');
+    if (!fs.existsSync(KEY_PATH)) throw new Error('Credenciales de Google no encontradas en el servidor');
+    const auth = new google.auth.GoogleAuth({ keyFile: KEY_PATH, scopes: ['https://www.googleapis.com/auth/calendar.events'] });
+    const calendar = google.calendar({ version: 'v3', auth });
+
+    if (accion === 'eliminar') {
+        if (s.google_event_id) {
+            await calendar.events.delete({ calendarId: SERV_CALENDAR_ID, eventId: s.google_event_id, sendUpdates: 'all' })
+                .catch(e => { if (e.code !== 404 && e.code !== 410) throw e; });
+        }
+        return { eventId: null, invitaciones: true, via: 'cuenta_servicio' };
+    }
+    const enviar = async (requestBody) => {
+        if (s.google_event_id) {
+            const r = await calendar.events.patch({ calendarId: SERV_CALENDAR_ID, eventId: s.google_event_id, sendUpdates: 'all', requestBody });
+            return r.data.id;
+        }
+        const r = await calendar.events.insert({ calendarId: SERV_CALENDAR_ID, sendUpdates: 'all', requestBody });
+        return r.data.id;
+    };
+    try {
+        return { eventId: await enviar(evento), invitaciones: true, via: 'cuenta_servicio' };
+    } catch (e) {
+        // Las cuentas de servicio no pueden invitar sin delegación de dominio: se crea sin invitados
+        if (!evento.attendees.length) throw e;
+        console.warn('[SERVICIOS] Google no permitió invitar con la cuenta de servicio:', e.message);
+        const { attendees, ...sinInvitados } = evento;
+        return { eventId: await enviar(sinInvitados), invitaciones: false, via: 'cuenta_servicio' };
+    }
+}
+
+// Sincroniza en segundo plano y guarda el id del evento
+function servSincronizar(accion, s, cli, tecnicos) {
+    servCalendario(accion, s, cli, tecnicos)
+        .then(async ({ eventId, invitaciones, via }) => {
+            console.log(`[SERVICIOS] Calendario ${accion} ${s.id} vía ${via}${invitaciones ? '' : ' (sin invitaciones)'}`);
+            if (accion !== 'eliminar' && eventId && eventId !== s.google_event_id) {
+                await supabase.from('servicios_mantenimiento').update({ google_event_id: eventId }).eq('id', s.id);
+            }
+        })
+        .catch(e => console.error(`[SERVICIOS] Error de calendario (${accion} ${s.id}):`, e.message));
+}
+
+// WhatsApp a los técnicos (mismo flujo de n8n de notificaciones generales)
+function servAvisarTecnicos(tecnicos, mensaje) {
+    for (const t of tecnicos) {
+        const nombre = nombreUsr(t);
+        fetch(SERV_N8N_NOTIF, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                event: 'notificacion_general',
+                destinatario_nombre: nombre || 'Técnico',
+                destinatario_telefono: t.telefono || '',
+                mensaje_directo: mensaje,
+                mensaje_admin: `[Notificación para ${nombre}] ${mensaje}`,
+                link: SERV_LINK,
+                timestamp: new Date().toISOString(),
+                is_admin_only: false,
+            }),
+        }).catch(e => console.warn('[SERVICIOS] WhatsApp no enviado a', nombre, e.message));
+    }
+}
+
+function servMensajeNuevo(s, cli, cambio = false) {
+    return [
+        cambio ? '🔁 *Servicio de mantenimiento actualizado*' : '🔧 *Nuevo servicio de mantenimiento asignado*',
+        `Cliente: ${cli?.nombre || ''}`,
+        `Unidad: ${s.unidad}`,
+        `Tipo: ${s.tipo || 'Mantenimiento'}`,
+        `Fecha: ${servFechaLegible(s.fecha_programada)}`,
+        cli?.direccion ? `Dirección: ${cli.direccion}` : '',
+        cli?.telefono ? `Teléfono del cliente: ${cli.telefono}` : '',
+        s.descripcion ? `Detalle: ${s.descripcion}` : '',
+    ].filter(Boolean).join('\n');
+}
+
+// Valida y normaliza los datos editables de un servicio
+async function servDatos(body, parcial = false) {
+    const out = {};
+    const b = body || {};
+    if (!parcial || 'unidad' in b) {
+        if (!SERV_UNIDADES.includes(b.unidad)) throw new Error('La unidad debe ser Renew Water o Renew Solar');
+        out.unidad = b.unidad;
+    }
+    if (!parcial || 'fecha_programada' in b) {
+        const f = new Date(b.fecha_programada);
+        if (!b.fecha_programada || isNaN(f)) throw new Error('Falta la fecha del servicio');
+        out.fecha_programada = f.toISOString();
+    }
+    if (!parcial || 'duracion_min' in b) {
+        const d = parseInt(b.duracion_min, 10);
+        out.duracion_min = d >= 15 && d <= 720 ? d : 60;
+    }
+    if (!parcial || 'tipo' in b) out.tipo = String(b.tipo || 'Mantenimiento').trim().slice(0, 80) || 'Mantenimiento';
+    if (!parcial || 'descripcion' in b) out.descripcion = String(b.descripcion || '').trim().slice(0, 2000);
+    if (!parcial || 'tecnico_ids' in b) {
+        const ids = Array.isArray(b.tecnico_ids) ? [...new Set(b.tecnico_ids.map(String).filter(Boolean))] : [];
+        const existen = await servUsuarios(ids);
+        out.tecnico_ids = existen.map(u => String(u.id));
+    }
+    return out;
+}
+
+// GET: lista de servicios que la sesión puede ver, con datos del cliente y técnicos
+app.get('/api/servicios', requiereSesion(), async (req, res) => {
+    try {
+        const { data: servicios, error } = await supabase.from('servicios_mantenimiento').select('*').order('fecha_programada', { ascending: true });
+        if (error) return res.status(500).json({ error: error.message });
+        const cliIds = [...new Set((servicios || []).map(s => s.cliente_id))];
+        const { data: clientes } = cliIds.length
+            ? await supabase.from('clientes_maestro').select(SERV_CAMPOS_CLIENTE).in('id', cliIds)
+            : { data: [] };
+        const mapaCli = new Map((clientes || []).map(c => [String(c.id), c]));
+        const visibles = (servicios || []).filter(s => servVe(req.usuario, s, mapaCli.get(String(s.cliente_id))));
+        const usuarios = await servUsuarios(visibles.flatMap(s => [...servTecnicos(s), s.realizado_por, s.creado_por].filter(Boolean)));
+        const mapaUsr = new Map(usuarios.map(u => [String(u.id), u]));
+        const resumenUsr = (id) => { const u = mapaUsr.get(String(id)); return u ? { id: u.id, nombre: nombreUsr(u), telefono: u.telefono || '' } : null; };
+
+        res.json({
+            puedeCrear: esAdmin(req.usuario) || !esTecnicoUsr(req.usuario),
+            esAdmin: esAdmin(req.usuario),
+            servicios: visibles.map(s => {
+                const cli = mapaCli.get(String(s.cliente_id)) || null;
+                return {
+                    ...s,
+                    cliente: cli && { id: cli.id, nombre: cli.nombre, telefono: cli.telefono, email: cli.email, direccion: cli.direccion, vendedor: cli.vendedor_asignado_nombre || '' },
+                    tecnicos: servTecnicos(s).map(resumenUsr).filter(Boolean),
+                    realizado_por_nombre: resumenUsr(s.realizado_por)?.nombre || '',
+                    creado_por_nombre: resumenUsr(s.creado_por)?.nombre || '',
+                    puede_gestionar: servGestiona(req.usuario, cli),
+                    puede_realizar: servGestiona(req.usuario, cli) || servTecnicos(s).includes(String(req.usuario.id)),
+                };
+            }),
+        });
+    } catch (e) {
+        console.error('[SERVICIOS] GET:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// GET: clientes que la sesión puede usar al crear un servicio + lista de técnicos
+app.get('/api/servicios/opciones', requiereSesion(), async (req, res) => {
+    try {
+        let q = supabase.from('clientes_maestro').select(SERV_CAMPOS_CLIENTE);
+        if (!esAdmin(req.usuario)) q = q.ilike('vendedor_asignado_id', `%${req.usuario.id}%`);
+        const { data: clientes, error } = await q;
+        if (error) return res.status(500).json({ error: error.message });
+        const { data: usuarios } = await supabase.from('usuarios').select('id, nombre, apellido, telefono, email, rol, is_suspended');
+        const activos = (usuarios || []).filter(u => !u.is_suspended);
+        const tecnicos = activos.filter(esTecnicoUsr);
+        res.json({
+            clientes: (clientes || [])
+                .filter(c => servGestiona(req.usuario, c))
+                .map(c => ({ id: c.id, nombre: c.nombre, telefono: c.telefono, direccion: c.direccion, departamento: c.departamento, estado: c.macro_estado }))
+                .sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''))),
+            tecnicos: (tecnicos.length ? tecnicos : activos)
+                .map(u => ({ id: u.id, nombre: nombreUsr(u), telefono: u.telefono || '', email: u.email || '' }))
+                .sort((a, b) => a.nombre.localeCompare(b.nombre)),
+        });
+    } catch (e) {
+        console.error('[SERVICIOS] opciones:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST: crear servicio
+app.post('/api/servicios', requiereSesion(), async (req, res) => {
+    try {
+        const cli = await servCliente(String(req.body?.cliente_id || ''));
+        if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
+        if (!servGestiona(req.usuario, cli)) return res.status(403).json({ error: 'Solo puedes crear servicios para tus clientes' });
+        let datos;
+        try { datos = await servDatos(req.body); } catch (e) { return res.status(400).json({ error: e.message }); }
+
+        const ahora = new Date().toISOString();
+        const nuevo = {
+            id: `srv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            cliente_id: cli.id,
+            proyecto_id: req.body?.proyecto_id ? String(req.body.proyecto_id) : null,
+            ...datos,
+            estado: 'Pendiente',
+            creado_por: String(req.usuario.id),
+            created_at: ahora, updated_at: ahora,
+        };
+        const { data, error } = await supabase.from('servicios_mantenimiento').insert(nuevo).select().single();
+        if (error) return res.status(500).json({ error: error.message });
+
+        const tecnicos = await servUsuarios(servTecnicos(data));
+        servSincronizar('crear', data, cli, tecnicos);
+        servAvisarTecnicos(tecnicos, servMensajeNuevo(data, cli));
+        res.json({ success: true, servicio: data });
+    } catch (e) {
+        console.error('[SERVICIOS] POST:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Carga el servicio + cliente y comprueba un permiso
+async function servCargar(req, res, permiso) {
+    const { data: s } = await supabase.from('servicios_mantenimiento').select('*').eq('id', req.params.id).maybeSingle();
+    if (!s) { res.status(404).json({ error: 'Servicio no encontrado' }); return null; }
+    const cli = await servCliente(s.cliente_id);
+    const ok = permiso === 'realizar'
+        ? (servGestiona(req.usuario, cli) || servTecnicos(s).includes(String(req.usuario.id)))
+        : servGestiona(req.usuario, cli);
+    if (!ok) { res.status(403).json({ error: 'No tienes permiso sobre este servicio' }); return null; }
+    return { s, cli };
+}
+
+// PUT: editar servicio (fecha, técnicos, tipo, descripción, unidad, duración)
+app.put('/api/servicios/:id', requiereSesion(), async (req, res) => {
+    try {
+        const c = await servCargar(req, res, 'gestionar'); if (!c) return;
+        let datos;
+        try { datos = await servDatos(req.body, true); } catch (e) { return res.status(400).json({ error: e.message }); }
+        const { data, error } = await supabase.from('servicios_mantenimiento')
+            .update({ ...datos, updated_at: new Date().toISOString() }).eq('id', c.s.id).select().single();
+        if (error) return res.status(500).json({ error: error.message });
+
+        const tecnicos = await servUsuarios(servTecnicos(data));
+        servSincronizar('actualizar', data, c.cli, tecnicos);
+        // Aviso a técnicos nuevos, o a todos si cambió la fecha
+        const antes = servTecnicos(c.s);
+        const cambioFecha = new Date(c.s.fecha_programada).getTime() !== new Date(data.fecha_programada).getTime();
+        const avisar = tecnicos.filter(t => cambioFecha || !antes.includes(String(t.id)));
+        if (avisar.length && data.estado === 'Pendiente') {
+            const nuevos = avisar.filter(t => !antes.includes(String(t.id)));
+            const viejos = avisar.filter(t => antes.includes(String(t.id)));
+            servAvisarTecnicos(nuevos, servMensajeNuevo(data, c.cli));
+            servAvisarTecnicos(viejos, servMensajeNuevo(data, c.cli, true));
+        }
+        res.json({ success: true, servicio: data });
+    } catch (e) {
+        console.error('[SERVICIOS] PUT:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST: marcar como realizado (gestor o técnico asignado)
+app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
+    try {
+        const c = await servCargar(req, res, 'realizar'); if (!c) return;
+        const b = req.body || {};
+        const trabajo = String(b.trabajo_realizado || '').trim().slice(0, 4000);
+        if (!trabajo) return res.status(400).json({ error: 'Describe el trabajo realizado' });
+        const fotos = (Array.isArray(b.fotos) ? b.fotos : []).map(String).filter(u => /^(https?:\/\/|\/uploads\/)/.test(u)).slice(0, 20);
+        const firma = String(b.firma_url || '');
+        const cambios = {
+            estado: 'Realizado',
+            trabajo_realizado: trabajo,
+            notas_realizado: String(b.notas_realizado || '').trim().slice(0, 4000),
+            fotos,
+            firma_url: /^(https?:\/\/|\/uploads\/)/.test(firma) ? firma : null,
+            fecha_realizado: new Date().toISOString(),
+            realizado_por: String(req.usuario.id),
+            updated_at: new Date().toISOString(),
+        };
+        const { data, error } = await supabase.from('servicios_mantenimiento').update(cambios).eq('id', c.s.id).select().single();
+        if (error) return res.status(500).json({ error: error.message });
+        servSincronizar('actualizar', data, c.cli, await servUsuarios(servTecnicos(data)));
+        res.json({ success: true, servicio: data });
+    } catch (e) {
+        console.error('[SERVICIOS] realizar:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST: volver a Pendiente (solo gestores)
+app.post('/api/servicios/:id/reabrir', requiereSesion(), async (req, res) => {
+    try {
+        const c = await servCargar(req, res, 'gestionar'); if (!c) return;
+        const { data, error } = await supabase.from('servicios_mantenimiento')
+            .update({ estado: 'Pendiente', fecha_realizado: null, realizado_por: null, updated_at: new Date().toISOString() })
+            .eq('id', c.s.id).select().single();
+        if (error) return res.status(500).json({ error: error.message });
+        servSincronizar('actualizar', data, c.cli, await servUsuarios(servTecnicos(data)));
+        res.json({ success: true, servicio: data });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// DELETE: borrar servicio (solo gestores); se quita del calendario y se avisa a los técnicos
+app.delete('/api/servicios/:id', requiereSesion(), async (req, res) => {
+    try {
+        const c = await servCargar(req, res, 'gestionar'); if (!c) return;
+        const { error } = await supabase.from('servicios_mantenimiento').delete().eq('id', c.s.id);
+        if (error) return res.status(500).json({ error: error.message });
+        const tecnicos = await servUsuarios(servTecnicos(c.s));
+        if (c.s.google_event_id) servSincronizar('eliminar', c.s, c.cli, tecnicos);
+        if (c.s.estado === 'Pendiente') {
+            servAvisarTecnicos(tecnicos, `❌ *Servicio cancelado*\nCliente: ${c.cli?.nombre || ''}\nFecha: ${servFechaLegible(c.s.fecha_programada)}`);
+        }
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
     }
 });
 
