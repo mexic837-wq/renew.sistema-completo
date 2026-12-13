@@ -3396,12 +3396,31 @@ window.renderView = async function renderView() {
         });
     }
     
-    // Sort alphabetically by name
-    clientesFiltrados.sort((a, b) => {
-        const nameA = (a.nombre || '').toLowerCase();
-        const nameB = (b.nombre || '').toLowerCase();
-        return nameA.localeCompare(nameB);
+    // Orden: del más reciente al más viejo, según la fecha en que se agregó
+    // o en que cambió de estado por última vez (igual que la pantalla Clientes de la app).
+    const ahoraMas1d = Date.now() + 86400000;
+    const aMs = (v) => {
+        if (!v) return 0;
+        const s = String(v);
+        const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T12:00:00' : s).getTime();
+        return isNaN(t) || t > ahoraMas1d ? 0 : t; // se ignoran fechas futuras (citas, instalaciones)
+    };
+    const proysPorCliente = new Map();
+    allProys.forEach(p => {
+        if (!p.cliente_id) return;
+        if (!proysPorCliente.has(p.cliente_id)) proysPorCliente.set(p.cliente_id, []);
+        proysPorCliente.get(p.cliente_id).push(p);
     });
+    const actividad = new Map(clientesFiltrados.map(c => {
+        const adj = c.adjuntos_oficina && typeof c.adjuntos_oficina === 'object' ? c.adjuntos_oficina : {};
+        let max = Math.max(aMs(c.created_at), aMs(c.fecha_registro), aMs(c.fecha_conversion), aMs(c.fecha_cierre), aMs(c.updated_at), aMs(adj.fecha_declinado), aMs(adj.fecha_estado));
+        (proysPorCliente.get(c.id) || []).forEach(p => {
+            max = Math.max(max, aMs(p.created_at), aMs(p.fecha), aMs(p.fecha_cierre), aMs(p.updated_at));
+        });
+        return [c.id, max];
+    }));
+    // Copia: no reordenar la lista original de la base local
+    clientesFiltrados = clientesFiltrados.slice().sort((a, b) => (actividad.get(b.id) || 0) - (actividad.get(a.id) || 0));
 
     const rows = clientesFiltrados.map(c => {
       const repName = getRepName(c);
