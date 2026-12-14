@@ -146,7 +146,7 @@ function pintar(screen, transicion = false) {
 
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
                 <div style="display:flex;gap:6px;flex:1;overflow-x:auto;scrollbar-width:none;">
-                    ${chip('todas', 'Todas')}${chip('Renew Water', 'Water')}${chip('Renew Solar', 'Solar')}
+                    ${chip('Renew Water', 'Water')}${chip('Renew Solar', 'Solar')}
                 </div>
                 <div style="display:flex;gap:2px;padding:2px;background:var(--surface);border:1px solid var(--border);border-radius:12px;flex-shrink:0;">
                     ${vistaBtn('lista', 'fa-list')}${vistaBtn('calendario', 'fa-calendar-days')}
@@ -167,7 +167,8 @@ function pintar(screen, transicion = false) {
     enlazarAtras();
     document.getElementById('srv-nuevo')?.addEventListener('click', () => abrirFormulario(refrescador(screen)));
     screen.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (estado.tab === b.dataset.tab) return; estado.tab = b.dataset.tab; estado.dia = null; pintar(screen, true); }));
-    screen.querySelectorAll('[data-unidad]').forEach(b => b.addEventListener('click', () => { if (estado.unidad === b.dataset.unidad) return; estado.unidad = b.dataset.unidad; pintar(screen, true); }));
+    screen.querySelectorAll('[data-unidad]').forEach(b => b.addEventListener('click', () => { // Tocar el filtro activo lo quita (se ven todas las unidades)
+        estado.unidad = estado.unidad === b.dataset.unidad ? 'todas' : b.dataset.unidad; pintar(screen, true); }));
     screen.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', () => { if (estado.vista === b.dataset.vista) return; estado.vista = b.dataset.vista; pintar(screen, true); }));
     const buscar = document.getElementById('srv-buscar');
     buscar?.addEventListener('input', () => {
