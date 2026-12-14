@@ -116,8 +116,6 @@ function pintar(screen, transicion = false) {
     const todos = estado.datos?.servicios || [];
     const pendientes = todos.filter(s => s.estado === 'Pendiente');
     const hoy = claveDia(new Date());
-    const atrasados = pendientes.filter(s => claveDia(new Date(s.fecha_programada)) < hoy).length;
-    const deHoy = pendientes.filter(s => claveDia(new Date(s.fecha_programada)) === hoy).length;
     const lista = filtrados();
 
     const tab = (key, label, n, color) => {
@@ -133,21 +131,9 @@ function pintar(screen, transicion = false) {
         const on = estado.vista === key;
         return `<button data-vista="${key}" aria-label="${key}" style="width:40px;height:36px;border:none;border-radius:10px;background:${on ? '#0d9488' : 'transparent'};color:${on ? '#fff' : 'var(--text-muted)'};cursor:pointer;"><i class="fa-solid ${icono}"></i></button>`;
     };
-    const stat = (label, valor, color) => `
-        <div style="flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;">
-            <p style="font-size:0.58rem;font-weight:900;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;margin:0 0 4px;">${label}</p>
-            <p style="font-size:1.2rem;font-weight:900;color:${color};margin:0;">${valor}</p>
-        </div>`;
-
     screen.innerHTML = `
         ${cabecera(pendientes.length)}
         <div class="rs-body ${transicion ? '' : 'animate-fadeIn'}" style="padding:16px 16px 110px;width:100%;box-sizing:border-box;">
-            <div style="display:flex;gap:8px;margin-bottom:14px;">
-                ${stat('Hoy', deHoy, '#0d9488')}
-                ${stat('Atrasados', atrasados, atrasados ? '#ef4444' : 'var(--text-muted)')}
-                ${stat('Realizados', todos.length - pendientes.length, VERDE)}
-            </div>
-
             ${estado.datos?.puedeCrear ? `
             <button id="srv-nuevo" style="width:100%;min-height:50px;margin-bottom:14px;border:none;border-radius:16px;background:linear-gradient(135deg,#14b8a6,#0f766e);color:#fff;font-weight:900;font-size:0.85rem;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 20px rgba(13,148,136,0.3);cursor:pointer;">
                 <i class="fa-solid fa-plus"></i> Nuevo servicio
