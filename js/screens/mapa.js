@@ -1,491 +1,490 @@
 /* ============================================================
-   RENEW SOLAR – screens/mapa.js
+   RENEW OS – screens/mapa.js
+   Mi Mapa: lista de clientes + mapa con marcadores agrupados,
+   ficha con acciones (llamar, WhatsApp, cómo llegar, abrir ficha),
+   contadores que filtran y cambio de vista Mapa / Satélite.
    ============================================================ */
-import { getCurrentUser, navigate } from '../app.js';
+import { getCurrentUser } from '../app.js';
 import { encabezado } from '../components/encabezado.js';
 import { getDB, getDeptArray, saveGranular } from '../api.js';
 import { geocodeCached } from '../geocache.js?v=2';
 
+const CLUSTER_JS = 'https://cdn.jsdelivr.net/npm/@googlemaps/markerclusterer@2.5.3/dist/index.min.js';
+
+const DEPTS = [
+  { key: 'todos', label: 'Todos', color: '#00dfbf' },
+  { key: 'solar', label: 'Solar', color: '#f59e0b' },
+  { key: 'water', label: 'Water', color: '#0ea5e9' },
+  { key: 'home',  label: 'Home',  color: '#8b5cf6' },
+];
+const COLOR_OTRO = '#ef4444';
+const STATUSES = [
+  { key: 'todos',     label: 'Todos',      color: '#64748b' },
+  { key: 'prospecto', label: 'Prospectos', color: '#f97316' },
+  { key: 'cliente',   label: 'Clientes',   color: '#22c55e' },
+  { key: 'declinado', label: 'Declinados', color: '#ef4444' },
+];
+const PIN = 'M12 0C6.9 0 3 3.9 3 8.9c0 6.6 9 15.1 9 15.1s9-8.5 9-15.1C21 3.9 17.1 0 12 0z';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const soloDigitos = (t) => String(t || '').replace(/\D/g, '');
+const telWhatsApp = (t) => { const d = soloDigitos(t); return d.length === 10 ? '1' + d : d; };
+const iniciales = (c) => (((c.nombre || '?')[0] || '') + ((c.apellido || '')[0] || '')).toUpperCase();
+
+let _clusterPromesa = null;
+function cargarClusterer() {
+  if (window.markerClusterer) return Promise.resolve(true);
+  if (_clusterPromesa) return _clusterPromesa;
+  _clusterPromesa = new Promise(res => {
+    const s = document.createElement('script');
+    s.src = CLUSTER_JS; s.async = true;
+    s.onload = () => res(!!window.markerClusterer);
+    s.onerror = () => { _clusterPromesa = null; res(false); };
+    document.head.appendChild(s);
+    setTimeout(() => res(!!window.markerClusterer), 6000);
+  });
+  return _clusterPromesa;
+}
+
+function asegurarEstilos() {
+  if (document.getElementById('mm-estilos')) return;
+  const st = document.createElement('style');
+  st.id = 'mm-estilos';
+  st.textContent = `
+  .mm-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;}
+  .mm-chips::-webkit-scrollbar{display:none;}
+  .mm-chip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:7px 13px;border-radius:99px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-secondary,var(--text-muted));font-size:.74rem;font-weight:800;cursor:pointer;transition:.15s;}
+  .mm-chip b{font-weight:900;opacity:.75;}
+  .mm-chip .mm-dot{width:8px;height:8px;border-radius:50%;background:var(--c);}
+  .mm-chip.on{border-color:var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);}
+  .mm-buscar{position:relative;}
+  .mm-buscar i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:.85rem;pointer-events:none;}
+  .mm-buscar input{width:100%;box-sizing:border-box;padding:11px 14px 11px 40px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-primary);font-size:.82rem;font-weight:600;outline:none;}
+  .mm-buscar input:focus{border-color:var(--primary);}
+  .mm-layout{display:flex;flex-direction:column-reverse;gap:14px;}
+  .mm-lista{background:var(--surface);border:1px solid var(--border);border-radius:20px;display:flex;flex-direction:column;overflow:hidden;max-height:55vh;}
+  .mm-lista-cab{padding:12px 16px;border-bottom:1px solid var(--border);font-size:.7rem;font-weight:900;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);display:flex;justify-content:space-between;}
+  .mm-lista-items{overflow-y:auto;flex:1;}
+  .mm-item{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;}
+  .mm-item:last-child{border-bottom:0;}
+  .mm-item:hover{background:var(--surface-alt);}
+  .mm-item.sel{background:color-mix(in srgb,var(--primary) 10%,transparent);}
+  .mm-av{width:38px;height:38px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.78rem;color:#fff;background:var(--c);}
+  .mm-txt{flex:1;min-width:0;}
+  .mm-txt b{display:block;font-size:.84rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .mm-txt span{display:block;font-size:.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
+  .mm-est{font-size:.58rem;font-weight:900;text-transform:uppercase;letter-spacing:.5px;padding:3px 8px;border-radius:99px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent);flex-shrink:0;}
+  .mm-vacio{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:.8rem;}
+  .mm-mapa-caja{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--border);background:var(--surface);height:62vh;min-height:380px;}
+  #mi-mapa-container{position:absolute;inset:0;}
+  .mm-vista{position:absolute;top:12px;left:12px;z-index:5;display:flex;padding:4px;gap:2px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);}
+  .mm-vista button{border:0;background:transparent;color:var(--text-muted);font-weight:800;font-size:.74rem;padding:7px 12px;border-radius:9px;cursor:pointer;}
+  .mm-vista button.on{background:var(--primary);color:#04201b;}
+  .mm-aviso{position:absolute;left:12px;bottom:14px;z-index:5;background:rgba(15,23,42,.85);color:#fff;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px;pointer-events:none;max-width:calc(100% - 24px);}
+  .mm-ficha{display:none;position:absolute;left:12px;right:12px;bottom:12px;z-index:6;max-width:400px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35);box-sizing:border-box;animation:mmIn .18s ease both;max-height:calc(100% - 24px);overflow-y:auto;}
+  @keyframes mmIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+  .mm-acciones{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0;}
+  .mm-acc{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-primary);font-size:.66rem;font-weight:800;text-decoration:none;cursor:pointer;}
+  .mm-acc i{font-size:1rem;color:var(--c);}
+  .mm-acc.off{opacity:.4;pointer-events:none;}
+  @media(min-width:768px){
+    .mm-layout{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:stretch;}
+    .mm-lista{max-height:none;height:calc(100vh - 290px);min-height:520px;}
+    .mm-mapa-caja{height:calc(100vh - 290px);min-height:520px;}
+    .mm-ficha{right:auto;width:380px;}
+  }`;
+  document.head.appendChild(st);
+}
+
 export async function renderMiMapa() {
   const user = getCurrentUser();
   const screen = document.getElementById('screen-mi-mapa');
-  if (!screen) return;
+  if (!screen || !user) return;
+  asegurarEstilos();
 
   screen.innerHTML = `
     ${encabezado({
       titulo: 'Mi Mapa', subtitulo: 'Ubicación de tus clientes y leads asignados',
       icono: 'fa-map-location-dot', color: '#0ea5e9',
+      debajo: `<div class="rs-barra">
+        <div class="rs-barra-izq">
+          <div class="mm-chips" id="mm-estados"></div>
+          <div class="mm-chips" id="mm-deptos"></div>
+        </div>
+        <div class="rs-barra-der">
+          <label class="mm-buscar"><i class="fa-solid fa-magnifying-glass"></i>
+            <input id="mm-q" type="search" placeholder="Buscar cliente, dirección o teléfono..." autocomplete="off"></label>
+        </div>
+      </div>`,
     })}
-    <div class="rs-body" style="padding: 16px; padding-bottom: 100px; position:relative;">
-      <div id="mi-mapa-container" style="background: var(--surface); border-radius: 24px; padding: 16px; box-shadow: var(--shadow-sm); min-height: 500px; width: 100%; position: relative;">
-          <div class="flex items-center justify-center w-full h-full text-gray-500">
-              <i class="fa-solid fa-spinner fa-spin text-2xl"></i> <span class="ml-3">Cargando mapa...</span>
-          </div>
-      </div>
-
-      <!-- Note Panel -->
-      <style>
-        @keyframes npFadeIn { from { opacity:0; transform:scale(0.97); } to { opacity:1; transform:scale(1); } }
-      </style>
-      <div id="mapa-note-panel" style="
-        display: none;
-        position: fixed;
-        bottom: 76px;
-        left: 16px;
-        right: 16px;
-        max-width: 480px;
-        margin: 0 auto;
-        background: var(--surface);
-        border-radius: 18px;
-        padding: 16px;
-        box-shadow: 0 8px 40px rgba(0,0,0,0.35);
-        z-index: 9999;
-        border: 1px solid var(--border);
-        box-sizing: border-box;
-        animation: npFadeIn 0.18s ease both;
-      ">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-          <div style="flex:1; min-width:0; margin-right:10px;">
-            <div id="np-name" style="font-size:0.95rem; font-weight:800; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
-            <div id="np-badges" style="display:flex; gap:5px; margin-top:4px; flex-wrap:wrap;"></div>
-          </div>
-          <button id="np-close" style="background:var(--surface-alt); border:none; border-radius:50%; width:28px; height:28px; min-width:28px; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--text-muted); font-size:1rem;">&times;</button>
+    <div class="rs-body" style="padding:16px 16px 100px;">
+      <div class="mm-layout">
+        <div class="mm-lista">
+          <div class="mm-lista-cab"><span>Clientes</span><span id="mm-n">…</span></div>
+          <div class="mm-lista-items" id="mm-items"><div class="mm-vacio"><i class="fa-solid fa-spinner fa-spin"></i> Cargando…</div></div>
         </div>
-        <div id="np-details" style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:12px; display:flex; flex-direction:column; gap:3px;"></div>
-        <div style="margin-bottom:10px;">
-          <label style="font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:0.8px; color:var(--text-muted); display:block; margin-bottom:5px;"><i class="fa-solid fa-file-pen"></i> Nota de campo</label>
-          <textarea id="np-nota" rows="2" placeholder="Escribe una nota sobre esta visita o cliente..." style="
-            width:100%; padding:9px 11px;
-            border:1.5px solid var(--border); border-radius:10px;
-            font-family:inherit; font-size:0.82rem;
-            color:var(--text-primary); background:var(--surface-alt);
-            resize:vertical; outline:none; transition:border-color 0.2s;
-            box-sizing:border-box;
-          "></textarea>
+        <div class="mm-mapa-caja">
+          <div id="mi-mapa-container"></div>
+          <div class="mm-vista" id="mm-vista">
+            <button data-vista="roadmap" class="on"><i class="fa-solid fa-map"></i> Mapa</button>
+            <button data-vista="hybrid"><i class="fa-solid fa-satellite"></i> Satélite</button>
+          </div>
+          <div class="mm-aviso" id="mm-aviso" style="display:none"></div>
+          <div class="mm-ficha" id="mm-ficha"></div>
         </div>
-        <button id="np-save" style="
-          width:100%; padding:11px;
-          background:linear-gradient(135deg,var(--primary),var(--accent));
-          color:#000; font-weight:800; font-size:0.88rem;
-          border:none; border-radius:11px; cursor:pointer;
-          display:flex; align-items:center; justify-content:center; gap:8px;
-          transition:all 0.2s; box-sizing:border-box;
-        ">
-          <i class="fas fa-save"></i> Guardar Nota
-        </button>
-        <div id="np-status" style="text-align:center; font-size:0.75rem; margin-top:7px; color:var(--text-muted); min-height:16px;"></div>
       </div>
-    </div>
-  `;
+    </div>`;
 
+  const mapEl = document.getElementById('mi-mapa-container');
+  const itemsEl = document.getElementById('mm-items');
+  if (!(window.google && window.google.maps)) {
+    mapEl.innerHTML = '<div class="mm-vacio" style="color:#ef4444">Error: Google Maps no está cargado.</div>';
+    itemsEl.innerHTML = '';
+    return;
+  }
 
-  setTimeout(() => {
-    const btnBack = document.getElementById('btn-mapa-back');
-    if (btnBack) btnBack.addEventListener('click', () => navigate('dashboard'));
-  }, 100);
+  // ── Datos: qué clientes ve este usuario (mismas reglas que "Mis Clientes") ──
+  const db = getDB();
+  const allClients = db.Clientes_Maestro || [];
+  const allProys = db.Proyectos_Dinamicos || [];
+  const userProjects = allProys.filter(p => p.responsable_id === user.id || p.vendedor_id === user.id);
+  const userClientIds = new Set(userProjects.map(p => p.cliente_id));
+  const isAdmin = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'desenvolvedor', 'master'].includes(r));
+  const isSupervisor = window.isSupervisorUser(user);
+  const teamIds = isSupervisor ? window.getTeamIds(user) : [];
+  const uid = String(user.id);
+  const myClients = isAdmin ? allClients : allClients.filter(c => {
+    const proysCli = allProys.filter(p => String(p.cliente_id) === String(c.id));
+    const isUnassignedLead = (!c.vendedor_asignado_id && !c.creador_id && !c.responsable_id) || c.origen_tipo === 'sitio_web';
+    return isUnassignedLead ||
+      [c.vendedor_asignado_id, c.creador_id, c.responsable_id, c.origen_id, c.tecnico_id].some(v => String(v || '').split(',').map(x => x.trim()).includes(uid)) ||
+      userClientIds.has(c.id) ||
+      proysCli.some(p => String(p.responsable_id) === uid || String(p.creador_id) === uid || String(p.tecnico_id) === uid ||
+        (Array.isArray(p.colaboradores) && p.colaboradores.some(col => String(col && col.id) === uid))) ||
+      (isSupervisor && window.clientBelongsTo(c, teamIds, proysCli));
+  });
 
-  setTimeout(() => {
-    const mapEl = document.getElementById('mi-mapa-container');
-    if (mapEl && window.google && window.google.maps) {
-      mapEl.innerHTML = '';
+  const pipelines = db.Admin_Pipelines || [];
+  const getDeptFromProject = (p) => {
+    const pip = pipelines.find(pl => pl.id === p.pipeline_id);
+    const name = (pip ? pip.nombre : '').toLowerCase();
+    if (name.includes('solar')) return 'solar';
+    if (name.includes('water')) return 'water';
+    if (name.includes('home'))  return 'home';
+    return 'otro';
+  };
+  const getAddress = (c) => {
+    let addr = c.direccion || '';
+    if (addr.includes('@')) addr = '';
+    if (!addr && c.ciudad) addr = c.ciudad;
+    return addr;
+  };
 
-      const map = new google.maps.Map(mapEl, {
-        center: { lat: 39.8283, lng: -98.5795 },
-        zoom: 4,
-        mapTypeControl: false,
-        streetViewControl: false,
-        styles: [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }]
-      });
-
-      const geocoder = new google.maps.Geocoder();
-      const bounds = new google.maps.LatLngBounds();
-      let validMarkers = 0;
-
-      const db = getDB();
-      const allClients = db.Clientes_Maestro || [];
-      const allProys = db.Proyectos_Dinamicos || [];
-      const userProjects = allProys.filter(p => p.responsable_id === user.id || p.vendedor_id === user.id);
-      const userClientIds = new Set(userProjects.map(p => p.cliente_id));
-      const allClientProjectIds = new Set(allProys.map(p => p.cliente_id));
-
-      const isAdmin = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'desenvolvedor', 'master'].includes(r));
-      const isSupervisor = window.isSupervisorUser(user);
-      const teamIds = isSupervisor ? window.getTeamIds(user) : [];
-
-      // Mismas reglas que "Mis Clientes" para saber qué clientes son del usuario
-      const uid = String(user.id);
-      const myClients = isAdmin ? allClients : allClients.filter(c => {
-        const proysCli = allProys.filter(p => String(p.cliente_id) === String(c.id));
-        const isUnassignedLead = (!c.vendedor_asignado_id && !c.creador_id && !c.responsable_id) || c.origen_tipo === 'sitio_web';
-        return isUnassignedLead ||
-          [c.vendedor_asignado_id, c.creador_id, c.responsable_id, c.origen_id, c.tecnico_id].some(v => String(v || '').split(',').map(x => x.trim()).includes(uid)) ||
-          userClientIds.has(c.id) ||
-          proysCli.some(p => String(p.responsable_id) === uid || String(p.creador_id) === uid || String(p.tecnico_id) === uid ||
-            (Array.isArray(p.colaboradores) && p.colaboradores.some(col => String(col && col.id) === uid))) ||
-          (isSupervisor && window.clientBelongsTo(c, teamIds, proysCli));
-      });
-
-      if (myClients.length === 0) {
-        mapEl.innerHTML = '<div class="flex flex-col items-center justify-center w-full h-full text-gray-400 text-center"><i class="fa-solid fa-map-location-dot text-4xl mb-3 opacity-50"></i><p>No tienes clientes con dirección registrada aún.</p></div>';
-        return;
-      }
-
-      // ── Filter state ───────────────────────────────────────
-      let activeDept   = 'todos';   // todos | solar | water | home | otro
-      let activeStatus = 'todos';   // todos | prospecto | cliente
-
-      // ── Dept config ────────────────────────────────────────
-      const DEPTS = [
-        { key: 'todos', label: 'Todos',  color: '#00dfbf', iconUrl: null },
-        { key: 'solar', label: 'Solar',  color: '#f59e0b', iconUrl: 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png' },
-        { key: 'water', label: 'Water',  color: '#0ea5e9', iconUrl: 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png' },
-        { key: 'home',  label: 'Home',   color: '#8b5cf6', iconUrl: 'http://maps.google.com/mapfiles/ms/icons/purple-dot.png' }
-      ];
-
-      // ── Status config ──────────────────────────────────────
-      // ── Status config ──────────────────────────────────────
-      const STATUSES = [
-        { key: 'todos',      label: 'Todos',      color: '#64748b' },
-        { key: 'prospecto',  label: 'Prospectos', color: '#f97316' },
-        { key: 'cliente',    label: 'Clientes',   color: '#22c55e' },
-        { key: 'declinado',  label: 'Declinados', color: '#ef4444' }
-      ];
-
-      // Each marker entry: { marker, deptKey, statusKey }
-      const allMarkerMeta = [];
-
-      // ── Apply both filters ─────────────────────────────────
-      function applyFilters() {
-        allMarkerMeta.forEach(({ marker, deptKey, statusKey }) => {
-          const deptOk   = activeDept   === 'todos' || activeDept   === deptKey;
-          const statusOk = activeStatus === 'todos' || activeStatus === statusKey;
-          marker.setVisible(deptOk && statusOk);
-        });
-      }
-
-      // ── Build legend panel ─────────────────────────────────
-      const legendEl = document.createElement('div');
-      legendEl.style.cssText = `
-        background: white;
-        padding: 10px;
-        border-radius: 14px;
-        box-shadow: 0 4px 16px rgba(0,0,0,0.15);
-        font-family: 'Inter', sans-serif;
-        margin: 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        min-width: 130px;
-      `;
-
-      // Section label helper
-      function sectionLabel(text) {
-        const el = document.createElement('div');
-        el.textContent = text;
-        el.style.cssText = 'font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.8px; color:#94a3b8; padding: 4px 4px 2px;';
-        return el;
-      }
-
-      // Pill builder
-      function buildPill(cfg, isActive, onClick) {
-        const pill = document.createElement('button');
-        pill.dataset.key = cfg.key;
-        const setBorder = (active) => {
-          pill.style.border  = active ? `2px solid ${cfg.color}` : '2px solid transparent';
-          pill.style.background = active ? `${cfg.color}22` : 'transparent';
-          pill.style.color   = active ? cfg.color : '#374151';
-        };
-        pill.style.cssText = `
-          display: flex; align-items: center; gap: 8px;
-          padding: 5px 10px; border-radius: 20px;
-          cursor: pointer; font-size: 11px; font-weight: 700;
-          transition: all 0.18s; text-align: left; width: 100%;
-        `;
-        setBorder(isActive);
-
-        if (cfg.iconUrl) {
-          const img = document.createElement('img');
-          img.src = cfg.iconUrl;
-          img.style.cssText = 'width:13px; height:13px; flex-shrink:0;';
-          pill.appendChild(img);
-        } else {
-          const dot = document.createElement('span');
-          dot.style.cssText = `width:11px; height:11px; border-radius:50%; background:${cfg.color}; display:inline-block; flex-shrink:0;`;
-          pill.appendChild(dot);
-        }
-        const lbl = document.createElement('span');
-        lbl.textContent = cfg.label;
-        pill.appendChild(lbl);
-
-        pill.addEventListener('click', () => {
-          onClick(cfg.key);
-          // Re-style all sibling pills in same group
-          pill.parentElement.querySelectorAll('button').forEach(btn => {
-            const sib = [...DEPTS, ...STATUSES].find(x => x.key === btn.dataset.key);
-            if (sib) {
-              const active = btn.dataset.key === cfg.key && btn === pill ? true :
-                             (btn.parentElement === pill.parentElement && btn.dataset.key !== cfg.key) ? false : null;
-              if (active !== null) {
-                btn.style.border = active ? `2px solid ${sib.color}` : '2px solid transparent';
-                btn.style.background = active ? `${sib.color}22` : 'transparent';
-                btn.style.color = active ? sib.color : '#374151';
-              }
-            }
-          });
-          applyFilters();
-        });
-
-        return pill;
-      }
-
-      // ── Department group ───────────────────────────────────
-      const deptGroup = document.createElement('div');
-      deptGroup.style.cssText = 'display:flex; flex-direction:column; gap:3px;';
-      deptGroup.appendChild(sectionLabel('Departamento'));
-      DEPTS.forEach(d => {
-        const pill = buildPill(d, d.key === activeDept, (key) => { activeDept = key; });
-        deptGroup.appendChild(pill);
-      });
-
-      legendEl.appendChild(deptGroup);
-
-      // ── Status group ───────────────────────────────────────
-      const statusGroup = document.createElement('div');
-      statusGroup.style.cssText = 'display:flex; flex-direction:column; gap:3px;';
-      statusGroup.appendChild(sectionLabel('Tipo de Registro'));
-      STATUSES.forEach(s => {
-        const pill = buildPill(s, s.key === activeStatus, (key) => { activeStatus = key; });
-        statusGroup.appendChild(pill);
-      });
-
-      legendEl.appendChild(statusGroup);
-
-      map.controls[google.maps.ControlPosition.RIGHT_TOP].push(legendEl);
-
-      // -- Geocode & place markers (one per client x dept combo) --
-      const pipelines = db.Admin_Pipelines || [];
-
-      // Helper: detect dept key from a project via pipeline lookup
-      const getDeptFromProject = (p) => {
-        const pip = pipelines.find(pl => pl.id === p.pipeline_id);
-        const name = (pip ? pip.nombre : '').toLowerCase();
-        if (name.includes('solar')) return 'solar';
-        if (name.includes('water')) return 'water';
-        if (name.includes('home'))  return 'home';
-        return 'otro';
-      };
-
-      const clientsToMap = {}; // c.id -> { c, address, combos: Set of "deptKey::statusKey", depts: Set of "deptKey" }
-
-      const getAddress = (c) => {
-        let addr = c.direccion || '';
-        if (addr.includes('@')) addr = '';
-        if (!addr && c.ciudad) addr = c.ciudad;
-        
-        // Sin dirección no se adivina por el teléfono (antes un 352... caía en Colombia)
-        return addr;
-      };
-
-      // 1. First pass: Projects (Clientes)
-      allProys.forEach(p => {
-        const c = myClients.find(cl => cl.id === p.cliente_id);
-        if (!c) return;
-        const addr = getAddress(c);
-        if (!addr) return;
-        
-        const deptKey = getDeptFromProject(p);
-        if (!clientsToMap[c.id]) clientsToMap[c.id] = { c, address: addr, combos: new Set(), depts: new Set() };
-        
-        if (c.macro_estado === 'Declinado') {
-            clientsToMap[c.id].combos.add(`${deptKey}::declinado`);
-        } else {
-            clientsToMap[c.id].combos.add(`${deptKey}::cliente`);
-        }
-        clientsToMap[c.id].depts.add(deptKey);
-      });
-
-      // 2. Second pass: Prospectos (only for departments they actually have in their record)
-      myClients.forEach(c => {
-        const addr = getAddress(c);
-        if (!addr) return;
-        
-        let deptsList = [];
-        try { 
-            const rawDepts = getDeptArray(c); 
-            if (rawDepts && rawDepts.length > 0) deptsList = rawDepts;
-        } catch(e) {}
-        
-        let deptStr = deptsList.join(' ').toLowerCase();
-        if (!deptStr) deptStr = String(c.empresa || c.departamento || '').toLowerCase();
-        
-        let depts = [];
-        if (deptStr.includes('solar')) depts.push('solar');
-        if (deptStr.includes('water')) depts.push('water');
-        if (deptStr.includes('home')) depts.push('home');
-        if (depts.length === 0) depts.push('otro');
-        
-        if (!clientsToMap[c.id]) clientsToMap[c.id] = { c, address: addr, combos: new Set(), depts: new Set() };
-        
-        depts.forEach(deptKey => {
-            clientsToMap[c.id].depts.add(deptKey);
-            // If they are not already a 'cliente' or 'declinado' in this dept, they are a 'prospecto' (or 'declinado')
-            if (!clientsToMap[c.id].combos.has(`${deptKey}::cliente`) && !clientsToMap[c.id].combos.has(`${deptKey}::declinado`)) {
-                if (c.macro_estado === 'Declinado') {
-                    clientsToMap[c.id].combos.add(`${deptKey}::declinado`);
-                } else {
-                    clientsToMap[c.id].combos.add(`${deptKey}::prospecto`);
-                }
-            }
-        });
-      });
-
-      const deptIconMap = {
-        solar: 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png',
-        water: 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png',
-        home:  'http://maps.google.com/mapfiles/ms/icons/purple-dot.png',
-        otro:  'http://maps.google.com/mapfiles/ms/icons/red-dot.png'
-      };
-
-      const latLngOffsets = {}; // To spread out markers that share the exact same location
-
-      // Aviso de progreso: cuántos clientes ya están ubicados
-      const porUbicar = Object.values(clientsToMap);
-      let ubicados = 0, sinUbicar = 0;
-      const sinDireccion = myClients.length - porUbicar.length;
-      const aviso = document.createElement('div');
-      aviso.style.cssText = 'position:absolute;left:12px;bottom:28px;z-index:5;background:rgba(15,23,42,.85);color:#fff;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px;pointer-events:none;';
-      if (getComputedStyle(mapEl).position === 'static') mapEl.style.position = 'relative';
-      mapEl.appendChild(aviso);
-      const pintarAviso = () => {
-        const listos = ubicados + sinUbicar;
-        const extra = [sinUbicar ? `${sinUbicar} dirección(es) no encontradas` : '', sinDireccion > 0 ? `${sinDireccion} sin dirección` : ''].filter(Boolean).join(' · ');
-        aviso.textContent = listos < porUbicar.length
-          ? `Ubicando clientes… ${listos} de ${porUbicar.length}`
-          : `${ubicados} clientes en el mapa${extra ? ' · ' + extra : ''}`;
-      };
-      pintarAviso();
-
-      porUbicar.forEach(({ c, address, combos, depts }) => {
-        geocodeCached(geocoder, { address: address }, (results, status) => {
-          if (status !== 'OK' || !results || !results[0]) { sinUbicar++; pintarAviso(); return; }
-          ubicados++; pintarAviso();
-
-          const baseLat = results[0].geometry.location.lat();
-          const baseLng = results[0].geometry.location.lng();
-          const latLngKey = `${baseLat.toFixed(4)},${baseLng.toFixed(4)}`;
-          if (!latLngOffsets[latLngKey]) latLngOffsets[latLngKey] = 0;
-
-          combos.forEach(comboStr => {
-            const [deptKey, statusKey] = comboStr.split('::');
-            const iconUrl   = deptIconMap[deptKey] || deptIconMap.otro;
-            const deptCfg   = DEPTS.find(d => d.key === deptKey);
-            const statusCfg = STATUSES.find(s => s.key === statusKey);
-            const accentColor = deptCfg ? deptCfg.color : '#ef4444';
-
-            const count = latLngOffsets[latLngKey]++;
-            // Offset spiral (increased radius so markers are visually separated even when zoomed out)
-            const radius = count * 0.015;
-            const angle = count * Math.PI / 3;
-            const latOffset = Math.sin(angle) * radius;
-            const lngOffset = Math.cos(angle) * radius;
-            const position = new google.maps.LatLng(baseLat + latOffset, baseLng + lngOffset);
-
-            const marker = new google.maps.Marker({
-              map,
-              position: position,
-              title: `${c.nombre || 'Cliente'} (${deptCfg ? deptCfg.label : 'Otro'} - ${statusCfg ? statusCfg.label : ''})`,
-              icon: iconUrl,
-              visible: true
-            });
-
-            allMarkerMeta.push({ marker, deptKey, statusKey, client: c });
-
-            marker.addListener('click', () => {
-              openNotePanel(c, Array.from(depts), DEPTS, statusCfg, accentColor);
-            });
-          });
-
-          bounds.extend(results[0].geometry.location);
-          validMarkers++;
-          if (validMarkers > 0) {
-            map.fitBounds(bounds);
-            if (validMarkers === 1) map.setZoom(12);
-          }
-        });
-      });
-
-    } else {
-      if (mapEl) mapEl.innerHTML = '<div class="p-6 text-center text-red-500">Error: Google Maps API no está cargada.</div>';
-    }
-  }, 400);
-
-  // ── Note Panel Logic (outside map setTimeout) ─────────────
-  function openNotePanel(c, clientAllDepts, DEPTS, statusCfg, accentColor) {
-    const panel = document.getElementById('mapa-note-panel');
-    if (!panel) return;
-
-    document.getElementById('np-name').textContent = `${c.nombre} ${c.apellido || ''}`.trim();
-    
-    // Show ALL dept badges this client belongs to
-    const deptBadges = clientAllDepts.map(dk => {
-      const cfg = DEPTS.find(d => d.key === dk);
-      const color = cfg ? cfg.color : accentColor;
-      const label = cfg ? cfg.label : dk;
-      return `<span style="font-size:10px; background:${color}20; color:${color}; padding:2px 8px; border-radius:10px; font-weight:700; text-transform:uppercase; border:1px solid ${color}40;">${label}</span>`;
-    }).join('');
-
-    document.getElementById('np-badges').innerHTML = `
-      ${deptBadges}
-      <span style="font-size:10px; background:${statusCfg.color}20; color:${statusCfg.color}; padding:2px 8px; border-radius:10px; font-weight:700; text-transform:uppercase; border:1px solid ${statusCfg.color}40;">${statusCfg.label}</span>
-    `;
-    document.getElementById('np-details').innerHTML = `
-      <span><i class="fa-solid fa-phone"></i> ${c.telefono || 'Sin teléfono'}</span>
-      <span><i class="fa-solid fa-location-dot"></i> ${c.direccion || 'Sin dirección'}</span>
-    `;
-
-    const textarea = document.getElementById('np-nota');
-    textarea.value = c.nota_mapa || '';
-    document.getElementById('np-status').textContent = '';
-
-    // Force re-trigger fade animation
-    panel.style.animation = 'none';
-    panel.style.display = 'block';
-    // eslint-disable-next-line no-unused-expressions
-    panel.offsetHeight; // reflow
-    panel.style.animation = 'npFadeIn 0.18s ease both';
-
-    // Close button
-    const closeBtn = document.getElementById('np-close');
-    const freshClose = closeBtn.cloneNode(true);
-    closeBtn.parentNode.replaceChild(freshClose, closeBtn);
-    freshClose.addEventListener('click', () => { panel.style.display = 'none'; });
-
-    // Save button
-    const saveBtn = document.getElementById('np-save');
-    const freshSave = saveBtn.cloneNode(true);
-    saveBtn.parentNode.replaceChild(freshSave, saveBtn);
-    freshSave.addEventListener('click', async () => {
-      const nota = document.getElementById('np-nota').value.trim();
-      const statusEl = document.getElementById('np-status');
-      freshSave.disabled = true;
-      freshSave.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
-      try {
-        // Update in-memory
-        c.nota_mapa = nota;
-        // Persist to DB
-        await saveGranular('clientes_maestro', [{ ...c, nota_mapa: nota }]);
-        statusEl.style.color = '#22c55e';
-        statusEl.textContent = '<i class="fa-solid fa-check text-green-500"></i> Nota guardada correctamente';
-        freshSave.innerHTML = '<i class="fas fa-save"></i> Guardar Nota';
-        freshSave.disabled = false;
-        setTimeout(() => { statusEl.textContent = ''; }, 3000);
-      } catch(err) {
-        statusEl.style.color = '#ef4444';
-        statusEl.textContent = '<i class="fa-solid fa-xmark text-red-500"></i> Error al guardar. Intenta de nuevo.';
-        freshSave.innerHTML = '<i class="fas fa-save"></i> Guardar Nota';
-        freshSave.disabled = false;
+  // c.id -> { c, address, combos:Set("depto::estado"), depts:Set, proyecto }
+  const porCliente = {};
+  const myIds = new Set(myClients.map(c => String(c.id)));
+  const byId = new Map(myClients.map(c => [String(c.id), c]));
+  allProys.forEach(p => {
+    if (!myIds.has(String(p.cliente_id))) return;
+    const c = byId.get(String(p.cliente_id));
+    const addr = getAddress(c);
+    if (!addr) return;
+    const d = getDeptFromProject(p);
+    const e = porCliente[c.id] || (porCliente[c.id] = { c, address: addr, combos: new Set(), depts: new Set(), proyecto: null });
+    e.combos.add(`${d}::${c.macro_estado === 'Declinado' ? 'declinado' : 'cliente'}`);
+    e.depts.add(d);
+    if (!e.proyecto || new Date(p.created_at || 0) > new Date(e.proyecto.created_at || 0)) e.proyecto = p;
+  });
+  myClients.forEach(c => {
+    const addr = getAddress(c);
+    if (!addr) return;
+    let deptsList = [];
+    try { deptsList = getDeptArray(c) || []; } catch (e) { /* sin departamentos */ }
+    let deptStr = deptsList.join(' ').toLowerCase();
+    if (!deptStr) deptStr = String(c.empresa || c.departamento || '').toLowerCase();
+    const ds = ['solar', 'water', 'home'].filter(k => deptStr.includes(k));
+    if (!ds.length) ds.push('otro');
+    const e = porCliente[c.id] || (porCliente[c.id] = { c, address: addr, combos: new Set(), depts: new Set(), proyecto: null });
+    ds.forEach(d => {
+      e.depts.add(d);
+      if (!e.combos.has(`${d}::cliente`) && !e.combos.has(`${d}::declinado`)) {
+        e.combos.add(`${d}::${c.macro_estado === 'Declinado' ? 'declinado' : 'prospecto'}`);
       }
     });
-  }
-}
+  });
 
+  const entradas = Object.values(porCliente);
+  const sinDireccion = myClients.length - entradas.length;
+  if (!entradas.length) {
+    itemsEl.innerHTML = '<div class="mm-vacio"><i class="fa-solid fa-map-location-dot" style="font-size:2rem;opacity:.4;display:block;margin-bottom:10px;"></i>No tienes clientes con dirección registrada aún.</div>';
+    document.getElementById('mm-n').textContent = '0';
+  }
+
+  // ── Estado de la pantalla ──
+  const estado = { depto: 'todos', estatus: 'todos', q: '', sel: null };
+
+  const coincide = (e) => {
+    const okCombo = [...e.combos].some(k => {
+      const [d, s] = k.split('::');
+      return (estado.depto === 'todos' || estado.depto === d) && (estado.estatus === 'todos' || estado.estatus === s);
+    });
+    if (!okCombo) return false;
+    if (!estado.q) return true;
+    const t = `${e.c.nombre || ''} ${e.c.apellido || ''} ${e.address} ${e.c.telefono || ''} ${soloDigitos(e.c.telefono)}`.toLowerCase();
+    return t.includes(estado.q);
+  };
+  const estatusDe = (e) => {
+    const ss = [...e.combos].filter(k => estado.depto === 'todos' || k.startsWith(estado.depto + '::')).map(k => k.split('::')[1]);
+    if (estado.estatus !== 'todos' && ss.includes(estado.estatus)) return estado.estatus;
+    return ss.includes('cliente') ? 'cliente' : ss.includes('prospecto') ? 'prospecto' : (ss[0] || 'prospecto');
+  };
+  const colorDe = (e) => {
+    const d = estado.depto !== 'todos' ? estado.depto : [...e.depts].find(x => x !== 'otro');
+    return (DEPTS.find(x => x.key === d) || {}).color || COLOR_OTRO;
+  };
+
+  // ── Contadores (se pueden tocar para filtrar) ──
+  const pintarChips = () => {
+    const enDepto = entradas.filter(e => estado.depto === 'todos' || e.depts.has(estado.depto));
+    const nEst = (k) => k === 'todos' ? enDepto.length : enDepto.filter(e => [...e.combos].some(x => x.endsWith('::' + k) && (estado.depto === 'todos' || x.startsWith(estado.depto + '::')))).length;
+    document.getElementById('mm-estados').innerHTML = STATUSES.map(s => `
+      <button class="mm-chip ${estado.estatus === s.key ? 'on' : ''}" data-est="${s.key}" style="--c:${s.color}">
+        ${s.key !== 'todos' ? '<span class="mm-dot"></span>' : ''}${s.label} <b>${nEst(s.key)}</b></button>`).join('');
+    const nDep = (k) => k === 'todos' ? entradas.length : entradas.filter(e => e.depts.has(k)).length;
+    document.getElementById('mm-deptos').innerHTML = DEPTS.map(d => `
+      <button class="mm-chip ${estado.depto === d.key ? 'on' : ''}" data-dep="${d.key}" style="--c:${d.color}">
+        ${d.key !== 'todos' ? '<span class="mm-dot"></span>' : ''}${d.label} <b>${nDep(d.key)}</b></button>`).join('');
+  };
+  document.getElementById('mm-estados').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-est]'); if (!b) return;
+    estado.estatus = b.dataset.est; refrescar(true);
+  });
+  document.getElementById('mm-deptos').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-dep]'); if (!b) return;
+    estado.depto = b.dataset.dep; refrescar(true);
+  });
+  let tQ = null;
+  document.getElementById('mm-q').addEventListener('input', (ev) => {
+    clearTimeout(tQ);
+    tQ = setTimeout(() => { estado.q = ev.target.value.trim().toLowerCase(); refrescar(true); }, 150);
+  });
+
+  // ── Mapa ──
+  const map = new google.maps.Map(mapEl, {
+    center: { lat: 27.9, lng: -82.5 }, zoom: 6,
+    mapTypeControl: false, streetViewControl: false, fullscreenControl: true,
+    fullscreenControlOptions: { position: google.maps.ControlPosition.RIGHT_TOP },
+    styles: [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }],
+  });
+  document.getElementById('mm-vista').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-vista]'); if (!b) return;
+    map.setMapTypeId(b.dataset.vista);
+    document.querySelectorAll('#mm-vista button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  map.addListener('click', () => cerrarFicha());
+
+  const icono = (color, grande) => ({
+    path: PIN, fillColor: color, fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2,
+    scale: grande ? 1.9 : 1.4, anchor: new google.maps.Point(12, 24), labelOrigin: new google.maps.Point(12, 9),
+  });
+
+  let clusterer = null;
+  const hayCluster = await cargarClusterer();
+  if (hayCluster) {
+    const { MarkerClusterer } = window.markerClusterer;
+    clusterer = new MarkerClusterer({
+      map, markers: [],
+      renderer: {
+        render: ({ count, position }) => new google.maps.Marker({
+          position, zIndex: 1000 + count,
+          label: { text: String(count), color: '#ffffff', fontWeight: '800', fontSize: '12px' },
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: Math.min(15 + Math.sqrt(count) * 2.2, 34), fillColor: '#0d9488', fillOpacity: 0.92, strokeColor: '#ffffff', strokeWeight: 3 },
+        }),
+      },
+      onClusterClick: (_e, cluster, m) => { m.fitBounds(cluster.bounds, 60); },
+    });
+  }
+
+  const ubicadas = []; // entradas con marcador
+  const offsets = {};
+  let ubicados = 0, noHalladas = 0, usuarioMovio = false;
+  map.addListener('dragstart', () => { usuarioMovio = true; });
+
+  const aviso = document.getElementById('mm-aviso');
+  const pintarAviso = () => {
+    const listos = ubicados + noHalladas;
+    const extra = [noHalladas ? `${noHalladas} dirección(es) no encontradas` : '', sinDireccion > 0 ? `${sinDireccion} sin dirección` : ''].filter(Boolean).join(' · ');
+    aviso.style.display = entradas.length ? '' : 'none';
+    aviso.textContent = listos < entradas.length
+      ? `Ubicando clientes… ${listos} de ${entradas.length}`
+      : `${ubicados} en el mapa${extra ? ' · ' + extra : ''}`;
+  };
+  pintarAviso();
+
+  // ── Lista + marcadores visibles ──
+  const pintarLista = () => {
+    const vis = ubicadas.filter(coincide).sort((a, b) => `${a.c.nombre} ${a.c.apellido || ''}`.localeCompare(`${b.c.nombre} ${b.c.apellido || ''}`));
+    document.getElementById('mm-n').textContent = vis.length;
+    if (!vis.length) {
+      itemsEl.innerHTML = `<div class="mm-vacio">${ubicadas.length ? 'Ningún cliente coincide con el filtro.' : '<i class="fa-solid fa-spinner fa-spin"></i> Ubicando clientes…'}</div>`;
+      return;
+    }
+    itemsEl.innerHTML = vis.slice(0, 400).map(e => {
+      const st = STATUSES.find(s => s.key === estatusDe(e));
+      return `<div class="mm-item ${estado.sel === e ? 'sel' : ''}" data-id="${esc(e.c.id)}">
+        <div class="mm-av" style="--c:${colorDe(e)}">${esc(iniciales(e.c))}</div>
+        <div class="mm-txt"><b>${esc(`${e.c.nombre || 'Cliente'} ${e.c.apellido || ''}`.trim())}</b><span>${esc(e.address)}</span></div>
+        <span class="mm-est" style="--c:${st.color}">${st.label.replace(/s$/, '')}</span>
+      </div>`;
+    }).join('') + (vis.length > 400 ? `<div class="mm-vacio">Mostrando 400 de ${vis.length}. Usa el buscador para encontrar más.</div>` : '');
+  };
+  itemsEl.addEventListener('click', (ev) => {
+    const it = ev.target.closest('.mm-item'); if (!it) return;
+    const e = ubicadas.find(x => String(x.c.id) === it.dataset.id);
+    if (e) seleccionar(e, true);
+  });
+
+  const aplicarMarcadores = () => {
+    const vis = ubicadas.filter(coincide);
+    ubicadas.forEach(e => e.marker.setIcon(icono(colorDe(e), estado.sel === e)));
+    if (clusterer) {
+      clusterer.clearMarkers(true);
+      clusterer.addMarkers(vis.map(e => e.marker), true);
+      clusterer.render();
+    } else {
+      const set = new Set(vis);
+      ubicadas.forEach(e => e.marker.setMap(set.has(e) ? map : null));
+    }
+    return vis;
+  };
+
+  const ajustarVista = (vis) => {
+    if (!vis.length) return;
+    const b = new google.maps.LatLngBounds();
+    vis.forEach(e => b.extend(e.marker.getPosition()));
+    map.fitBounds(b, 50);
+    if (vis.length === 1) google.maps.event.addListenerOnce(map, 'idle', () => map.setZoom(15));
+  };
+
+  function refrescar(reencuadrar) {
+    pintarChips();
+    const vis = aplicarMarcadores();
+    pintarLista();
+    if (estado.sel && !coincide(estado.sel)) cerrarFicha();
+    if (reencuadrar) ajustarVista(vis);
+  }
+
+  let tRef = null;
+  const refrescarPronto = () => {
+    clearTimeout(tRef);
+    tRef = setTimeout(() => { refrescar(false); if (!usuarioMovio) ajustarVista(ubicadas.filter(coincide)); }, 250);
+  };
+
+  // ── Ficha del cliente ──
+  const ficha = document.getElementById('mm-ficha');
+  function cerrarFicha() {
+    const antes = estado.sel;
+    estado.sel = null;
+    ficha.style.display = 'none';
+    if (antes) { antes.marker.setIcon(icono(colorDe(antes), false)); antes.marker.setZIndex(undefined); }
+    itemsEl.querySelectorAll('.mm-item.sel').forEach(x => x.classList.remove('sel'));
+  }
+
+  function seleccionar(e, volar) {
+    if (estado.sel && estado.sel !== e) { estado.sel.marker.setIcon(icono(colorDe(estado.sel), false)); estado.sel.marker.setZIndex(undefined); }
+    estado.sel = e;
+    usuarioMovio = true;
+    e.marker.setIcon(icono(colorDe(e), true));
+    e.marker.setZIndex(9999);
+    if (volar) { map.panTo(e.marker.getPosition()); if (map.getZoom() < 16) map.setZoom(16); }
+    itemsEl.querySelectorAll('.mm-item').forEach(x => x.classList.toggle('sel', x.dataset.id === String(e.c.id)));
+    itemsEl.querySelector('.mm-item.sel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    abrirFicha(e);
+  }
+
+  function abrirFicha(e) {
+    const c = e.c;
+    const st = STATUSES.find(s => s.key === estatusDe(e));
+    const deptBadges = [...e.depts].map(dk => {
+      const cfg = DEPTS.find(d => d.key === dk);
+      const color = cfg ? cfg.color : COLOR_OTRO;
+      return `<span class="mm-est" style="--c:${color}">${esc(cfg ? cfg.label : 'Otro')}</span>`;
+    }).join('');
+    const tel = soloDigitos(c.telefono);
+    const ruta = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(e.address)}`;
+    ficha.innerHTML = `
+      <div style="display:flex;gap:12px;align-items:flex-start;">
+        <div class="mm-av" style="--c:${colorDe(e)};width:44px;height:44px;">${esc(iniciales(c))}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:.98rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(`${c.nombre || 'Cliente'} ${c.apellido || ''}`.trim())}</div>
+          <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;">${deptBadges}<span class="mm-est" style="--c:${st.color}">${st.label.replace(/s$/, '')}</span></div>
+        </div>
+        <button id="mm-cerrar" aria-label="Cerrar" style="background:var(--surface-alt);border:none;border-radius:50%;width:30px;height:30px;min-width:30px;cursor:pointer;color:var(--text-muted);font-size:1.1rem;">&times;</button>
+      </div>
+      <div style="font-size:.78rem;color:var(--text-secondary,var(--text-muted));margin-top:10px;display:flex;flex-direction:column;gap:4px;">
+        <span><i class="fa-solid fa-location-dot" style="width:16px;color:var(--text-muted)"></i> ${esc(e.address)}</span>
+        <span><i class="fa-solid fa-phone" style="width:16px;color:var(--text-muted)"></i> ${esc(c.telefono || 'Sin teléfono')}</span>
+      </div>
+      <div class="mm-acciones">
+        <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#22c55e" href="tel:${tel}"><i class="fa-solid fa-phone"></i>Llamar</a>
+        <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#25d366" href="https://wa.me/${telWhatsApp(c.telefono)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a>
+        <a class="mm-acc" style="--c:#0ea5e9" href="${ruta}" target="_blank" rel="noopener"><i class="fa-solid fa-route"></i>Cómo llegar</a>
+        <button class="mm-acc" style="--c:#a855f7" id="mm-abrir"><i class="fa-solid fa-id-card"></i>Ver ficha</button>
+      </div>
+      <label style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);display:block;margin-bottom:5px;"><i class="fa-solid fa-file-pen"></i> Nota de campo</label>
+      <textarea id="mm-nota" rows="2" placeholder="Escribe una nota sobre esta visita o cliente..." style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-family:inherit;font-size:.82rem;color:var(--text-primary);background:var(--surface-alt);resize:vertical;outline:none;box-sizing:border-box;">${esc(c.nota_mapa || '')}</textarea>
+      <button id="mm-guardar" style="width:100%;margin-top:8px;padding:10px;background:var(--primary);color:#04201b;font-weight:800;font-size:.84rem;border:none;border-radius:11px;cursor:pointer;"><i class="fa-solid fa-floppy-disk"></i> Guardar nota</button>
+      <div id="mm-estado" style="text-align:center;font-size:.74rem;margin-top:6px;min-height:16px;color:var(--text-muted);"></div>`;
+    ficha.style.display = 'block';
+    ficha.style.animation = 'none'; void ficha.offsetHeight; ficha.style.animation = '';
+
+    ficha.querySelector('#mm-cerrar').onclick = cerrarFicha;
+    ficha.querySelector('#mm-abrir').onclick = () => {
+      if (e.proyecto && e.proyecto.id && window.appNavigate) window.appNavigate('detail', e.proyecto.id);
+      else if (window.openClientOrProspectModal) window.openClientOrProspectModal(c.id, '');
+    };
+    const btn = ficha.querySelector('#mm-guardar');
+    btn.onclick = async () => {
+      const nota = ficha.querySelector('#mm-nota').value.trim();
+      const est = ficha.querySelector('#mm-estado');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
+      try {
+        c.nota_mapa = nota;
+        await saveGranular('clientes_maestro', [{ ...c, nota_mapa: nota }]);
+        est.style.color = '#22c55e'; est.textContent = 'Nota guardada';
+        setTimeout(() => { est.textContent = ''; }, 3000);
+      } catch (err) {
+        est.style.color = '#ef4444'; est.textContent = 'No se pudo guardar. Intenta de nuevo.';
+      }
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Guardar nota';
+    };
+  }
+
+  // ── Ubicar direcciones y crear un marcador por cliente ──
+  pintarChips();
+  pintarLista();
+  const geocoder = new google.maps.Geocoder();
+  entradas.forEach(e => {
+    geocodeCached(geocoder, { address: e.address }, (results, status) => {
+      if (status !== 'OK' || !results || !results[0]) { noHalladas++; pintarAviso(); return; }
+      ubicados++; pintarAviso();
+      const lat = results[0].geometry.location.lat();
+      const lng = results[0].geometry.location.lng();
+      // Clientes en la misma dirección: se separan un poco para poder tocarlos
+      const k = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+      const n = offsets[k] = (offsets[k] || 0) + 1;
+      const r = (n - 1) * 0.00035, a = (n - 1) * Math.PI / 3;
+      e.marker = new google.maps.Marker({
+        position: new google.maps.LatLng(lat + Math.sin(a) * r, lng + Math.cos(a) * r),
+        title: `${e.c.nombre || 'Cliente'} ${e.c.apellido || ''}`.trim(),
+        icon: icono(colorDe(e), false),
+        map: clusterer ? null : map,
+      });
+      e.marker.addListener('click', () => seleccionar(e, false));
+      ubicadas.push(e);
+      refrescarPronto();
+    });
+  });
+}
