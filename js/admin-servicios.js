@@ -8,7 +8,7 @@
 import {
     api, abrirDetalle, abrirFormulario, reiniciarOpciones,
     UNIDADES, VERDE, esc, fechaCorta, hora, claveDia,
-} from './screens/servicios.js?v=2';
+} from './screens/servicios.js?v=3';
 
 const estado = { filtro: 'Pendiente', unidad: 'todas', tecnico: 'todos', q: '', vista: 'tabla', datos: null };
 let calendario = null;
@@ -21,8 +21,6 @@ function asegurarTema() {
     st.textContent = `
         .srv-tema { --surface:#ffffff; --bg:#f8fafc; --border:#e2e8f0; --text-primary:#0f172a; --text-muted:#64748b; font-family: inherit; }
         html.dark .srv-tema { --surface:#151b26; --bg:#0b0f17; --border:rgba(255,255,255,0.08); --text-primary:#f1f5f9; --text-muted:#94a3b8; }
-        .srv-tema > div { max-width: 620px !important; border-radius: 26px !important; margin-bottom: 4vh; }
-        .srv-tema { align-items: center !important; }
     `;
     document.head.appendChild(st);
 }
@@ -30,14 +28,15 @@ function asegurarTema() {
 export async function renderServiciosAdmin(canvas) {
     asegurarTema();
     reiniciarOpciones();
-    if (!estado.datos) {
+    const habiaDatos = !!estado.datos;
+    if (!habiaDatos) {
         canvas.innerHTML = `<div class="mt-6 p-16 text-center text-gray-400"><i class="fa-solid fa-spinner fa-spin text-2xl"></i></div>`;
     } else {
         pintar(canvas);
     }
     try {
         estado.datos = await api('/api/servicios');
-        pintar(canvas);
+        pintar(canvas, habiaDatos ? 'quieto' : false);
     } catch (e) {
         canvas.innerHTML = `
             <div class="mt-6 bg-white dark:bg-darkCard border border-gray-100 dark:border-white/5 rounded-3xl p-12 text-center">
@@ -56,7 +55,7 @@ export function nuevoServicioAdmin(canvas) {
 
 const refrescar = (canvas) => async () => {
     estado.datos = await api('/api/servicios');
-    if (canvas && document.body.contains(canvas)) pintar(canvas);
+    if (canvas && document.body.contains(canvas)) pintar(canvas, 'quieto');
     else if (window.renderView) window.renderView();
 };
 
@@ -75,7 +74,7 @@ function filtrados() {
     });
 }
 
-function pintar(canvas) {
+function pintar(canvas, transicion = false) {
     const todos = estado.datos?.servicios || [];
     const hoy = claveDia(new Date());
     const pend = todos.filter(s => s.estado === 'Pendiente');
@@ -98,7 +97,7 @@ function pintar(canvas) {
     const vistaBtn = (key, icono, label) => `<button data-srv-vista="${key}" class="px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 ${estado.vista === key ? 'bg-tealAccent text-white' : 'text-gray-500'}"><i class="fa-solid ${icono}"></i>${label}</button>`;
 
     canvas.innerHTML = `
-        <div class="mt-6 space-y-5 animate-fadeIn">
+        <div class="mt-6 space-y-5 ${transicion ? '' : 'animate-fadeIn'}">
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 ${stat('Pendientes', pend.length, 'fa-clock', '#0d9488')}
                 ${stat('Hoy', deHoy, 'fa-calendar-day', '#0ea5e9')}
@@ -134,18 +133,25 @@ function pintar(canvas) {
             </div>
         </div>`;
 
-    pintarContenido(canvas);
+    pintarContenido(canvas, transicion === true);
 
-    canvas.querySelectorAll('[data-srv-filtro]').forEach(b => b.addEventListener('click', () => { estado.filtro = b.dataset.srvFiltro; pintar(canvas); }));
-    canvas.querySelectorAll('[data-srv-vista]').forEach(b => b.addEventListener('click', () => { estado.vista = b.dataset.srvVista; pintar(canvas); }));
-    canvas.querySelector('#srv-a-unidad').addEventListener('change', (e) => { estado.unidad = e.target.value; pintarContenido(canvas); });
-    canvas.querySelector('#srv-a-tecnico').addEventListener('change', (e) => { estado.tecnico = e.target.value; pintarContenido(canvas); });
+    canvas.querySelectorAll('[data-srv-filtro]').forEach(b => b.addEventListener('click', () => { if (estado.filtro === b.dataset.srvFiltro) return; estado.filtro = b.dataset.srvFiltro; pintar(canvas, true); }));
+    canvas.querySelectorAll('[data-srv-vista]').forEach(b => b.addEventListener('click', () => { if (estado.vista === b.dataset.srvVista) return; estado.vista = b.dataset.srvVista; pintar(canvas, true); }));
+    canvas.querySelector('#srv-a-unidad').addEventListener('change', (e) => { estado.unidad = e.target.value; pintarContenido(canvas, true); });
+    canvas.querySelector('#srv-a-tecnico').addEventListener('change', (e) => { estado.tecnico = e.target.value; pintarContenido(canvas, true); });
     canvas.querySelector('#srv-a-buscar').addEventListener('input', (e) => { estado.q = e.target.value; pintarContenido(canvas); });
 }
 
-function pintarContenido(canvas) {
+function pintarContenido(canvas, conSkeleton = false) {
     const cont = canvas.querySelector('#srv-a-contenido');
     if (!cont) return;
+    if (conSkeleton && window.RenewSkeleton) {
+        const clave = `admin-servicios:${estado.filtro}:${estado.vista}`;
+        window.RenewSkeleton.show(cont, estado.vista === 'calendario' ? 'calendar' : 'table', {
+            zIndex: 45, clave,
+            revisar: () => `admin-servicios:${estado.filtro}:${estado.vista}` === clave && document.body.contains(cont),
+        });
+    }
     if (calendario) { try { calendario.destroy(); } catch (e) { /* ya destruido */ } calendario = null; }
     const lista = filtrados();
     if (estado.vista === 'calendario') return pintarCalendario(cont, lista, canvas);

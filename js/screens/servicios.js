@@ -12,7 +12,6 @@ const UNIDADES = {
     'Renew Water': { corto: 'Water', color: '#0ea5e9', icono: 'fa-droplet' },
     'Renew Solar': { corto: 'Solar', color: '#f59e0b', icono: 'fa-solar-panel' },
 };
-const TIPOS = ['Mantenimiento preventivo', 'Mantenimiento correctivo', 'Cambio de filtros', 'Revisión / inspección', 'Limpieza de paneles', 'Garantía'];
 const DURACIONES = [[30, '30 min'], [60, '1 hora'], [90, '1 h 30'], [120, '2 horas'], [180, '3 horas'], [240, '4 horas'], [480, 'Todo el día']];
 const VERDE = '#10b981';
 
@@ -50,7 +49,7 @@ async function cargar() {
 
 export const reiniciarOpciones = () => { estado.opciones = null; };
 export { UNIDADES, VERDE, esc, fechaLarga, fechaCorta, hora, claveDia };
-const refrescador = (screen) => async () => { await cargar(); pintar(screen); };
+const refrescador = (screen) => async () => { await cargar(); pintar(screen, 'quieto'); };
 
 async function cargarOpciones() {
     if (!estado.opciones) estado.opciones = await api('/api/servicios/opciones');
@@ -64,7 +63,8 @@ export async function renderServicios() {
     const screen = document.getElementById('screen-servicios');
     if (!screen) return;
     estado.opciones = null; // clientes y técnicos frescos en cada visita
-    if (!estado.datos) {
+    const habiaDatos = !!estado.datos;
+    if (!habiaDatos) {
         screen.innerHTML = cabecera(0) + `<div style="padding:60px 20px;text-align:center;color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin" style="font-size:1.6rem;"></i></div>`;
         enlazarAtras();
     } else {
@@ -72,7 +72,7 @@ export async function renderServicios() {
     }
     try {
         await cargar();
-        pintar(screen);
+        pintar(screen, habiaDatos ? 'quieto' : false);
     } catch (e) {
         console.error('[Servicios]', e);
         screen.innerHTML = cabecera(0) + `
@@ -87,9 +87,9 @@ export async function renderServicios() {
     }
 }
 
-function cabecera(n) {
+function cabecera(n, animar = true) {
     return `
-        <div class="screen-header slide-in-left" style="background:linear-gradient(135deg,#14b8a6,#0f766e);border:none;">
+        <div class="screen-header${animar ? ' slide-in-left' : ''}" style="background:linear-gradient(135deg,#14b8a6,#0f766e);border:none;">
             <button class="back-btn" id="srv-back" style="color:#fff;background:rgba(255,255,255,0.15);">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
@@ -118,7 +118,7 @@ function filtrados() {
     });
 }
 
-function pintar(screen) {
+function pintar(screen, transicion = false) {
     const todos = estado.datos?.servicios || [];
     const pendientes = todos.filter(s => s.estado === 'Pendiente');
     const hoy = claveDia(new Date());
@@ -146,8 +146,8 @@ function pintar(screen) {
         </div>`;
 
     screen.innerHTML = `
-        ${cabecera(pendientes.length)}
-        <div style="padding:16px 16px 110px;" class="animate-fadeIn">
+        ${cabecera(pendientes.length, !transicion)}
+        <div style="padding:16px 16px 110px;width:100%;max-width:980px;margin:0 auto;box-sizing:border-box;" class="${transicion ? '' : 'animate-fadeIn'}">
             <div style="display:flex;gap:8px;margin-bottom:14px;">
                 ${stat('Hoy', deHoy, '#0d9488')}
                 ${stat('Atrasados', atrasados, atrasados ? '#ef4444' : 'var(--text-muted)')}
@@ -186,9 +186,9 @@ function pintar(screen) {
 
     enlazarAtras();
     document.getElementById('srv-nuevo')?.addEventListener('click', () => abrirFormulario(refrescador(screen)));
-    screen.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { estado.tab = b.dataset.tab; pintar(screen); }));
-    screen.querySelectorAll('[data-unidad]').forEach(b => b.addEventListener('click', () => { estado.unidad = b.dataset.unidad; pintar(screen); }));
-    screen.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', () => { estado.vista = b.dataset.vista; pintar(screen); }));
+    screen.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { if (estado.tab === b.dataset.tab) return; estado.tab = b.dataset.tab; estado.dia = null; pintar(screen, true); }));
+    screen.querySelectorAll('[data-unidad]').forEach(b => b.addEventListener('click', () => { if (estado.unidad === b.dataset.unidad) return; estado.unidad = b.dataset.unidad; pintar(screen, true); }));
+    screen.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', () => { if (estado.vista === b.dataset.vista) return; estado.vista = b.dataset.vista; pintar(screen, true); }));
     const buscar = document.getElementById('srv-buscar');
     buscar?.addEventListener('input', () => {
         estado.q = buscar.value;
@@ -196,6 +196,16 @@ function pintar(screen) {
         enlazarContenido(screen);
     });
     enlazarContenido(screen);
+
+    // Al cambiar de pestaña, unidad o vista: skeleton solo sobre el contenido, sin recargar la pantalla
+    const cont = document.getElementById('srv-contenido');
+    if (transicion === true && cont && window.RenewSkeleton) {
+        const clave = `servicios:${estado.tab}:${estado.vista}`;
+        window.RenewSkeleton.show(cont, estado.vista === 'calendario' ? 'calendar' : 'list', {
+            clave,
+            revisar: () => `servicios:${estado.tab}:${estado.vista}` === clave && !!document.querySelector('#screen-servicios.active'),
+        });
+    }
 }
 
 function enlazarContenido(screen) {
@@ -207,11 +217,11 @@ function enlazarContenido(screen) {
     screen.querySelectorAll('[data-mes]').forEach(b => b.addEventListener('click', () => {
         estado.mes = new Date(estado.mes.getFullYear(), estado.mes.getMonth() + Number(b.dataset.mes), 1);
         estado.dia = null;
-        pintar(screen);
+        pintar(screen, 'quieto');
     }));
     screen.querySelectorAll('[data-dia]').forEach(b => b.addEventListener('click', () => {
         estado.dia = estado.dia === b.dataset.dia ? null : b.dataset.dia;
-        pintar(screen);
+        pintar(screen, 'quieto');
     }));
 }
 
@@ -311,7 +321,7 @@ function calendario(lista) {
         const esHoy = k === hoy;
         const puntos = items.slice(0, 3).map(s => `<span style="width:6px;height:6px;border-radius:50%;background:${s.estado === 'Realizado' ? VERDE : (UNIDADES[s.unidad]?.color || '#0d9488')};"></span>`).join('');
         celdas.push(`
-            <button data-dia="${k}" style="aspect-ratio:1;border:${sel ? '2px solid #0d9488' : '1px solid transparent'};border-radius:12px;background:${sel ? 'rgba(13,148,136,0.15)' : esHoy ? 'rgba(13,148,136,0.07)' : 'transparent'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;padding:0;">
+            <button data-dia="${k}" style="aspect-ratio:1;max-height:64px;width:100%;border:${sel ? '2px solid #0d9488' : '1px solid transparent'};border-radius:12px;background:${sel ? 'rgba(13,148,136,0.15)' : esHoy ? 'rgba(13,148,136,0.07)' : 'transparent'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;padding:0;">
                 <span style="font-size:0.8rem;font-weight:${esHoy || items.length ? 900 : 600};color:${esHoy ? '#0d9488' : 'var(--text-primary)'};">${d}</span>
                 <span style="display:flex;gap:2px;height:6px;">${puntos}${items.length > 3 ? `<span style="font-size:0.5rem;font-weight:900;color:var(--text-muted);line-height:6px;">+</span>` : ''}</span>
             </button>`);
@@ -344,25 +354,67 @@ function calendario(lista) {
 }
 
 /* ------------------------------------------------------------
-   Hoja inferior genérica
+   Hoja / ventana: hoja inferior en el teléfono, ventana centrada en escritorio
    ------------------------------------------------------------ */
-function hoja(id, titulo, cuerpo) {
+function estilosHoja() {
+    if (document.getElementById('srv-estilos')) return;
+    const st = document.createElement('style');
+    st.id = 'srv-estilos';
+    st.textContent = `
+        .srv-overlay { position:fixed; inset:0; z-index:10000; background:rgba(15,23,42,0.55); display:flex; align-items:flex-end; justify-content:center; animation: srvFade .18s ease; }
+        .srv-panel { width:100%; max-width:560px; max-height:92vh; display:flex; flex-direction:column; overflow:hidden; background:var(--surface); border-radius:26px 26px 0 0; box-shadow:0 -10px 40px rgba(0,0,0,0.25); animation: srvSube .26s cubic-bezier(.2,.8,.2,1); }
+        .srv-cabeza { padding:10px 18px 12px; flex-shrink:0; border-bottom:1px solid var(--border); }
+        .srv-asa { width:42px; height:5px; border-radius:99px; background:var(--border); margin:0 auto 12px; }
+        .srv-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:16px 18px 18px; scrollbar-width:thin; scrollbar-color: rgba(148,163,184,0.45) transparent; }
+        .srv-scroll::-webkit-scrollbar { width:6px; }
+        .srv-scroll::-webkit-scrollbar-track { background:transparent; margin:8px 0; }
+        .srv-scroll::-webkit-scrollbar-thumb { background:rgba(148,163,184,0.45); border-radius:99px; }
+        .srv-pie { flex-shrink:0; padding:12px 18px calc(14px + env(safe-area-inset-bottom,0px)); border-top:1px solid var(--border); background:var(--surface); }
+        .srv-lista-cli { max-height:236px; overflow-y:auto; scrollbar-width:thin; border:1.5px solid var(--border); border-radius:16px; margin-top:8px; }
+        .srv-lista-cli::-webkit-scrollbar { width:5px; }
+        .srv-lista-cli::-webkit-scrollbar-thumb { background:rgba(148,163,184,0.45); border-radius:99px; }
+        .srv-opc { transition: all .15s ease; }
+        .srv-opc:active { transform: scale(.97); }
+        .srv-cli-fila:hover { background: rgba(13,148,136,0.06) !important; }
+        @keyframes srvFade { from { opacity:0 } to { opacity:1 } }
+        @keyframes srvSube { from { transform:translateY(40px); opacity:.6 } to { transform:none; opacity:1 } }
+        @media (min-width: 768px) {
+            .srv-overlay { align-items:center; padding:24px; }
+            .srv-panel { max-width:640px; max-height:88vh; border-radius:24px; box-shadow:0 25px 60px rgba(0,0,0,0.3); }
+            .srv-asa { display:none; }
+            .srv-cabeza { padding:18px 22px 14px; }
+            .srv-scroll { padding:18px 22px 20px; }
+            .srv-pie { padding:14px 22px 18px; }
+        }
+    `;
+    document.head.appendChild(st);
+}
+
+function hoja(id, titulo, cuerpo, pie = '', subtitulo = '') {
+    estilosHoja();
     document.getElementById(id)?.remove();
     const el = document.createElement('div');
     el.id = id;
-    el.className = 'srv-tema';
-    el.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.55);display:flex;align-items:flex-end;justify-content:center;';
+    el.className = 'srv-tema srv-overlay';
     el.innerHTML = `
-        <div style="width:100%;max-width:560px;max-height:92vh;overflow-y:auto;background:var(--surface);border-radius:26px 26px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,0.25);">
-            <div style="width:42px;height:5px;border-radius:99px;background:var(--border);margin:0 auto 14px;"></div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;">
-                <h3 style="margin:0;font-size:1.1rem;font-weight:900;color:var(--text-primary);">${titulo}</h3>
-                <button data-cerrar aria-label="Cerrar" style="width:36px;height:36px;border:none;border-radius:12px;background:rgba(148,163,184,0.15);color:var(--text-muted);font-size:1.2rem;cursor:pointer;flex-shrink:0;">&times;</button>
+        <div class="srv-panel" role="dialog" aria-label="${esc(titulo)}">
+            <div class="srv-cabeza">
+                <div class="srv-asa"></div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                    <div style="min-width:0;">
+                        <h3 style="margin:0;font-size:1.1rem;font-weight:900;color:var(--text-primary);">${titulo}</h3>
+                        ${subtitulo ? `<p style="margin:2px 0 0;font-size:0.75rem;font-weight:700;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${subtitulo}</p>` : ''}
+                    </div>
+                    <button data-cerrar aria-label="Cerrar" style="width:36px;height:36px;border:none;border-radius:12px;background:rgba(148,163,184,0.15);color:var(--text-muted);font-size:1.2rem;cursor:pointer;flex-shrink:0;">&times;</button>
+                </div>
             </div>
-            ${cuerpo}
+            <div class="srv-scroll">${cuerpo}</div>
+            ${pie ? `<div class="srv-pie">${pie}</div>` : ''}
         </div>`;
     document.body.appendChild(el);
-    const cerrar = () => el.remove();
+    const cerrar = () => { el.remove(); document.removeEventListener('keydown', tecla); };
+    const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
+    document.addEventListener('keydown', tecla);
     el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-cerrar]')) cerrar(); });
     return { el, cerrar };
 }
@@ -371,6 +423,36 @@ const CAMPO = 'width:100%;padding:13px 14px;border-radius:14px;border:1.5px soli
 const etiqueta = (t) => `<label style="display:block;font-size:0.62rem;font-weight:900;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">${t}</label>`;
 const botonPrincipal = (id, html, fondo = 'linear-gradient(135deg,#14b8a6,#0f766e)') =>
     `<button id="${id}" style="width:100%;min-height:52px;border:none;border-radius:16px;background:${fondo};color:#fff;font-size:0.9rem;font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;">${html}</button>`;
+
+// Avatar con iniciales y color estable según el nombre
+const COLORES_AVATAR = ['#0d9488', '#0ea5e9', '#6366f1', '#a855f7', '#ec4899', '#f97316', '#10b981', '#0891b2'];
+function avatar(nombre, tam = 38) {
+    const limpio = String(nombre || '').trim();
+    const partes = limpio.split(/\s+/).filter(Boolean);
+    const ini = ((partes[0]?.[0] || '') + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
+    let h = 0;
+    for (const ch of limpio) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const c = COLORES_AVATAR[h % COLORES_AVATAR.length];
+    return `<div style="width:${tam}px;height:${tam}px;border-radius:50%;background:${c}1f;color:${c};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:${Math.round(tam * 0.36)}px;flex-shrink:0;">${ini ? esc(ini) : '<i class="fa-solid fa-user"></i>'}</div>`;
+}
+
+// Título de cada paso del formulario
+const paso = (n, icono, titulo, extra = '') => `
+    <div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;">
+        <span style="width:26px;height:26px;border-radius:9px;background:rgba(13,148,136,0.12);color:#0d9488;display:flex;align-items:center;justify-content:center;font-size:0.72rem;flex-shrink:0;"><i class="fa-solid ${icono}"></i></span>
+        <span style="font-size:0.78rem;font-weight:900;color:var(--text-primary);">${n}. ${titulo}</span>
+        ${extra}
+    </div>`;
+
+// Botón-opción (chip) que se marca al elegirlo
+const opcion = (attrs, html, extraEstilo = '') =>
+    `<button type="button" class="srv-opc" ${attrs} style="padding:9px 13px;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-muted);font-size:0.78rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit;${extraEstilo}">${html}</button>`;
+function marcar(btn, on, color = '#0d9488') {
+    btn.style.borderColor = on ? color : 'var(--border)';
+    btn.style.background = on ? color + '1a' : 'var(--surface)';
+    btn.style.color = on ? color : 'var(--text-muted)';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
 
 /* ------------------------------------------------------------
    Detalle
@@ -413,8 +495,9 @@ export function abrirDetalle(s, alCambiar) {
             ${fila('fa-clock', s.fecha_realizado ? `${esc(fechaCorta(s.fecha_realizado))} ${hora(s.fecha_realizado)}${s.realizado_por_nombre ? ' · ' + esc(s.realizado_por_nombre) : ''}` : '')}
             ${(s.fotos || []).length ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;">${s.fotos.map(f => `<a href="${esc(f)}" target="_blank" rel="noopener"><img src="${esc(f)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;"></a>`).join('')}</div>` : ''}
             ${s.firma_url ? `<p style="font-size:0.6rem;font-weight:900;text-transform:uppercase;color:var(--text-muted);margin:12px 0 6px;">Firma del cliente</p><img src="${esc(s.firma_url)}" alt="Firma" style="width:100%;max-height:120px;object-fit:contain;background:#fff;border-radius:10px;">` : ''}
-        `) : ''}
+        `) : ''}`;
 
+    const pie = `
         <div style="display:flex;flex-direction:column;gap:8px;">
             ${!hecho && s.puede_realizar ? botonPrincipal('srv-d-realizar', '<i class="fa-solid fa-circle-check"></i> Marcar como realizado', `linear-gradient(135deg,${VERDE},#059669)`) : ''}
             ${s.puede_gestionar ? `<div style="display:flex;gap:8px;">
@@ -423,7 +506,7 @@ export function abrirDetalle(s, alCambiar) {
             </div>` : ''}
         </div>`;
 
-    const { el, cerrar } = hoja('srv-detalle', 'Detalle del servicio', cuerpo);
+    const { el, cerrar } = hoja('srv-detalle', 'Detalle del servicio', cuerpo, (s.puede_realizar && !hecho) || s.puede_gestionar ? pie : '');
     el.querySelector('#srv-d-realizar')?.addEventListener('click', () => { cerrar(); abrirRealizar(s, alCambiar); });
     el.querySelector('#srv-d-editar')?.addEventListener('click', () => { cerrar(); abrirFormulario(alCambiar, s); });
     el.querySelector('#srv-d-reabrir')?.addEventListener('click', async () => {
@@ -449,6 +532,12 @@ export function abrirDetalle(s, alCambiar) {
 /* ------------------------------------------------------------
    Nuevo / Editar
    ------------------------------------------------------------ */
+const TIPOS_POR_UNIDAD = {
+    'Renew Water': [['Mantenimiento preventivo', 'fa-shield-halved'], ['Cambio de filtros', 'fa-filter'], ['Revisión / inspección', 'fa-magnifying-glass'], ['Mantenimiento correctivo', 'fa-screwdriver-wrench'], ['Garantía', 'fa-certificate']],
+    'Renew Solar': [['Mantenimiento preventivo', 'fa-shield-halved'], ['Limpieza de paneles', 'fa-spray-can-sparkles'], ['Revisión / inspección', 'fa-magnifying-glass'], ['Mantenimiento correctivo', 'fa-screwdriver-wrench'], ['Garantía', 'fa-certificate']],
+};
+const ATAJOS_FECHA = [['Mañana', 1], ['1 semana', 7], ['1 mes', 30], ['3 meses', 91], ['6 meses', 182], ['1 año', 365]];
+
 export async function abrirFormulario(alCambiar, servicio = null) {
     let opc;
     try {
@@ -459,125 +548,250 @@ export async function abrirFormulario(alCambiar, servicio = null) {
     }
     const editando = !!servicio;
     const f = servicio ? new Date(servicio.fecha_programada) : new Date(Date.now() + 86400000);
-    const fechaVal = claveDia(f);
-    const horaVal = servicio ? `${pad(f.getHours())}:${pad(f.getMinutes())}` : '09:00';
-    const sel = { cliente: servicio?.cliente_id || '', unidad: servicio?.unidad || '', tecnicos: new Set((servicio?.tecnico_ids || []).map(String)) };
+    const sel = {
+        cliente: servicio?.cliente_id || '',
+        unidad: servicio?.unidad || '',
+        tipo: servicio?.tipo || 'Mantenimiento preventivo',
+        fecha: claveDia(f),
+        hora: servicio ? `${pad(f.getHours())}:${pad(f.getMinutes())}` : '09:00',
+        duracion: Number(servicio?.duracion_min || 60),
+        tecnicos: new Set((servicio?.tecnico_ids || []).map(String)),
+    };
+    const clienteEditando = editando ? { id: servicio.cliente_id, nombre: servicio.cliente?.nombre, telefono: servicio.cliente?.telefono, direccion: servicio.cliente?.direccion } : null;
+    const buscarCliente = (id) => opc.clientes.find(c => String(c.id) === String(id)) || (clienteEditando && String(clienteEditando.id) === String(id) ? clienteEditando : null);
 
     const cuerpo = `
-        <div style="margin-bottom:14px;">
-            ${etiqueta('Cliente *')}
-            ${editando
-                ? `<div style="${CAMPO}opacity:.8;">${esc(servicio.cliente?.nombre || '')}</div>`
-                : `<input id="srv-f-buscar" type="search" placeholder="Buscar cliente por nombre o teléfono..." autocomplete="off" style="${CAMPO}">
-                   <div id="srv-f-clientes" style="max-height:190px;overflow-y:auto;margin-top:6px;border-radius:14px;"></div>`}
-        </div>
-        <div style="margin-bottom:14px;">
-            ${etiqueta('Unidad *')}
-            <div style="display:flex;gap:8px;">
-                ${Object.entries(UNIDADES).map(([k, u]) => `<button type="button" data-f-unidad="${k}" style="flex:1;min-height:46px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-muted);font-weight:900;font-size:0.82rem;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;"><i class="fa-solid ${u.icono}"></i>${u.corto}</button>`).join('')}
-            </div>
-        </div>
-        <div style="margin-bottom:14px;">
-            ${etiqueta('Tipo de servicio')}
-            <input id="srv-f-tipo" list="srv-f-tipos" value="${esc(servicio?.tipo || 'Mantenimiento preventivo')}" style="${CAMPO}">
-            <datalist id="srv-f-tipos">${TIPOS.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
-        </div>
-        <div style="display:flex;gap:10px;margin-bottom:14px;">
-            <div style="flex:1.3;min-width:0;">${etiqueta('Fecha *')}<input id="srv-f-fecha" type="date" value="${fechaVal}" style="${CAMPO}"></div>
-            <div style="flex:1;min-width:0;">${etiqueta('Hora *')}<input id="srv-f-hora" type="time" value="${horaVal}" style="${CAMPO}"></div>
-        </div>
-        <div style="margin-bottom:14px;">
-            ${etiqueta('Duración')}
-            <select id="srv-f-duracion" style="${CAMPO}">${DURACIONES.map(([v, t]) => `<option value="${v}" ${Number(servicio?.duracion_min || 60) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-        </div>
-        <div style="margin-bottom:14px;">
-            ${etiqueta('Técnicos (reciben WhatsApp e invitación de calendario)')}
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                ${(opc.tecnicos || []).map(t => `<button type="button" data-f-tec="${esc(t.id)}" style="padding:9px 12px;border-radius:99px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-muted);font-size:0.76rem;font-weight:800;cursor:pointer;">${esc(t.nombre)}</button>`).join('') || '<span style="font-size:0.8rem;color:var(--text-muted);">No hay técnicos registrados</span>'}
-            </div>
-        </div>
-        <div style="margin-bottom:18px;">
-            ${etiqueta('Detalles del mantenimiento')}
-            <textarea id="srv-f-desc" rows="3" placeholder="Qué hay que hacer, equipo del cliente, indicaciones..." style="${CAMPO}resize:vertical;">${esc(servicio?.descripcion || '')}</textarea>
-        </div>
-        ${botonPrincipal('srv-f-guardar', `<i class="fa-solid fa-check"></i> ${editando ? 'Guardar cambios' : 'Crear y avisar a técnicos'}`)}`;
+        <section style="margin-bottom:22px;">
+            ${paso(1, 'fa-user', 'Cliente', `<span id="srv-f-cli-n" style="margin-left:auto;font-size:0.68rem;font-weight:800;color:var(--text-muted);"></span>`)}
+            <div id="srv-f-cli-zona"></div>
+        </section>
 
-    const { el, cerrar } = hoja('srv-form', editando ? 'Editar servicio' : 'Nuevo servicio', cuerpo);
+        <section style="margin-bottom:22px;">
+            ${paso(2, 'fa-layer-group', 'Unidad')}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                ${Object.entries(UNIDADES).map(([k, u]) => `
+                <button type="button" class="srv-opc" data-f-unidad="${k}" style="padding:14px;border-radius:16px;border:1.5px solid var(--border);background:var(--surface);cursor:pointer;display:flex;align-items:center;gap:12px;text-align:left;font-family:inherit;">
+                    <span style="width:40px;height:40px;border-radius:12px;background:${u.color}1a;color:${u.color};display:flex;align-items:center;justify-content:center;font-size:1.05rem;flex-shrink:0;"><i class="fa-solid ${u.icono}"></i></span>
+                    <span style="min-width:0;"><span style="display:block;font-weight:900;font-size:0.88rem;color:var(--text-primary);">${u.corto}</span>
+                    <span style="display:block;font-size:0.68rem;font-weight:700;color:var(--text-muted);">${k === 'Renew Water' ? 'Sistemas de agua' : 'Paneles solares'}</span></span>
+                </button>`).join('')}
+            </div>
+        </section>
 
+        <section style="margin-bottom:22px;">
+            ${paso(3, 'fa-wrench', 'Tipo de servicio')}
+            <div id="srv-f-tipos" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+            <input id="srv-f-tipo-otro" placeholder="Escribe el tipo de servicio" style="${CAMPO}margin-top:8px;display:none;">
+        </section>
+
+        <section style="margin-bottom:22px;">
+            ${paso(4, 'fa-calendar-day', 'Fecha y hora')}
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+                ${ATAJOS_FECHA.map(([t, d]) => opcion(`data-f-atajo="${d}"`, t, 'padding:7px 11px;font-size:0.72rem;')).join('')}
+            </div>
+            <div style="display:flex;gap:10px;">
+                <div style="flex:1.3;min-width:0;"><input id="srv-f-fecha" type="date" value="${sel.fecha}" aria-label="Fecha" style="${CAMPO}"></div>
+                <div style="flex:1;min-width:0;"><input id="srv-f-hora" type="time" value="${sel.hora}" aria-label="Hora" style="${CAMPO}"></div>
+            </div>
+            <p id="srv-f-fecha-txt" style="font-size:0.74rem;font-weight:700;color:#0d9488;margin:8px 2px 0;"></p>
+            <div style="margin-top:12px;">
+                ${etiqueta('Duración')}
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    ${DURACIONES.map(([v, t]) => opcion(`data-f-dur="${v}"`, t, 'padding:7px 11px;font-size:0.72rem;')).join('')}
+                </div>
+            </div>
+        </section>
+
+        <section style="margin-bottom:22px;">
+            ${paso(5, 'fa-user-gear', 'Técnicos', `<span style="margin-left:auto;font-size:0.66rem;font-weight:700;color:var(--text-muted);"><i class="fa-brands fa-whatsapp" style="color:#22c55e;"></i> + <i class="fa-regular fa-calendar"></i> aviso</span>`)}
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                ${(opc.tecnicos || []).map(t => opcion(`data-f-tec="${esc(t.id)}"`, `${avatar(t.nombre, 24)}<span>${esc(t.nombre)}</span><i class="fa-solid fa-check" data-check style="display:none;"></i>`, 'padding:5px 12px 5px 5px;border-radius:99px;')).join('')
+                    || '<span style="font-size:0.8rem;color:var(--text-muted);">No hay técnicos registrados</span>'}
+            </div>
+        </section>
+
+        <section>
+            ${paso(6, 'fa-align-left', 'Detalles')}
+            <textarea id="srv-f-desc" rows="3" placeholder="Qué hay que hacer, equipo del cliente, indicaciones de acceso..." style="${CAMPO}resize:vertical;">${esc(servicio?.descripcion || '')}</textarea>
+        </section>`;
+
+    const pie = `
+        <div id="srv-f-resumen" style="display:flex;align-items:center;gap:8px;font-size:0.74rem;font-weight:700;color:var(--text-muted);margin-bottom:10px;min-height:18px;"></div>
+        ${botonPrincipal('srv-f-guardar', `<i class="fa-solid fa-check"></i> ${editando ? 'Guardar cambios' : 'Crear servicio'}`)}`;
+
+    const { el, cerrar } = hoja('srv-form', editando ? 'Editar servicio' : 'Nuevo servicio', cuerpo, pie,
+        editando ? esc(servicio.cliente?.nombre || '') : 'Los técnicos reciben WhatsApp e invitación de calendario');
+    const $ = (q) => el.querySelector(q);
+
+    // ── Resumen y botón ──
+    const actualizarResumen = () => {
+        const c = buscarCliente(sel.cliente);
+        const faltan = [];
+        if (!c) faltan.push('cliente');
+        if (!sel.unidad) faltan.push('unidad');
+        if (!sel.fecha || !sel.hora) faltan.push('fecha');
+        const r = $('#srv-f-resumen');
+        if (faltan.length) {
+            r.innerHTML = `<i class="fa-solid fa-circle-info"></i> Falta: ${faltan.join(', ')}`;
+        } else {
+            const n = sel.tecnicos.size;
+            r.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#0d9488;"></i><span style="color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.nombre)} · ${esc(fechaLarga(sel.fecha + 'T12:00:00'))}, ${esc(hora(sel.fecha + 'T' + sel.hora))}</span>
+                <span style="margin-left:auto;flex-shrink:0;color:${n ? '#0d9488' : '#f59e0b'};">${n ? n + ' técnico' + (n > 1 ? 's' : '') : 'Sin técnico'}</span>`;
+        }
+        $('#srv-f-guardar').style.opacity = faltan.length ? '0.55' : '1';
+        const ft = $('#srv-f-fecha-txt');
+        if (sel.fecha) {
+            const dias = Math.round((new Date(sel.fecha + 'T12:00:00') - new Date(claveDia(new Date()) + 'T12:00:00')) / 86400000);
+            ft.textContent = `${fechaLarga(sel.fecha + 'T12:00:00')} · ${dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : dias > 0 ? 'en ' + dias + ' días' : 'hace ' + (-dias) + ' días'}`;
+            ft.style.color = dias < 0 ? '#ef4444' : '#0d9488';
+        } else ft.textContent = '';
+    };
+
+    // ── 1. Cliente ──
+    const zona = $('#srv-f-cli-zona');
+    let consulta = '';
+    const pintarClientes = () => {
+        const c = buscarCliente(sel.cliente);
+        $('#srv-f-cli-n').textContent = editando || c ? '' : `${opc.clientes.length} cliente${opc.clientes.length !== 1 ? 's' : ''}`;
+        if (c) {
+            zona.innerHTML = `
+                <div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(13,148,136,0.08);border:1.5px solid #0d9488;">
+                    ${avatar(c.nombre, 42)}
+                    <div style="flex:1;min-width:0;">
+                        <p style="margin:0;font-weight:900;font-size:0.9rem;color:var(--text-primary);">${esc(c.nombre)}</p>
+                        ${c.telefono ? `<p style="margin:2px 0 0;font-size:0.72rem;color:var(--text-muted);"><i class="fa-solid fa-phone" style="width:14px;"></i>${esc(c.telefono)}</p>` : ''}
+                        ${c.direccion ? `<p style="margin:2px 0 0;font-size:0.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><i class="fa-solid fa-location-dot" style="width:14px;"></i>${esc(c.direccion)}</p>` : ''}
+                    </div>
+                    ${editando ? '' : `<button type="button" id="srv-f-cambiar" style="border:none;background:none;color:#0d9488;font-weight:900;font-size:0.75rem;cursor:pointer;flex-shrink:0;font-family:inherit;">Cambiar</button>`}
+                </div>`;
+            $('#srv-f-cambiar')?.addEventListener('click', () => { sel.cliente = ''; pintarClientes(); actualizarResumen(); $('#srv-f-buscar')?.focus(); });
+            return;
+        }
+        zona.innerHTML = `
+            <div style="position:relative;">
+                <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.85rem;"></i>
+                <input id="srv-f-buscar" type="search" value="${esc(consulta)}" placeholder="Buscar por nombre, teléfono o dirección..." autocomplete="off" style="${CAMPO}padding-left:40px;">
+            </div>
+            <div id="srv-f-clientes" class="srv-lista-cli"></div>`;
+        const inp = $('#srv-f-buscar');
+        const pintarLista = () => {
+            const q = consulta.trim().toLowerCase();
+            const qTel = q.replace(/\D/g, '');
+            const res = opc.clientes.filter(c => !q
+                || String(c.nombre || '').toLowerCase().includes(q)
+                || String(c.direccion || '').toLowerCase().includes(q)
+                || (qTel.length >= 3 && telLimpio(c.telefono).includes(qTel))).slice(0, 40);
+            const lista = $('#srv-f-clientes');
+            lista.innerHTML = res.length ? res.map((c, i) => `
+                <button type="button" class="srv-cli-fila" data-f-cli="${esc(c.id)}" style="width:100%;text-align:left;display:flex;align-items:center;gap:12px;padding:10px 12px;border:none;${i < res.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}background:transparent;cursor:pointer;font-family:inherit;">
+                    ${avatar(c.nombre)}
+                    <span style="flex:1;min-width:0;">
+                        <span style="display:block;font-weight:800;font-size:0.85rem;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.nombre || 'Sin nombre')}</span>
+                        <span style="display:block;font-size:0.7rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                            ${c.telefono ? `<i class="fa-solid fa-phone" style="font-size:0.6rem;"></i> ${esc(c.telefono)}` : ''}${c.telefono && c.direccion ? ' · ' : ''}${c.direccion ? `<i class="fa-solid fa-location-dot" style="font-size:0.6rem;"></i> ${esc(c.direccion)}` : ''}
+                        </span>
+                    </span>
+                    <i class="fa-solid fa-chevron-right" style="color:var(--text-muted);font-size:0.7rem;opacity:.5;"></i>
+                </button>`).join('')
+                : `<div style="padding:22px 12px;text-align:center;color:var(--text-muted);font-size:0.8rem;font-weight:700;"><i class="fa-solid fa-user-slash" style="display:block;font-size:1.4rem;margin-bottom:8px;opacity:.5;"></i>${opc.clientes.length ? 'Ningún cliente coincide' : 'No tienes clientes asignados'}</div>`;
+            lista.querySelectorAll('[data-f-cli]').forEach(b => b.addEventListener('click', () => {
+                sel.cliente = b.dataset.fCli;
+                const c = buscarCliente(sel.cliente);
+                const dep = String(c?.departamento || '').toLowerCase();
+                if (!sel.unidad) {
+                    sel.unidad = dep.includes('solar') ? 'Renew Solar' : (dep.includes('water') || dep.includes('agua')) ? 'Renew Water' : '';
+                    pintarUnidad(); pintarTipos();
+                }
+                consulta = '';
+                pintarClientes(); actualizarResumen();
+            }));
+        };
+        inp.addEventListener('input', () => { consulta = inp.value; pintarLista(); });
+        pintarLista();
+    };
+
+    // ── 2. Unidad ──
     const pintarUnidad = () => el.querySelectorAll('[data-f-unidad]').forEach(b => {
         const on = b.dataset.fUnidad === sel.unidad;
         const c = UNIDADES[b.dataset.fUnidad].color;
         b.style.borderColor = on ? c : 'var(--border)';
-        b.style.background = on ? c + '1f' : 'var(--surface)';
-        b.style.color = on ? c : 'var(--text-muted)';
+        b.style.background = on ? c + '12' : 'var(--surface)';
+        b.style.boxShadow = on ? `0 0 0 3px ${c}22` : 'none';
     });
+    el.querySelectorAll('[data-f-unidad]').forEach(b => b.addEventListener('click', () => {
+        sel.unidad = b.dataset.fUnidad; pintarUnidad(); pintarTipos(); actualizarResumen();
+    }));
+
+    // ── 3. Tipo ──
+    const pintarTipos = () => {
+        const lista = TIPOS_POR_UNIDAD[sel.unidad] || TIPOS_POR_UNIDAD['Renew Water'];
+        const conocido = lista.some(([t]) => t === sel.tipo);
+        const otro = !conocido;
+        $('#srv-f-tipos').innerHTML = lista.map(([t, ic]) => opcion(`data-f-tipo="${esc(t)}"`, `<i class="fa-solid ${ic}"></i>${esc(t)}`)).join('')
+            + opcion('data-f-tipo="__otro"', '<i class="fa-solid fa-pen"></i>Otro');
+        el.querySelectorAll('[data-f-tipo]').forEach(b => {
+            marcar(b, b.dataset.fTipo === '__otro' ? otro : b.dataset.fTipo === sel.tipo);
+            b.addEventListener('click', () => {
+                if (b.dataset.fTipo === '__otro') {
+                    sel.tipo = $('#srv-f-tipo-otro').value.trim() || '';
+                    pintarTipos();
+                    $('#srv-f-tipo-otro').focus();
+                } else {
+                    sel.tipo = b.dataset.fTipo; pintarTipos();
+                }
+            });
+        });
+        const inpOtro = $('#srv-f-tipo-otro');
+        inpOtro.style.display = otro ? 'block' : 'none';
+        if (otro && document.activeElement !== inpOtro) inpOtro.value = sel.tipo;
+    };
+    $('#srv-f-tipo-otro').addEventListener('input', (e) => { sel.tipo = e.target.value; });
+
+    // ── 4. Fecha, hora y duración ──
+    const pintarAtajos = () => el.querySelectorAll('[data-f-atajo]').forEach(b => {
+        marcar(b, claveDia(new Date(Date.now() + Number(b.dataset.fAtajo) * 86400000)) === sel.fecha);
+    });
+    el.querySelectorAll('[data-f-atajo]').forEach(b => b.addEventListener('click', () => {
+        sel.fecha = claveDia(new Date(Date.now() + Number(b.dataset.fAtajo) * 86400000));
+        $('#srv-f-fecha').value = sel.fecha;
+        pintarAtajos(); actualizarResumen();
+    }));
+    $('#srv-f-fecha').addEventListener('input', (e) => { sel.fecha = e.target.value; pintarAtajos(); actualizarResumen(); });
+    $('#srv-f-hora').addEventListener('input', (e) => { sel.hora = e.target.value; actualizarResumen(); });
+    const pintarDur = () => el.querySelectorAll('[data-f-dur]').forEach(b => marcar(b, Number(b.dataset.fDur) === sel.duracion));
+    el.querySelectorAll('[data-f-dur]').forEach(b => b.addEventListener('click', () => { sel.duracion = Number(b.dataset.fDur); pintarDur(); }));
+
+    // ── 5. Técnicos ──
     const pintarTecnicos = () => el.querySelectorAll('[data-f-tec]').forEach(b => {
         const on = sel.tecnicos.has(b.dataset.fTec);
-        b.style.borderColor = on ? '#0d9488' : 'var(--border)';
-        b.style.background = on ? 'rgba(13,148,136,0.14)' : 'var(--surface)';
-        b.style.color = on ? '#0d9488' : 'var(--text-muted)';
+        marcar(b, on);
+        b.querySelector('[data-check]').style.display = on ? 'inline' : 'none';
     });
-    el.querySelectorAll('[data-f-unidad]').forEach(b => b.addEventListener('click', () => { sel.unidad = b.dataset.fUnidad; pintarUnidad(); }));
     el.querySelectorAll('[data-f-tec]').forEach(b => b.addEventListener('click', () => {
         sel.tecnicos.has(b.dataset.fTec) ? sel.tecnicos.delete(b.dataset.fTec) : sel.tecnicos.add(b.dataset.fTec);
-        pintarTecnicos();
+        pintarTecnicos(); actualizarResumen();
     }));
-    pintarUnidad(); pintarTecnicos();
 
-    // Selector de cliente con búsqueda
-    if (!editando) {
-        const buscar = el.querySelector('#srv-f-buscar');
-        const cont = el.querySelector('#srv-f-clientes');
-        const pintarClientes = () => {
-            const q = buscar.value.trim().toLowerCase();
-            const qTel = q.replace(/\D/g, '');
-            const elegido = opc.clientes.find(c => String(c.id) === String(sel.cliente));
-            if (elegido && !q) {
-                cont.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(13,148,136,0.12);border:1.5px solid #0d9488;">
-                    <i class="fa-solid fa-circle-check" style="color:#0d9488;"></i>
-                    <div style="flex:1;min-width:0;"><p style="margin:0;font-weight:800;font-size:0.85rem;color:var(--text-primary);">${esc(elegido.nombre)}</p>
-                    <p style="margin:2px 0 0;font-size:0.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(elegido.direccion || elegido.telefono || '')}</p></div></div>`;
-                return;
-            }
-            const res = opc.clientes.filter(c => !q
-                || String(c.nombre || '').toLowerCase().includes(q)
-                || (qTel.length >= 3 && telLimpio(c.telefono).includes(qTel))).slice(0, 30);
-            cont.innerHTML = res.length ? res.map(c => `
-                <button type="button" data-f-cli="${esc(c.id)}" style="width:100%;text-align:left;display:block;padding:10px 12px;border:none;border-bottom:1px solid var(--border);background:transparent;cursor:pointer;">
-                    <span style="display:block;font-weight:800;font-size:0.84rem;color:var(--text-primary);">${esc(c.nombre || 'Sin nombre')}</span>
-                    <span style="display:block;font-size:0.7rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc([c.telefono, c.direccion].filter(Boolean).join(' · '))}</span>
-                </button>`).join('')
-                : `<p style="font-size:0.8rem;color:var(--text-muted);padding:10px;margin:0;">${opc.clientes.length ? 'Sin resultados' : 'No tienes clientes asignados'}</p>`;
-            cont.querySelectorAll('[data-f-cli]').forEach(b => b.addEventListener('click', () => {
-                sel.cliente = b.dataset.fCli;
-                const c = opc.clientes.find(x => String(x.id) === String(sel.cliente));
-                const dep = String(c?.departamento || '').toLowerCase();
-                if (!sel.unidad) sel.unidad = dep.includes('solar') ? 'Renew Solar' : dep.includes('water') || dep.includes('agua') ? 'Renew Water' : '';
-                buscar.value = '';
-                pintarUnidad(); pintarClientes();
-            }));
-        };
-        buscar.addEventListener('input', pintarClientes);
-        pintarClientes();
-    }
+    pintarClientes(); pintarUnidad(); pintarTipos(); pintarAtajos(); pintarDur(); pintarTecnicos(); actualizarResumen();
 
-    el.querySelector('#srv-f-guardar').addEventListener('click', async () => {
-        const fecha = el.querySelector('#srv-f-fecha').value;
-        const horaTxt = el.querySelector('#srv-f-hora').value;
+    // ── Guardar ──
+    $('#srv-f-guardar').addEventListener('click', async () => {
         if (!sel.cliente) return toast('Elige el cliente', 'error');
         if (!sel.unidad) return toast('Elige la unidad: Water o Solar', 'error');
-        if (!fecha || !horaTxt) return toast('Pon la fecha y la hora', 'error');
+        if (!sel.fecha || !sel.hora) return toast('Pon la fecha y la hora', 'error');
+        if (!sel.tipo.trim()) return toast('Escribe el tipo de servicio', 'error');
+        if (!sel.tecnicos.size && !confirm('No elegiste técnicos, así que nadie recibirá aviso. ¿Guardar de todos modos?')) return;
         const datos = {
             cliente_id: sel.cliente,
             unidad: sel.unidad,
-            tipo: el.querySelector('#srv-f-tipo').value.trim() || 'Mantenimiento',
-            fecha_programada: new Date(`${fecha}T${horaTxt}`).toISOString(),
-            duracion_min: Number(el.querySelector('#srv-f-duracion').value),
+            tipo: sel.tipo.trim(),
+            fecha_programada: new Date(`${sel.fecha}T${sel.hora}`).toISOString(),
+            duracion_min: sel.duracion,
             tecnico_ids: [...sel.tecnicos],
-            descripcion: el.querySelector('#srv-f-desc').value.trim(),
+            descripcion: $('#srv-f-desc').value.trim(),
         };
-        if (!sel.tecnicos.size && !confirm('No elegiste técnicos, así que nadie recibirá aviso. ¿Guardar de todos modos?')) return;
-        const btn = el.querySelector('#srv-f-guardar');
+        const btn = $('#srv-f-guardar');
+        const textoBtn = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
         try {
@@ -595,7 +809,7 @@ export async function abrirFormulario(alCambiar, servicio = null) {
         } catch (e) {
             toast(e.message, 'error');
             btn.disabled = false;
-            btn.innerHTML = `<i class="fa-solid fa-check"></i> ${editando ? 'Guardar cambios' : 'Crear y avisar a técnicos'}`;
+            btn.innerHTML = textoBtn;
         }
     });
 }
@@ -605,7 +819,6 @@ export async function abrirFormulario(alCambiar, servicio = null) {
    ------------------------------------------------------------ */
 export function abrirRealizar(s, alCambiar) {
     const cuerpo = `
-        <p style="font-size:0.82rem;color:var(--text-muted);margin:-6px 0 14px;font-weight:700;">${esc(s.cliente?.nombre || '')} · ${esc(s.tipo)}</p>
         <div style="margin-bottom:14px;">
             ${etiqueta('Trabajo realizado *')}
             <textarea id="srv-r-trabajo" rows="3" placeholder="Ej: Cambio de filtros de sedimento y carbón, revisión de presión..." style="${CAMPO}resize:vertical;"></textarea>
@@ -626,9 +839,10 @@ export function abrirRealizar(s, alCambiar) {
             <div style="display:flex;justify-content:space-between;align-items:center;">${etiqueta('Firma del cliente (opcional)')}<button type="button" id="srv-r-limpiar" style="border:none;background:none;color:#0d9488;font-size:0.72rem;font-weight:800;cursor:pointer;margin-bottom:6px;">Borrar</button></div>
             <canvas id="srv-r-firma" style="width:100%;height:150px;background:#fff;border-radius:14px;border:1.5px solid var(--border);touch-action:none;display:block;"></canvas>
         </div>
-        ${botonPrincipal('srv-r-guardar', '<i class="fa-solid fa-circle-check"></i> Marcar como realizado', `linear-gradient(135deg,${VERDE},#059669)`)}`;
+`;
+    const pie = botonPrincipal('srv-r-guardar', '<i class="fa-solid fa-circle-check"></i> Marcar como realizado', `linear-gradient(135deg,${VERDE},#059669)`);
 
-    const { el, cerrar } = hoja('srv-realizar', 'Servicio realizado', cuerpo);
+    const { el, cerrar } = hoja('srv-realizar', 'Servicio realizado', cuerpo, pie, `${esc(s.cliente?.nombre || '')} · ${esc(s.tipo)}`);
 
     // Fotos
     const inp = el.querySelector('#srv-r-fotos');
