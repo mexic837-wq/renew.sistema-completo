@@ -2644,7 +2644,23 @@ body.is-callcenter #nav-btn-nuevo-cliente {
 /* Cuerpo de sección alineado con el encabezado en escritorio */
 @media (min-width: 768px) {
   .rs-body { max-width: 1200px; margin-left: auto !important; margin-right: auto !important; padding-left: 40px !important; padding-right: 40px !important; }
+  /* Listas de tarjetas en cuadrícula en escritorio */
+  .rs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); column-gap: 14px; align-items: start; }
+  .rs-grid > .rs-grid-full { grid-column: 1 / -1; }
+  /* Adelantos: resumen arriba en una fila, buscador + filtros en otra */
+  .adl-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-bottom: 16px; align-items: stretch; }
+  .adl-top > * { margin-bottom: 0 !important; }
+  .adl-lado { display: flex; flex-direction: column; gap: 12px; }
+  .adl-lado > * { margin-bottom: 0 !important; }
+  .adl-filtros { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .adl-filtros > * { margin-bottom: 0 !important; }
+  .adl-filtros > :first-child { flex: 1; }
+  .adl-filtros > :last-child { flex: 0 0 auto; }
+  .adl-filtros > :last-child > * { white-space: nowrap; padding-left: 18px !important; padding-right: 18px !important; }
+  .notif-wrap { max-width: 1200px; padding: 0 40px 120px; }
 }
+/* El cuerpo ocupa todo el ancho disponible (las pantallas son flex en columna) */
+.rs-body { width: 100%; box-sizing: border-box; }
 
 /* Encabezado único: filtros de departamento en Clientes */
 .rs-head-debajo .dept-filter-responsive { justify-content: flex-start !important; width: 100% !important; }

@@ -85,7 +85,7 @@ function renderTrabajador(screen, user) {
                     <i class="fa-solid fa-receipt" style="font-size:3rem;margin-bottom:16px;"></i>
                     <p style="font-weight:900;text-transform:uppercase;font-size:0.8rem;letter-spacing:1px;">Sin adelantos registrados</p>
                 </div>
-            ` : mios.map(a => tarjeta(a, { gestion: false })).join('')}
+            ` : `<div class="rs-grid">${mios.map(a => tarjeta(a, { gestion: false })).join('')}</div>`}
 
             <div style="margin-top:28px;text-align:center;opacity:0.45;">
                 <p style="font-size:0.6rem;font-weight:800;text-transform:uppercase;letter-spacing:2px;color:var(--text-muted);">Consulte con RRHH para más detalles</p>
@@ -175,6 +175,7 @@ function renderGestion(screen) {
     screen.innerHTML = `
         ${header('Adelantos', todos.length, 'Préstamos y adelantos del personal')}
         <div class="rs-body animate-fadeIn" style="padding:16px 16px 100px;">
+            <div class="adl-top">
             <div style="background:linear-gradient(135deg,rgba(14,165,233,0.1),rgba(37,99,235,0.05));border:1.5px solid rgba(14,165,233,0.2);border-radius:24px;padding:20px;margin-bottom:12px;display:flex;align-items:center;gap:12px;">
                 <div style="flex:1;min-width:0;">
                     <span style="font-size:0.62rem;font-weight:900;color:#0ea5e9;text-transform:uppercase;letter-spacing:1.5px;display:block;margin-bottom:4px;">Total por cobrar al personal</span>
@@ -184,6 +185,7 @@ function renderGestion(screen) {
                     <i class="fa-solid fa-sack-dollar" style="font-size:1.3rem;"></i>
                 </div>
             </div>
+            <div class="adl-lado">
             <div style="display:flex;gap:8px;margin-bottom:16px;">
                 ${stat('Pagado', money(totalPagado), '#10b981')}
                 ${stat('Con deuda', `${conDeuda} colab.`, '#f59e0b')}
@@ -192,6 +194,10 @@ function renderGestion(screen) {
             <button id="adel-fab" style="width:100%;min-height:50px;margin-bottom:16px;border:none;border-radius:16px;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;font-weight:900;font-size:0.85rem;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 20px rgba(37,99,235,0.3);cursor:pointer;">
                 <i class="fa-solid fa-plus"></i> Nuevo adelanto
             </button>
+            </div>
+            </div>
+
+            <div class="adl-filtros">
 
             <div style="position:relative;margin-bottom:12px;">
                 <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.85rem;"></i>
@@ -203,10 +209,11 @@ function renderGestion(screen) {
                 ${chip('pagados', 'Pagados', todos.length - pendientes.length)}
                 ${chip('todos', 'Todos', todos.length)}
             </div>
+            </div>
 
-            <div id="adel-lista">
+            <div id="adel-lista" class="rs-grid">
                 ${visibles.length === 0 ? `
-                    <div style="text-align:center;padding:50px 20px;color:var(--text-muted);opacity:0.55;">
+                    <div class="rs-grid-full" style="text-align:center;padding:50px 20px;color:var(--text-muted);opacity:0.55;">
                         <i class="fa-solid fa-receipt" style="font-size:2.6rem;margin-bottom:14px;"></i>
                         <p style="font-weight:900;text-transform:uppercase;font-size:0.75rem;letter-spacing:1px;">${q ? 'Sin resultados' : 'No hay adelantos en esta vista'}</p>
                     </div>
