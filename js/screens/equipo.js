@@ -92,7 +92,7 @@ export async function renderMiEquipo() {
 `,
     })}
 
-    <div class="team-container" style="padding: 24px; padding-bottom: 100px; width: 100%; max-width: 1600px; margin: 0 auto;">
+    <div class="team-container rs-body" style="padding: 24px 16px 100px;">
       <div id="team-grid" class="team-grid">
         <!-- Skeleton Loaders -->
         ${[1, 2, 3, 4, 5, 6, 7, 8].map(() => `
