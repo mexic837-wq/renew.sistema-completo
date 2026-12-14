@@ -435,27 +435,71 @@ export async function renderDashboard() {
       <!-- DESKTOP WELCOME PRESENTATION -->
       <div class="desktop-only w-full">
         <style>
-          @keyframes rsEntra { from { opacity: 0; transform: translateY(18px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+          #dash-bienvenida { position: relative; overflow: hidden; margin-top: 8px; border-radius: 28px; padding: 34px 48px; min-height: 300px;
+            display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: center; gap: 24px;
+            background:
+              radial-gradient(circle at 76% 50%, rgba(0,223,191,.18), transparent 52%),
+              radial-gradient(circle at 96% 92%, rgba(234,212,40,.12), transparent 42%),
+              radial-gradient(circle at 0% 0%, rgba(0,223,191,.08), transparent 40%),
+              linear-gradient(135deg, #03141a 0%, #062a2f 55%, #0a3a34 100%);
+            border: 1px solid rgba(0,223,191,.22);
+            box-shadow: 0 24px 60px rgba(3,20,26,.28), inset 0 1px 0 rgba(255,255,255,.06);
+            animation: rsCard .9s cubic-bezier(.2,.8,.2,1) both; }
+          #dash-bienvenida::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 2;
+            background: linear-gradient(120deg, rgba(0,223,191,.65), transparent 35%, transparent 65%, rgba(234,212,40,.6));
+            -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+          @keyframes rsCard { from { opacity: 0; transform: translateY(22px) scale(.975); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+          .rs-barrido { position: absolute; top: 0; bottom: 0; width: 40%; left: -50%; z-index: 1; pointer-events: none;
+            background: linear-gradient(100deg, transparent, rgba(255,255,255,.07), transparent); transform: skewX(-18deg);
+            animation: rsBarrido 1.6s ease 1.9s both; }
+          @keyframes rsBarrido { from { left: -50%; } to { left: 130%; } }
+          .rs-dash-txt { position: relative; z-index: 3; color: #e6fffb; }
+          .rs-ceja { display: flex; align-items: center; gap: 14px; font-size: .72rem; font-weight: 800; letter-spacing: .32em; text-transform: uppercase; color: rgba(230,255,251,.82); margin-bottom: 14px; }
+          .rs-ceja i { display: block; height: 2px; width: 44px; border-radius: 2px; background: linear-gradient(90deg, #00dfbf, #eadc28); transform-origin: left; animation: rsLinea .7s cubic-bezier(.2,.8,.2,1) .35s both; }
+          .rs-ceja span { animation: rsCeja .9s ease .55s both; }
+          @keyframes rsLinea { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+          @keyframes rsCeja { from { opacity: 0; letter-spacing: .6em; } to { opacity: 1; letter-spacing: .32em; } }
+          .rs-titulo { margin: 0 0 14px; font-size: clamp(2.1rem, 3.1vw, 2.9rem); line-height: 1.04; font-weight: 900; letter-spacing: -.03em; color: #fff; }
+          .rs-linea-t { display: block; overflow: hidden; padding-bottom: .08em; }
+          .rs-linea-t > span { display: inline-block; animation: rsSube .9s cubic-bezier(.2,.8,.2,1) both; }
+          @keyframes rsSube { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }
+          .rs-grad { background: linear-gradient(90deg, #00dfbf 0%, #7be3a2 45%, #eadc28 70%, #00dfbf 100%); background-size: 220% 100%;
+            -webkit-background-clip: text; background-clip: text; color: transparent; animation: rsSube .9s cubic-bezier(.2,.8,.2,1) .75s both, rsBrillo 6s linear 1.8s infinite; }
+          @keyframes rsBrillo { to { background-position: -220% 0; } }
+          .rs-dash-p { margin: 0 0 22px; max-width: 470px; font-size: .98rem; line-height: 1.55; color: rgba(230,255,251,.72); }
+          .rs-dash-btns { display: flex; gap: 12px; flex-wrap: wrap; }
+          .rs-btn-a, .rs-btn-b { display: inline-flex; align-items: center; gap: 10px; padding: 13px 26px; border-radius: 999px; font-size: .8rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: transform .2s, box-shadow .2s, background .2s; }
+          .rs-btn-a { border: 0; color: #03211c; background: linear-gradient(90deg, #00dfbf, #eadc28); box-shadow: 0 10px 28px rgba(0,223,191,.28); }
+          .rs-btn-a:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(0,223,191,.4); }
+          .rs-btn-b { color: #e6fffb; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); }
+          .rs-btn-b:hover { transform: translateY(-2px); background: rgba(255,255,255,.12); }
           .rs-entra { opacity: 0; animation: rsEntra .8s cubic-bezier(.2,.8,.2,1) forwards; }
-          @media (prefers-reduced-motion: reduce) { .rs-entra { opacity: 1; animation: none; } }
+          @keyframes rsEntra { from { opacity: 0; transform: translateY(16px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+          .rs-dash-logo { position: relative; z-index: 3; justify-self: center; width: 340px; height: 250px; display: flex; align-items: center; justify-content: center; }
+          .rs-halo { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(0,223,191,.28) 0%, rgba(234,212,40,.08) 40%, transparent 68%); filter: blur(18px); animation: rsHalo 1.4s ease 1.7s both; }
+          @keyframes rsHalo { 0% { opacity: .35; transform: scale(.8); } 45% { opacity: 1; transform: scale(1.12); } 100% { opacity: .7; transform: scale(1); } }
+          @media (max-width: 1150px) { #dash-bienvenida { grid-template-columns: 1fr; text-align: center; padding: 28px 24px; } .rs-ceja, .rs-dash-btns { justify-content: center; } .rs-dash-p { margin-left: auto; margin-right: auto; } .rs-dash-logo { order: -1; height: 200px; } }
+          @media (prefers-reduced-motion: reduce) { #dash-bienvenida, .rs-entra, .rs-linea-t > span, .rs-grad, .rs-ceja i, .rs-ceja span, .rs-halo, .rs-barrido { animation: none !important; opacity: 1; } }
         </style>
-        <div id="dash-bienvenida" class="flex flex-col items-center justify-center text-center w-full" style="position: relative; overflow: hidden; padding: 40px 20px 60px; background: linear-gradient(145deg, rgba(255,255,255,0.03) 0%, rgba(0,245,212,0.02) 100%); border-radius: 32px; border: 1px solid rgba(255,255,255,0.05); margin-top: 20px; min-height: 400px; box-shadow: inset 0 0 40px rgba(0,0,0,0.2);">
+        <div id="dash-bienvenida">
           <canvas id="dash-luces" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0;"></canvas>
-          <div style="position: relative; z-index: 1; margin-bottom: 18px; width: 300px; height: 230px; display: flex; align-items: center; justify-content: center;">
-            <div style="position: absolute; inset: 10px; background: radial-gradient(circle, rgba(0,245,212,0.16) 0%, transparent 65%); border-radius: 50%; filter: blur(24px);"></div>
-            <img id="dash-logo-img" src="assets/images/renew copia logo.png" alt="Equipo Renew" style="width: 130px; position: relative; z-index: 10; filter: drop-shadow(0 10px 20px rgba(0,0,0,0.3));">
-            <canvas id="dash-logo-particulas" style="display: none; position: relative; z-index: 10; width: 300px; height: 230px;"></canvas>
+          <div class="rs-barrido"></div>
+          <div class="rs-dash-txt">
+            <div class="rs-ceja"><i></i><span>Bienvenido al Equipo Renew</span></div>
+            <h2 class="rs-titulo">
+              <span class="rs-linea-t"><span style="animation-delay: .55s;">Tu Portal</span></span>
+              <span class="rs-linea-t"><span class="rs-grad">de Ventas</span></span>
+            </h2>
+            <p class="rs-dash-p rs-entra" style="animation-delay: 1s;">El centro de operaciones del Equipo Renew para llevar tu rendimiento al siguiente nivel. Elige una herramienta del menú para comenzar tu jornada.</p>
+            <div class="rs-dash-btns rs-entra" style="animation-delay: 1.2s;">
+              <button class="rs-btn-a" onclick="document.querySelector('[data-target=\\'tab-rendimiento\\']').click()"><i class="fa-solid fa-chart-line"></i> Mi Rendimiento</button>
+              <button class="rs-btn-b" onclick="document.querySelector('[data-target=\\'tab-leaderboard\\']').click()"><i class="fa-solid fa-trophy" style="color: #eadc28;"></i> Leaderboard</button>
+            </div>
           </div>
-          <h2 class="rs-entra" style="position: relative; z-index: 1; animation-delay: .45s; font-size: 2.2rem; font-weight: 900; color: var(--text-primary); margin-bottom: 16px; letter-spacing: -0.5px;">Bienvenido al <span style="color: #00f5d4;">Portal de Ventas</span></h2>
-          <p class="rs-entra" style="position: relative; z-index: 1; animation-delay: .7s; color: var(--text-secondary); max-width: 550px; font-size: 1.15rem; line-height: 1.6; margin-bottom: 30px;">El centro de operaciones del Equipo Renew para llevar tu rendimiento al siguiente nivel. Selecciona una herramienta del menú lateral para comenzar tu jornada.</p>
-          
-          <div class="flex gap-4 rs-entra" style="justify-content: center; position: relative; z-index: 1; animation-delay: .95s;">
-            <button onclick="document.querySelector('[data-target=\\'tab-rendimiento\\']').click()" style="background: rgba(0,245,212,0.1); color: #00f5d4; border: 1px solid rgba(0,245,212,0.3); padding: 12px 24px; border-radius: 12px; font-weight: 700; transition: all 0.2s hover:bg-opacity-20 hover:scale-105; cursor: pointer;">
-              <i class="fa-solid fa-chart-line mr-2"></i> Ver Mi Rendimiento
-            </button>
-            <button onclick="document.querySelector('[data-target=\\'tab-leaderboard\\']').click()" style="background: var(--surface-alt); color: var(--text-primary); border: 1px solid var(--border); padding: 12px 24px; border-radius: 12px; font-weight: 600; transition: all 0.2s hover:bg-opacity-10 hover:scale-105; cursor: pointer;">
-              <i class="fa-solid fa-trophy mr-2" style="color: #f59e0b;"></i> Leaderboard
-            </button>
+          <div class="rs-dash-logo">
+            <div class="rs-halo"></div>
+            <img id="dash-logo-img" src="assets/images/renew copia logo.png" alt="Equipo Renew" style="width: 170px; position: relative; z-index: 10; filter: drop-shadow(0 10px 24px rgba(0,223,191,.3));">
+            <canvas id="dash-logo-particulas" style="display: none; position: relative; z-index: 10; width: 340px; height: 250px;"></canvas>
           </div>
         </div>
       </div>
@@ -500,7 +544,7 @@ export async function renderDashboard() {
   // Animación de bienvenida: el logo se forma con partículas (solo escritorio, donde se ve la tarjeta)
   let logoAnim = null;
   if (window.innerWidth >= 768) {
-    import('../components/logo-particulas.js?v=1').then(m => {
+    import('../components/logo-particulas.js?v=2').then(m => {
       logoAnim = m.montarLogoParticulas({
         tarjeta: document.getElementById('dash-bienvenida'),
         lienzoLogo: document.getElementById('dash-logo-particulas'),

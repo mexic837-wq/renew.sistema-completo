@@ -22,6 +22,13 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
     ctx.scale(dpr, dpr);
 
     const movil = window.innerWidth < 768;
+    // Entrada en remolino: cada partícula sale de un anillo alrededor del logo girando hacia adentro
+    const lanzar = (p) => {
+        const ang = Math.random() * Math.PI * 2, dist = Math.max(W, H) * (0.55 + Math.random() * 0.55);
+        p.x = W / 2 + Math.cos(ang) * dist; p.y = H / 2 + Math.sin(ang) * dist;
+        const giro = 7 + Math.random() * 6;
+        p.vx = -Math.sin(ang) * giro; p.vy = Math.cos(ang) * giro;
+    };
     let parts = [], luces = [], raton = { x: -9999, y: -9999 };
     let t0 = 0, raf = 0, visible = true, vivo = true;
 
@@ -50,16 +57,15 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
         // Mezcla y recorta para no pasar del máximo
         for (let i = puntos.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [puntos[i], puntos[j]] = [puntos[j], puntos[i]]; }
         parts = puntos.slice(0, max).map(([tx, ty, r, g, b]) => {
-            // Salen de fuera del lienzo, desde cualquier borde
-            const ang = Math.random() * Math.PI * 2, dist = Math.max(W, H) * (0.7 + Math.random() * 0.6);
-            return {
-                x: W / 2 + Math.cos(ang) * dist, y: H / 2 + Math.sin(ang) * dist,
-                tx, ty, vx: 0, vy: 0,
+            const p = {
+                x: 0, y: 0, tx, ty, vx: 0, vy: 0,
                 c: `rgb(${r},${g},${b})`,
                 s: 1 + Math.random() * 1.2,
                 fase: Math.random() * Math.PI * 2,
-                retraso: Math.random() * 0.55,
+                retraso: 0.25 + Math.random() * 0.6,
             };
+            lanzar(p);
+            return p;
         });
         if (imgRespaldo) imgRespaldo.style.display = 'none';
         lienzoLogo.style.display = 'block';
@@ -103,7 +109,8 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
             // El mouse aparta las partículas
             const mx = p.x - raton.x, my = p.y - raton.y, d2 = mx * mx + my * my;
             if (d2 < 2200) { const d = Math.sqrt(d2) || 1, f = (47 - d) / 47 * 2.2; p.vx += mx / d * f; p.vy += my / d * f; }
-            p.vx *= 0.84; p.vy *= 0.84;
+            const roce = avance > 0 ? 0.86 : 0.97;
+            p.vx *= roce; p.vy *= roce;
             p.x += p.vx; p.y += p.vy;
             ctx.globalAlpha = Math.min(1, 0.25 + avance * 1.2);
             ctx.fillStyle = p.c;
@@ -155,10 +162,7 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
     // Vuelve a formar el logo desde los bordes (al regresar a la pestaña Inicio)
     function reiniciar() {
         if (!parts.length) return;
-        for (const p of parts) {
-            const ang = Math.random() * Math.PI * 2, dist = Math.max(W, H) * (0.7 + Math.random() * 0.6);
-            p.x = W / 2 + Math.cos(ang) * dist; p.y = H / 2 + Math.sin(ang) * dist; p.vx = p.vy = 0;
-        }
+        for (const p of parts) lanzar(p);
         t0 = performance.now();
         seguir();
     }
