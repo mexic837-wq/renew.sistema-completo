@@ -33,7 +33,7 @@ import { renderDashboard } from './screens/dashboard.js?v=16';
 import { renderNotificaciones } from './screens/notificaciones.js';
 import { renderNewClient }  from './screens/newClient.js';
 import { renderDetail }     from './screens/projectDetail.js?v=7';
-import { renderAcademy }    from './screens/academy.js?v=3';
+import { renderAcademy }    from './screens/academy.js?v=4';
 import { renderMenu }       from './screens/menu.js?v=4';
 import { renderInventoryTech } from './screens/inventory.js?v=5';
 import { renderClients } from './screens/clients.js?v=28';

@@ -248,7 +248,7 @@ window.openAcademyFile = async (url, title) => {
 };
 
 // Global helper to safely resolve the dynamic import from the correct module base URL
-window.reloadAcademy = () => import('./academy.js').then(m => m.renderAcademy());
+window.reloadAcademy = () => renderAcademy();
 
 window.viewAcademyNote = (id) => {
     const db = getDB();
@@ -284,6 +284,7 @@ export function renderAcademy() {
   if (depts.length === 0) depts = ['Solar']; // Fallback
   
   if (!depts.includes(activeAcademyDeptFilter)) activeAcademyDeptFilter = depts[0];
+  window.__acaDept = activeAcademyDeptFilter; // lo lee el modal (que se crea una sola vez)
 
   const userPipelines = user.unidades || [];
   const visibleContent = allContent.filter(item => {
@@ -450,9 +451,9 @@ export function renderAcademy() {
             <label class="ac-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="Buscar…" oninput="window.filterAcademyItems(this.value)"></label>
         </div>
 
-        <div id="academia-gestor-grid">${itemsHtml}</div>
-
         ${sectionsHtml}
+
+        <div id="academia-gestor-grid">${itemsHtml}</div>
       </div></div>
     `;
 
@@ -573,6 +574,15 @@ export function renderAcademy() {
                             <textarea id="main-aca-notas" class="am-in h-20" placeholder="Notas sobre este archivo..."></textarea>
                         </div>
 
+                        <div id="main-aca-unidad-wrap" style="display:none;">
+                            <label class="am-lbl">Unidad</label>
+                            <div class="am-seg" id="main-aca-unidad">
+                                <button type="button" data-u="Solar">Solar</button>
+                                <button type="button" data-u="Water">Water</button>
+                                <button type="button" data-u="">Ambas</button>
+                            </div>
+                        </div>
+
                         <div id="main-aca-permisos-group" style="display:none;">
                             <label class="am-lbl">Permisos (Pipes) - Dejar vacío para Todos</label>
                             <div id="main-aca-permisos-list" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
@@ -656,6 +666,9 @@ export function renderAcademy() {
             document.querySelectorAll('#main-aca-icos .am-icob').forEach(b => b.classList.toggle('on', mini.icono === `icon:${b.dataset.ico}:${b.dataset.c}`));
         };
         miniInp.addEventListener('change', window._acaPintarMini);
+        document.querySelectorAll('#main-aca-unidad button').forEach(b => b.addEventListener('click', () => {
+            document.querySelectorAll('#main-aca-unidad button').forEach(x => x.classList.toggle('on', x === b));
+        }));
         document.getElementById('main-aca-mini-quitar').addEventListener('click', (e) => {
             e.preventDefault(); e.stopPropagation();
             miniInp.value = ''; if (_acImg(mini.actual)) mini.actual = null; window._acaPintarMini();
@@ -686,6 +699,7 @@ export function renderAcademy() {
             document.querySelector('#main-aca-destino span').textContent = 'Se guardará en: ' + destino;
             fileInp.value = ''; window._acaPintarArchivos();
             mini.modo = 'img'; mini.icono = null; mini.actual = null;
+            document.getElementById('main-aca-unidad-wrap').style.display = 'none';
             miniInp.value = ''; window._acaPintarMini();
             document.getElementById('main-aca-progress').classList.add('hidden');
         };
@@ -718,7 +732,8 @@ export function renderAcademy() {
                 const notas = document.getElementById('main-aca-notas').value.trim() || null;
                 
                 // Inherit permissions automatically based on current active tab
-                const autoPermiso = activeAcademyDeptFilter ? 'Renew ' + activeAcademyDeptFilter : null;
+                const dep = window.__acaDept || activeAcademyDeptFilter;
+                const autoPermiso = dep ? 'Renew ' + dep : null;
                 const permisos = autoPermiso ? [autoPermiso] : [];
                 
                 if (isEdit) {
@@ -728,6 +743,8 @@ export function renderAcademy() {
                         notas,
                         miniaturaUrl: await miniaturaFinal(),
                     };
+                    const uSel = document.querySelector('#main-aca-unidad button.on');
+                    if (uSel) actualizado.permisos = uSel.dataset.u ? ['Renew ' + uSel.dataset.u] : [];
                     const { saveGranular } = await import('../api.js');
                     await saveGranular('academia_content', [actualizado]);
                     Object.assign(editItem, actualizado);
@@ -998,6 +1015,11 @@ export function renderAcademy() {
             mini.icono = _acIcono(mini.actual) ? mini.actual : null;
             mini.modo = mini.icono ? 'ico' : 'img';
             window._acaPintarMini();
+            const perm = it.permisos || [];
+            const uAct = perm.includes('Renew Water') && !perm.includes('Renew Solar') ? 'Water'
+                : perm.includes('Renew Solar') && !perm.includes('Renew Water') ? 'Solar' : '';
+            document.querySelectorAll('#main-aca-unidad button').forEach(x => x.classList.toggle('on', x.dataset.u === uAct));
+            document.getElementById('main-aca-unidad-wrap').style.display = 'block';
             const btn = document.getElementById('btn-main-save-academy');
             btn.dataset.isFolder = 'edit';
             btn.dataset.editId = id;
