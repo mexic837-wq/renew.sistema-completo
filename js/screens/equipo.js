@@ -3,7 +3,7 @@
    Directorio "Mi Equipo" con filtrado por Ecosistema
    ============================================================ */
 import { getAdminWorkers, getDB } from '../api.js';
-import { computeUserRank } from './dashboard.js?v=16';
+import { computeUserRank } from './dashboard.js?v=17';
 import { getCurrentUser, navigate } from '../app.js';
 import { t } from '../i18n.js';
 import { encabezado } from '../components/encabezado.js';

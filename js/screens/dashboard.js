@@ -434,15 +434,22 @@ export async function renderDashboard() {
       
       <!-- DESKTOP WELCOME PRESENTATION -->
       <div class="desktop-only w-full">
-        <div class="flex flex-col items-center justify-center text-center w-full" style="padding: 60px 20px; background: linear-gradient(145deg, rgba(255,255,255,0.03) 0%, rgba(0,245,212,0.02) 100%); border-radius: 32px; border: 1px solid rgba(255,255,255,0.05); margin-top: 20px; min-height: 400px; box-shadow: inset 0 0 40px rgba(0,0,0,0.2);">
-          <div style="position: relative; margin-bottom: 30px;">
-            <div style="position: absolute; inset: -20px; background: radial-gradient(circle, rgba(0,245,212,0.15) 0%, transparent 70%); border-radius: 50%; filter: blur(20px);"></div>
-            <img src="assets/images/renew copia logo.png" alt="Equipo Renew" style="width: 130px; position: relative; z-index: 10; filter: drop-shadow(0 10px 20px rgba(0,0,0,0.3));">
+        <style>
+          @keyframes rsEntra { from { opacity: 0; transform: translateY(18px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+          .rs-entra { opacity: 0; animation: rsEntra .8s cubic-bezier(.2,.8,.2,1) forwards; }
+          @media (prefers-reduced-motion: reduce) { .rs-entra { opacity: 1; animation: none; } }
+        </style>
+        <div id="dash-bienvenida" class="flex flex-col items-center justify-center text-center w-full" style="position: relative; overflow: hidden; padding: 40px 20px 60px; background: linear-gradient(145deg, rgba(255,255,255,0.03) 0%, rgba(0,245,212,0.02) 100%); border-radius: 32px; border: 1px solid rgba(255,255,255,0.05); margin-top: 20px; min-height: 400px; box-shadow: inset 0 0 40px rgba(0,0,0,0.2);">
+          <canvas id="dash-luces" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0;"></canvas>
+          <div style="position: relative; z-index: 1; margin-bottom: 18px; width: 300px; height: 230px; display: flex; align-items: center; justify-content: center;">
+            <div style="position: absolute; inset: 10px; background: radial-gradient(circle, rgba(0,245,212,0.16) 0%, transparent 65%); border-radius: 50%; filter: blur(24px);"></div>
+            <img id="dash-logo-img" src="assets/images/renew copia logo.png" alt="Equipo Renew" style="width: 130px; position: relative; z-index: 10; filter: drop-shadow(0 10px 20px rgba(0,0,0,0.3));">
+            <canvas id="dash-logo-particulas" style="display: none; position: relative; z-index: 10; width: 300px; height: 230px;"></canvas>
           </div>
-          <h2 style="font-size: 2.2rem; font-weight: 900; color: var(--text-primary); margin-bottom: 16px; letter-spacing: -0.5px;">Bienvenido al <span style="color: #00f5d4;">Portal de Ventas</span></h2>
-          <p style="color: var(--text-secondary); max-width: 550px; font-size: 1.15rem; line-height: 1.6; margin-bottom: 30px;">El centro de operaciones del Equipo Renew para llevar tu rendimiento al siguiente nivel. Selecciona una herramienta del menú lateral para comenzar tu jornada.</p>
+          <h2 class="rs-entra" style="position: relative; z-index: 1; animation-delay: .45s; font-size: 2.2rem; font-weight: 900; color: var(--text-primary); margin-bottom: 16px; letter-spacing: -0.5px;">Bienvenido al <span style="color: #00f5d4;">Portal de Ventas</span></h2>
+          <p class="rs-entra" style="position: relative; z-index: 1; animation-delay: .7s; color: var(--text-secondary); max-width: 550px; font-size: 1.15rem; line-height: 1.6; margin-bottom: 30px;">El centro de operaciones del Equipo Renew para llevar tu rendimiento al siguiente nivel. Selecciona una herramienta del menú lateral para comenzar tu jornada.</p>
           
-          <div class="flex gap-4" style="justify-content: center;">
+          <div class="flex gap-4 rs-entra" style="justify-content: center; position: relative; z-index: 1; animation-delay: .95s;">
             <button onclick="document.querySelector('[data-target=\\'tab-rendimiento\\']').click()" style="background: rgba(0,245,212,0.1); color: #00f5d4; border: 1px solid rgba(0,245,212,0.3); padding: 12px 24px; border-radius: 12px; font-weight: 700; transition: all 0.2s hover:bg-opacity-20 hover:scale-105; cursor: pointer;">
               <i class="fa-solid fa-chart-line mr-2"></i> Ver Mi Rendimiento
             </button>
@@ -490,6 +497,19 @@ export async function renderDashboard() {
   _buildPipelineChips(user, activeUnit);
   _renderToolsForPipeline(user, activeUnit);
 
+  // Animación de bienvenida: el logo se forma con partículas (solo escritorio, donde se ve la tarjeta)
+  let logoAnim = null;
+  if (window.innerWidth >= 768) {
+    import('../components/logo-particulas.js?v=1').then(m => {
+      logoAnim = m.montarLogoParticulas({
+        tarjeta: document.getElementById('dash-bienvenida'),
+        lienzoLogo: document.getElementById('dash-logo-particulas'),
+        lienzoFondo: document.getElementById('dash-luces'),
+        imgRespaldo: document.getElementById('dash-logo-img'),
+      });
+    }).catch(e => console.warn('[Inicio] animación no disponible', e));
+  }
+
   const tabs     = document.querySelectorAll('.dash-tab');
   const contents = document.querySelectorAll('.dash-tab-content');
 
@@ -503,6 +523,7 @@ export async function renderDashboard() {
       if (id === 'tab-rendimiento' && !window.rendimientoChartInstance) initRendimientoChart(user);
       if (id === 'tab-leaderboard' && !window.leaderboardChartInstance) initLeaderboardChart(user);
       if (id === 'tab-equipo') initTeamPerformance(user);
+      if (id === 'tab-inicio' && logoAnim) logoAnim.reiniciar();
     });
   });
 }
