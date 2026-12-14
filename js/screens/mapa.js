@@ -9,6 +9,8 @@ import { encabezado } from '../components/encabezado.js';
 import { getDB, getDeptArray, saveGranular } from '../api.js';
 import { geocodeCached } from '../geocache.js?v=2';
 
+// ID de mapa de Google Cloud (mapa vectorial: permite inclinación y rotación)
+const MAP_ID = '4d20c475c2e1f5f6dfab894b';
 const CLUSTER_JS = 'https://cdn.jsdelivr.net/npm/@googlemaps/markerclusterer@2.5.3/dist/index.min.js';
 
 const DEPTS = [
@@ -29,6 +31,14 @@ const PIN = 'M12 0C6.9 0 3 3.9 3 8.9c0 6.6 9 15.1 9 15.1s9-8.5 9-15.1C21 3.9 17.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soloDigitos = (t) => String(t || '').replace(/\D/g, '');
 const telWhatsApp = (t) => { const d = soloDigitos(t); return d.length === 10 ? '1' + d : d; };
+// Rumbo (grados) desde un punto hacia otro, para que Street View mire hacia la casa
+const rumbo = (desde, hacia) => {
+  const r = Math.PI / 180;
+  const f1 = desde.lat() * r, f2 = hacia.lat * r, dl = (hacia.lng - desde.lng()) * r;
+  const y = Math.sin(dl) * Math.cos(f2);
+  const x = Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl);
+  return (Math.atan2(y, x) / r + 360) % 360;
+};
 const iniciales = (c) => (((c.nombre || '?')[0] || '') + ((c.apellido || '')[0] || '')).toUpperCase();
 
 let _clusterPromesa = null;
@@ -87,6 +97,16 @@ function asegurarEstilos() {
   .mm-acc{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-primary);font-size:.66rem;font-weight:800;text-decoration:none;cursor:pointer;}
   .mm-acc i{font-size:1rem;color:var(--c);}
   .mm-acc.off{opacity:.4;pointer-events:none;}
+  .mm-extra{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:-4px 0 12px;}
+  .mm-extra button{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent);color:var(--c);font-size:.76rem;font-weight:800;cursor:pointer;}
+  .mm-modal{position:fixed;inset:0;z-index:10050;background:#000;display:flex;flex-direction:column;}
+  .mm-modal-cab{display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(15,23,42,.92);color:#fff;}
+  .mm-modal-cab b{flex:1;min-width:0;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .mm-modal-cab small{display:block;font-weight:600;font-size:.72rem;opacity:.7;}
+  .mm-modal-cab button{border:0;border-radius:10px;padding:8px 12px;font-weight:800;font-size:.78rem;cursor:pointer;background:rgba(255,255,255,.12);color:#fff;}
+  .mm-modal-cuerpo{flex:1;position:relative;}
+  .mm-modal-cuerpo > *{position:absolute;inset:0;width:100%;height:100%;}
+  .mm-modal-msg{display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:#cbd5e1;font-size:.9rem;line-height:1.5;}
   @media(min-width:768px){
     .mm-layout{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:stretch;}
     .mm-lista{max-height:none;height:calc(100vh - 290px);min-height:520px;}
@@ -274,7 +294,7 @@ export async function renderMiMapa() {
     center: { lat: 27.9, lng: -82.5 }, zoom: 6,
     mapTypeControl: false, streetViewControl: false, fullscreenControl: true,
     fullscreenControlOptions: { position: google.maps.ControlPosition.RIGHT_TOP },
-    styles: [{ featureType: 'poi', stylers: [{ visibility: 'off' }] }],
+    mapId: MAP_ID,
   });
   document.getElementById('mm-vista').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-vista]'); if (!b) return;
@@ -431,6 +451,10 @@ export async function renderMiMapa() {
         <a class="mm-acc" style="--c:#0ea5e9" href="${ruta}" target="_blank" rel="noopener"><i class="fa-solid fa-route"></i>Cómo llegar</a>
         <button class="mm-acc" style="--c:#a855f7" id="mm-abrir"><i class="fa-solid fa-id-card"></i>Ver ficha</button>
       </div>
+      <div class="mm-extra">
+        <button id="mm-3d" style="--c:#a855f7"><i class="fa-solid fa-cube"></i> Ver en 3D</button>
+        <button id="mm-fachada" style="--c:#f59e0b"><i class="fa-solid fa-street-view"></i> Ver fachada</button>
+      </div>
       <label style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);display:block;margin-bottom:5px;"><i class="fa-solid fa-file-pen"></i> Nota de campo</label>
       <textarea id="mm-nota" rows="2" placeholder="Escribe una nota sobre esta visita o cliente..." style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-family:inherit;font-size:.82rem;color:var(--text-primary);background:var(--surface-alt);resize:vertical;outline:none;box-sizing:border-box;">${esc(c.nota_mapa || '')}</textarea>
       <button id="mm-guardar" style="width:100%;margin-top:8px;padding:10px;background:var(--primary);color:#04201b;font-weight:800;font-size:.84rem;border:none;border-radius:11px;cursor:pointer;"><i class="fa-solid fa-floppy-disk"></i> Guardar nota</button>
@@ -439,6 +463,8 @@ export async function renderMiMapa() {
     ficha.style.animation = 'none'; void ficha.offsetHeight; ficha.style.animation = '';
 
     ficha.querySelector('#mm-cerrar').onclick = cerrarFicha;
+    ficha.querySelector('#mm-3d').onclick = () => abrir3D(e);
+    ficha.querySelector('#mm-fachada').onclick = () => abrirFachada(e);
     ficha.querySelector('#mm-abrir').onclick = () => {
       if (e.proyecto && e.proyecto.id && window.appNavigate) window.appNavigate('detail', e.proyecto.id);
       else if (window.openClientOrProspectModal) window.openClientOrProspectModal(c.id, '');
@@ -462,6 +488,80 @@ export async function renderMiMapa() {
     };
   }
 
+  // ── Ventana a pantalla completa (3D y fachada) ──
+  // El 3D y Street View solo se cargan al pulsar el botón y se destruyen al cerrar (no generan costo después).
+  function abrirModal(titulo, sub) {
+    cerrarModal();
+    const m = document.createElement('div');
+    m.className = 'mm-modal'; m.id = 'mm-modal';
+    m.innerHTML = `<div class="mm-modal-cab"><b>${esc(titulo)}<small>${esc(sub)}</small></b><button id="mm-modal-x"><i class="fa-solid fa-xmark"></i> Cerrar</button></div>
+      <div class="mm-modal-cuerpo" id="mm-modal-cuerpo"><div class="mm-modal-msg"><span><i class="fa-solid fa-spinner fa-spin"></i> Cargando…</span></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector('#mm-modal-x').onclick = cerrarModal;
+    document.addEventListener('keydown', escModal);
+    return m.querySelector('#mm-modal-cuerpo');
+  }
+  function escModal(ev) { if (ev.key === 'Escape') cerrarModal(); }
+  function cerrarModal() {
+    const m = document.getElementById('mm-modal');
+    if (m) m.remove();
+    document.removeEventListener('keydown', escModal);
+  }
+  const mensaje = (cuerpo, html) => { cuerpo.innerHTML = `<div class="mm-modal-msg"><span>${html}</span></div>`; };
+  const nombreDe = (c) => `${c.nombre || 'Cliente'} ${c.apellido || ''}`.trim();
+
+  async function abrir3D(e) {
+    const cuerpo = abrirModal(nombreDe(e.c), 'Vista 3D · ' + e.address);
+    const centro = { lat: e.lat, lng: e.lng, altitude: 0 };
+    try {
+      const lib = await google.maps.importLibrary('maps3d');
+      if (!document.getElementById('mm-modal') || !lib || !lib.Map3DElement) {
+        if (document.getElementById('mm-modal')) mensaje(cuerpo, 'La vista 3D no está disponible por ahora.');
+        return;
+      }
+      const m3 = new lib.Map3DElement({ center: centro, range: 320, tilt: 62, heading: 0 });
+      try { m3.mode = 'HYBRID'; } catch (err) { /* versiones sin "mode" */ }
+      cuerpo.innerHTML = '';
+      cuerpo.appendChild(m3);
+      if (lib.Marker3DElement) {
+        try {
+          const pin = new lib.Marker3DElement({ position: { lat: e.lat, lng: e.lng, altitude: 25 }, altitudeMode: 'RELATIVE_TO_GROUND', extruded: true, label: nombreDe(e.c) });
+          m3.appendChild(pin);
+        } catch (err) { /* sin marcador 3D */ }
+      }
+      // Vuelo alrededor de la casa (una vuelta lenta)
+      setTimeout(() => {
+        if (!m3.isConnected || typeof m3.flyCameraAround !== 'function') return;
+        m3.flyCameraAround({ camera: { center: centro, tilt: 62, range: 320, heading: 0 }, durationMillis: 45000, rounds: 1 });
+      }, 2500);
+    } catch (err) {
+      console.warn('[Mi Mapa] 3D no disponible:', err);
+      if (document.getElementById('mm-modal')) mensaje(cuerpo, 'No se pudo cargar la vista 3D.<br><small>Puede que se haya alcanzado el límite diario o que la zona no tenga 3D.</small>');
+    }
+  }
+
+  function abrirFachada(e) {
+    const cuerpo = abrirModal(nombreDe(e.c), 'Fachada · ' + e.address);
+    const casa = { lat: e.lat, lng: e.lng };
+    const sv = new google.maps.StreetViewService();
+    const pedido = { location: casa, radius: 80 };
+    if (google.maps.StreetViewSource) pedido.source = google.maps.StreetViewSource.OUTDOOR;
+    if (google.maps.StreetViewPreference) pedido.preference = google.maps.StreetViewPreference.NEAREST;
+    sv.getPanorama(pedido, (data, status) => {
+      if (!document.getElementById('mm-modal')) return;
+      if (status !== 'OK' || !data || !data.location) {
+        mensaje(cuerpo, 'No hay imágenes de Street View cerca de esta dirección.');
+        return;
+      }
+      cuerpo.innerHTML = '<div></div>';
+      new google.maps.StreetViewPanorama(cuerpo.firstChild, {
+        pano: data.location.pano,
+        pov: { heading: rumbo(data.location.latLng, casa), pitch: 4 },
+        zoom: 1, addressControl: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false,
+      });
+    });
+  }
+
   // ── Ubicar direcciones y crear un marcador por cliente ──
   pintarChips();
   pintarLista();
@@ -472,6 +572,7 @@ export async function renderMiMapa() {
       ubicados++; pintarAviso();
       const lat = results[0].geometry.location.lat();
       const lng = results[0].geometry.location.lng();
+      e.lat = lat; e.lng = lng;
       // Clientes en la misma dirección: se separan un poco para poder tocarlos
       const k = `${lat.toFixed(4)},${lng.toFixed(4)}`;
       const n = offsets[k] = (offsets[k] || 0) + 1;
