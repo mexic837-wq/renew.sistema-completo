@@ -81,7 +81,11 @@ const _AC_CSS = `
 .ac-del{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--text-muted);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:.15s;flex-shrink:0;}
 .ac-item:hover .ac-del,.ac-del:focus{opacity:1;}
 .ac-del:hover{background:rgba(239,68,68,.1);color:#ef4444;}
-@media(hover:none){.ac-del{opacity:1;}}
+.ac-edit{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--text-muted);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:.15s;flex-shrink:0;margin-left:auto;}
+.ac-item:hover .ac-edit,.ac-edit:focus{opacity:1;}
+.ac-edit:hover{background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary);}
+.ac-edit + .ac-del{margin-left:-6px;}
+@media(hover:none){.ac-del,.ac-edit{opacity:1;}}
 .ac-media{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;cursor:pointer;transition:.18s;}
 .ac-cover{aspect-ratio:16/9;background:#0b0b0b center/cover no-repeat;display:flex;align-items:center;justify-content:center;}
 .ac-play{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.92);color:#111;display:flex;align-items:center;justify-content:center;font-size:.85rem;box-shadow:0 4px 14px rgba(0,0,0,.25);}
@@ -119,12 +123,26 @@ const _acTitle = (item, m) => {
     const file = decodeURIComponent((item.enlace || '').split('?')[0].split('/').pop() || '').replace(/^\d{10,}_/, '');
     return file || (m.isImage ? 'Imagen' : 'Documento');
 };
-const _acItem = ({ onclick = '', cls = '', attrs = '', thumb, ico, c, title, meta, delId }) => `
+// Miniatura: puede ser una imagen (URL) o un ícono con color guardado como "icon:fa-droplet:#0ea5e9"
+const _acIcono = (v) => { const m = /^icon:(fa-[a-z0-9-]+):(#[0-9a-fA-F]{3,8})$/.exec(v || ''); return m ? { ico: m[1], c: m[2] } : null; };
+const _acImg = (v) => (v && !_acIcono(v) ? v : null);
+const _AC_ICONOS = [
+    ['fa-droplet', '#0ea5e9'], ['fa-solar-panel', '#ec4899'], ['fa-sun', '#f59e0b'], ['fa-bolt', '#eab308'],
+    ['fa-circle-play', '#ef4444'], ['fa-book-open', '#3b82f6'], ['fa-building-columns', '#8b5cf6'], ['fa-circle-question', '#f59e0b'],
+    ['fa-globe', '#0d9488'], ['fa-folder', '#eab308'], ['fa-file-pdf', '#dc2626'], ['fa-graduation-cap', '#a855f7'],
+    ['fa-house', '#10b981'], ['fa-handshake', '#f97316'], ['fa-star', '#facc15'], ['fa-dollar-sign', '#16a34a'],
+];
+const _acItem = ({ onclick = '', cls = '', attrs = '', thumb, ico, c, title, meta, delId, editId }) => {
+    const ic = _acIcono(thumb);
+    if (ic) { ico = ic.ico; c = ic.c; thumb = null; }
+    return `
     <div class="ac-item academy-card ${cls}" ${attrs} ${onclick ? `onclick="${onclick}"` : ''} data-search="${_escHtml(String(title || '').toLowerCase())}">
         ${thumb ? `<img class="ac-thumb" src="${_escHtml(thumb)}" alt="" loading="lazy">` : `<div class="ac-ico" style="--c:${c}"><i class="fa-solid ${ico}"></i></div>`}
         <div class="ac-txt"><h4>${_escHtml(title)}</h4>${meta ? `<p>${_escHtml(meta)}</p>` : ''}</div>
+        ${editId ? `<button class="ac-edit" title="Editar" onclick="event.stopPropagation(); window.mainEditItem('${editId}');"><i class="fa-solid fa-pen text-xs"></i></button>` : ''}
         ${delId ? `<button class="ac-del" title="Eliminar" onclick="event.stopPropagation(); if(confirm('¿Eliminar esto de forma permanente?')) window.deleteAcademyItem('${delId}', this);"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
     </div>`;
+};
 const _acEmpty = (text) => `<div class="ac-empty"><i class="fa-regular fa-folder-open"></i>${_escHtml(text)}</div>`;
 
 const _acHeaderHtml = (depts, active, extra = '') => {
@@ -379,8 +397,8 @@ export function renderAcademy() {
     const files = currentItems.filter(i => !i.is_folder).sort((a,b) => (a.titulo||'').localeCompare(b.titulo||''));
 
     let itemsHtml = '';
-    if (folders.length) {
-        itemsHtml += `<div class="ac-label">Carpetas</div><div class="ac-grid">` + folders.map(item => {
+    if (folders.length || files.length) {
+        itemsHtml += `<div class="ac-grid">` + folders.map(item => {
             const n = allContent.filter(i => i.parent_id === item.id && i.tipo !== 'ELIMINADO').length;
             return _acItem({
                 onclick: `window.mainAcademyFolder='${item.id}'; window.reloadAcademy()`,
@@ -388,12 +406,9 @@ export function renderAcademy() {
                 thumb: item.miniaturaUrl, ico: 'fa-folder', c: '#eab308',
                 title: item.titulo || 'Carpeta sin nombre',
                 meta: item.notas || `${n} ${n === 1 ? 'elemento' : 'elementos'}`,
-                delId: item.id,
+                delId: item.id, editId: item.id,
             });
-        }).join('') + '</div>';
-    }
-    if (files.length) {
-        itemsHtml += `<div class="ac-label">Archivos</div><div class="ac-grid">` + files.map(item => {
+        }).join('') + files.map(item => {
             const m = _acFileMeta(item);
             return _acItem({
                 onclick: m.isNote ? `window.viewAcademyNote('${item.id}')` : `window.openAcademyFile('${item.enlace}')`,
@@ -401,7 +416,7 @@ export function renderAcademy() {
                 thumb: item.miniaturaUrl || (m.isImage ? item.enlace : null), ico: m.icon, c: m.c,
                 title: _acTitle(item, m),
                 meta: item.notas && !m.isNote ? item.notas : m.label,
-                delId: item.id,
+                delId: item.id, editId: item.id,
             });
         }).join('') + '</div>';
     }
@@ -435,9 +450,9 @@ export function renderAcademy() {
             <label class="ac-search"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="Buscar…" oninput="window.filterAcademyItems(this.value)"></label>
         </div>
 
-        ${sectionsHtml}
-
         <div id="academia-gestor-grid">${itemsHtml}</div>
+
+        ${sectionsHtml}
       </div></div>
     `;
 
@@ -478,6 +493,16 @@ export function renderAcademy() {
               #modal-main-academy .am-mini-prev img{width:100%;height:100%;object-fit:cover;}
               #modal-main-academy .am-mini b{display:block;font-size:.82rem;}
               #modal-main-academy .am-mini span{font-size:.7rem;color:var(--text-muted);font-weight:600;}
+              #modal-main-academy .am-seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);margin-bottom:10px;}
+              #modal-main-academy .am-seg button{border:0;background:transparent;color:var(--text-muted);font-family:inherit;font-weight:800;font-size:.76rem;padding:7px 14px;border-radius:9px;cursor:pointer;display:flex;align-items:center;gap:6px;}
+              #modal-main-academy .am-seg button.on{background:var(--surface);color:var(--text-primary);box-shadow:0 1px 4px rgba(0,0,0,.12);}
+              #modal-main-academy .am-icos{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;}
+              @media(max-width:420px){#modal-main-academy .am-icos{grid-template-columns:repeat(6,1fr);}}
+              #modal-main-academy .am-icob{aspect-ratio:1;border-radius:12px;border:2px solid transparent;background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c);font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s;}
+              #modal-main-academy .am-icob:hover{transform:translateY(-1px);}
+              #modal-main-academy .am-icob.on{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent);}
+              #modal-main-academy .am-quitar{margin-left:auto;border:0;background:none;color:var(--text-muted);font-family:inherit;font-size:.72rem;font-weight:800;cursor:pointer;padding:6px 8px;border-radius:8px;}
+              #modal-main-academy .am-quitar:hover{color:#ef4444;background:rgba(239,68,68,.08);}
               #modal-main-academy .am-pie{display:flex;gap:10px;padding:14px 22px 20px;border-top:1px solid var(--border);}
               #modal-main-academy .am-btn{flex:1;padding:13px;border-radius:14px;font-family:inherit;font-weight:900;font-size:.86rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;}
               #modal-main-academy .am-cancelar{border:1px solid var(--border);background:transparent;color:var(--text-primary);flex:.6;}
@@ -528,11 +553,19 @@ export function renderAcademy() {
 
                         <div id="main-aca-thumb-wrap" style="display:none;">
                             <label class="am-lbl">Miniatura <em>(opcional)</em></label>
-                            <label class="am-mini">
+                            <div class="am-seg" id="main-aca-mini-modo">
+                                <button type="button" data-modo="img" class="on"><i class="fa-regular fa-image"></i> Imagen</button>
+                                <button type="button" data-modo="ico"><i class="fa-solid fa-icons"></i> Ícono</button>
+                            </div>
+                            <label class="am-mini" id="main-aca-mini-img">
                                 <div class="am-mini-prev" id="main-aca-mini-prev"><i class="fa-regular fa-image"></i></div>
                                 <div style="min-width:0;"><b id="main-aca-mini-txt">Elegir imagen de portada</b><span>Se muestra en la tarjeta</span></div>
+                                <button type="button" class="am-quitar" id="main-aca-mini-quitar" style="display:none;">Quitar</button>
                                 <input type="file" id="main-aca-miniatura" accept="image/*" style="display:none;">
                             </label>
+                            <div class="am-icos" id="main-aca-icos" style="display:none;">
+                                ${_AC_ICONOS.map(([i, c]) => `<button type="button" class="am-icob" data-ico="${i}" data-c="${c}" style="--c:${c}" title="${i.replace('fa-', '')}"><i class="fa-solid ${i}"></i></button>`).join('')}
+                            </div>
                         </div>
 
                         <div id="main-aca-notas-wrap">
@@ -607,13 +640,39 @@ export function renderAcademy() {
             fileInp.files = dt.files; window._acaPintarArchivos();
         });
         // ── Miniatura con vista previa ──
+        // Estado: modo 'img' (imagen subida) o 'ico' (ícono con color); "actual" es la miniatura guardada al editar
         const miniInp = document.getElementById('main-aca-miniatura');
+        const mini = { modo: 'img', icono: null, actual: null };
+        window._acaMini = mini;
         window._acaPintarMini = () => {
             const f = miniInp.files && miniInp.files[0];
-            document.getElementById('main-aca-mini-prev').innerHTML = f ? `<img src="${URL.createObjectURL(f)}" alt="">` : '<i class="fa-regular fa-image"></i>';
-            document.getElementById('main-aca-mini-txt').textContent = f ? f.name : 'Elegir imagen de portada';
+            const img = f ? URL.createObjectURL(f) : _acImg(mini.actual);
+            document.getElementById('main-aca-mini-prev').innerHTML = img ? `<img src="${_escHtml(img)}" alt="">` : '<i class="fa-regular fa-image"></i>';
+            document.getElementById('main-aca-mini-txt').textContent = f ? f.name : (img ? 'Imagen actual · toca para cambiarla' : 'Elegir imagen de portada');
+            document.getElementById('main-aca-mini-quitar').style.display = img ? '' : 'none';
+            document.querySelectorAll('#main-aca-mini-modo button').forEach(b => b.classList.toggle('on', b.dataset.modo === mini.modo));
+            document.getElementById('main-aca-mini-img').style.display = mini.modo === 'img' ? '' : 'none';
+            document.getElementById('main-aca-icos').style.display = mini.modo === 'ico' ? '' : 'none';
+            document.querySelectorAll('#main-aca-icos .am-icob').forEach(b => b.classList.toggle('on', mini.icono === `icon:${b.dataset.ico}:${b.dataset.c}`));
         };
         miniInp.addEventListener('change', window._acaPintarMini);
+        document.getElementById('main-aca-mini-quitar').addEventListener('click', (e) => {
+            e.preventDefault(); e.stopPropagation();
+            miniInp.value = ''; if (_acImg(mini.actual)) mini.actual = null; window._acaPintarMini();
+        });
+        document.querySelectorAll('#main-aca-mini-modo button').forEach(b => b.addEventListener('click', () => { mini.modo = b.dataset.modo; window._acaPintarMini(); }));
+        document.querySelectorAll('#main-aca-icos .am-icob').forEach(b => b.addEventListener('click', () => {
+            const v = `icon:${b.dataset.ico}:${b.dataset.c}`;
+            mini.icono = mini.icono === v ? null : v; // tocar el mismo otra vez lo quita
+            window._acaPintarMini();
+        }));
+        // Miniatura final que se guarda: el ícono elegido, la imagen nueva o la que ya tenía
+        const miniaturaFinal = async () => {
+            if (mini.modo === 'ico') return mini.icono;
+            const f = miniInp.files && miniInp.files[0];
+            if (f) { const { uploadFile } = await import('../api.js'); return uploadFile(f, 'academia_thumbs', () => {}); }
+            return _acImg(mini.actual);
+        };
         // ── Cabecera: icono, título y "Se guardará en" ──
         window._acaPrepararModal = (titulo, icono, color) => {
             document.getElementById('modal-main-academy-title').innerText = titulo;
@@ -626,6 +685,7 @@ export function renderAcademy() {
             else if (fid) destino = ((getDB().academiaContent || []).find(x => x.id === fid) || {}).titulo || 'Carpeta';
             document.querySelector('#main-aca-destino span').textContent = 'Se guardará en: ' + destino;
             fileInp.value = ''; window._acaPintarArchivos();
+            mini.modo = 'img'; mini.icono = null; mini.actual = null;
             miniInp.value = ''; window._acaPintarMini();
             document.getElementById('main-aca-progress').classList.add('hidden');
         };
@@ -636,13 +696,18 @@ export function renderAcademy() {
             const btn = document.getElementById('btn-main-save-academy');
             const isFolder = btn.dataset.isFolder === 'true';
             const isNote = btn.dataset.isFolder === 'note';
+            const isEdit = btn.dataset.isFolder === 'edit';
+            const editItem = isEdit ? (getDB().academiaContent || []).find(x => x.id === btn.dataset.editId) : null;
             
             const folderId = window.mainAcademyFolder || null;
             
             const aviso = (m) => import('../components/toast.js').then(x => x.showToast(m, 'error')).catch(() => alert(m));
+            if (isEdit && !editItem) return aviso('No se encontró este elemento');
+            if (isEdit && editItem.is_folder && !rawTitulo) { document.getElementById('main-aca-titulo').focus(); return aviso('Escribe el nombre de la carpeta'); }
+            if (isEdit && editItem.tipo === 'Nota' && !document.getElementById('main-aca-notas').value.trim()) return aviso('Escribe algo en la nota');
             if (isFolder && !rawTitulo) { document.getElementById('main-aca-titulo').focus(); return aviso('Escribe el nombre de la carpeta'); }
             if (isNote && !document.getElementById('main-aca-notas').value.trim()) return aviso('Escribe algo en la nota');
-            if (!isFolder && !isNote && !document.getElementById('main-aca-file').files.length) return aviso('Elige al menos un archivo');
+            if (!isEdit && !isFolder && !isNote && !document.getElementById('main-aca-file').files.length) return aviso('Elige al menos un archivo');
             
             btn.disabled = true;
             btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Guardando...';
@@ -656,15 +721,18 @@ export function renderAcademy() {
                 const autoPermiso = activeAcademyDeptFilter ? 'Renew ' + activeAcademyDeptFilter : null;
                 const permisos = autoPermiso ? [autoPermiso] : [];
                 
-                if (isFolder) {
-                    const minInput = document.getElementById('main-aca-miniatura');
-                    const minFile = (minInput && minInput.files.length) ? minInput.files[0] : null;
-                    let minUrl = null;
-                    
-                    if (minFile) {
-                        const { uploadFile } = await import('../api.js');
-                        minUrl = await uploadFile(minFile, 'academia_thumbs', () => {});
-                    }
+                if (isEdit) {
+                    const actualizado = {
+                        ...editItem,
+                        titulo: rawTitulo || (editItem.tipo === 'Nota' ? 'Nota' : null),
+                        notas,
+                        miniaturaUrl: await miniaturaFinal(),
+                    };
+                    const { saveGranular } = await import('../api.js');
+                    await saveGranular('academia_content', [actualizado]);
+                    Object.assign(editItem, actualizado);
+                } else if (isFolder) {
+                    const minUrl = await miniaturaFinal();
 
                     const newFolder = {
                         id: 'folder_' + Date.now(),
@@ -688,7 +756,7 @@ export function renderAcademy() {
                         titulo: rawTitulo || 'Nota',
                         tipo: 'Nota',
                         enlace: '',
-                        miniaturaUrl: null,
+                        miniaturaUrl: await miniaturaFinal(),
                         permisos: permisos,
                         is_folder: false,
                         parent_id: parentId,
@@ -701,9 +769,6 @@ export function renderAcademy() {
                 } else {
                     const fileInput = document.getElementById('main-aca-file');
                     if (!fileInput.files.length) throw new Error('Debes seleccionar al menos un archivo');
-                    
-                    const minInput = document.getElementById('main-aca-miniatura');
-                    const minFile = (minInput && minInput.files.length) ? minInput.files[0] : null;
                     
                     let baseTipo = document.getElementById('main-aca-tipo').value;
                     if (folderId && folderId.startsWith('cat_')) {
@@ -718,10 +783,7 @@ export function renderAcademy() {
                     
                     const { uploadFile, saveGranular } = await import('../api.js');
                     
-                    let minUrl = null;
-                    if (minFile) {
-                        minUrl = await uploadFile(minFile, 'academia_thumbs', () => {});
-                    }
+                    const minUrl = await miniaturaFinal();
                     
                     const newDocs = [];
                     const isMultiple = fileInput.files.length > 1;
@@ -829,7 +891,7 @@ export function renderAcademy() {
             document.getElementById('main-aca-titulo-wrap').style.display = 'block';
             document.getElementById('main-aca-file-group').style.display = 'none';
             document.getElementById('main-aca-tipo-wrap').style.display = 'none';
-            document.getElementById('main-aca-thumb-wrap').style.display = 'none';
+            document.getElementById('main-aca-thumb-wrap').style.display = 'block';
             document.getElementById('main-aca-permisos-group').style.display = 'none';
             
             const btn = document.getElementById('btn-main-save-academy');
@@ -894,7 +956,7 @@ export function renderAcademy() {
                 document.getElementById('main-aca-titulo-wrap').style.display = 'block'; // Show it, but it's optional! Wait, user said "que simpmeye se suba sin nombre, boviamnete sen al carpeta". We can hide it or show it. They said "ya por fuer ala logica es igual, es mas dejemos la opcion de titulo pero que sea opcional porfvaor y espifcalo en un aprentesis". So show it always but optional!
                 document.getElementById('main-aca-file-group').style.display = 'block';
                 document.getElementById('main-aca-tipo-wrap').style.display = 'none';
-                document.getElementById('main-aca-thumb-wrap').style.display = 'none';
+                document.getElementById('main-aca-thumb-wrap').style.display = 'block';
             } else {
                 // En Inicio: el archivo se queda en Inicio (no se pregunta el tipo)
                 document.getElementById('main-aca-titulo-wrap').style.display = 'block';
@@ -907,6 +969,38 @@ export function renderAcademy() {
             
             const btn = document.getElementById('btn-main-save-academy');
             btn.dataset.isFolder = 'false';
+            document.getElementById('modal-main-academy').classList.remove('hidden');
+        };
+
+        // Editar un elemento existente: título, miniatura (imagen o ícono) y notas
+        window.mainEditItem = (id) => {
+            const it = (getDB().academiaContent || []).find(x => x.id === id);
+            if (!it) return;
+            const esNota = it.tipo === 'Nota';
+            window._acaPrepararModal(it.is_folder ? 'Editar carpeta' : (esNota ? 'Editar nota' : 'Editar archivo'), 'fa-pen', '#3b82f6');
+            document.querySelector('#main-aca-destino span').textContent = (it.titulo && it.titulo !== 'null') ? it.titulo : (esNota ? 'Nota' : 'Archivo');
+            document.getElementById('main-aca-titulo-label').innerHTML = it.is_folder ? 'Nombre de la carpeta *' : 'Título <em>(opcional)</em>';
+            document.getElementById('main-aca-notas-label').innerHTML = esNota ? 'Nota *' : (it.is_folder ? 'Descripción <em>(opcional)</em>' : 'Notas <em>(opcional)</em>');
+            const tit = document.getElementById('main-aca-titulo');
+            tit.value = (it.titulo && it.titulo !== 'null') ? it.titulo : '';
+            tit.placeholder = it.is_folder ? 'Ej. Capacitación de ventas' : 'Ej. Presentación Q3';
+            const notasInput = document.getElementById('main-aca-notas');
+            notasInput.value = it.notas || '';
+            notasInput.placeholder = esNota ? 'Escribe tu publicación aquí...' : 'Notas...';
+            notasInput.style.minHeight = esNota ? '170px' : '84px';
+            document.getElementById('main-aca-titulo-wrap').style.display = 'block';
+            document.getElementById('main-aca-file-group').style.display = 'none';
+            document.getElementById('main-aca-tipo-wrap').style.display = 'none';
+            document.getElementById('main-aca-thumb-wrap').style.display = 'block';
+            document.getElementById('main-aca-permisos-group').style.display = 'none';
+            const mini = window._acaMini;
+            mini.actual = it.miniaturaUrl || null;
+            mini.icono = _acIcono(mini.actual) ? mini.actual : null;
+            mini.modo = mini.icono ? 'ico' : 'img';
+            window._acaPintarMini();
+            const btn = document.getElementById('btn-main-save-academy');
+            btn.dataset.isFolder = 'edit';
+            btn.dataset.editId = id;
             document.getElementById('modal-main-academy').classList.remove('hidden');
         };
     }
@@ -1061,10 +1155,10 @@ export function renderAcademy() {
           }
           const m = _acFileMeta(r);
           if (m.isNote) {
-            return _acItem({ onclick: `window.viewAcademyNote('${r.id}')`, ico: m.icon, c: m.c, title: r.titulo || 'Nota', meta: 'Nota' });
+            return _acItem({ onclick: `window.viewAcademyNote('${r.id}')`, thumb: r.miniaturaUrl, ico: m.icon, c: m.c, title: r.titulo || 'Nota', meta: 'Nota' });
           }
           const title = _acTitle(r, m);
-          const cover = r.miniaturaUrl || (m.isImage ? r.enlace : null);
+          const cover = _acImg(r.miniaturaUrl) || (m.isImage ? r.enlace : null);
           if (cover || m.isVideo) {
             return `
               <div class="ac-media" onclick="window.openAcademyFile('${r.enlace}')" data-search="${_escHtml(title.toLowerCase())}">
@@ -1074,7 +1168,7 @@ export function renderAcademy() {
                 <div class="ac-txt"><h4>${_escHtml(title)}</h4><p>${_escHtml(r.notas || m.label)}</p></div>
               </div>`;
           }
-          return _acItem({ onclick: `window.openAcademyFile('${r.enlace}')`, ico: m.icon, c: m.c, title, meta: r.notas || m.label });
+          return _acItem({ onclick: `window.openAcademyFile('${r.enlace}')`, thumb: r.miniaturaUrl, ico: m.icon, c: m.c, title, meta: r.notas || m.label });
         }).join('');
 
         // Attach click listeners for folders
