@@ -5611,7 +5611,8 @@ app.post('/api/geo-clientes', requiereSesion(), (req, res) => {
     const items = Array.isArray(req.body && req.body.items) ? req.body.items.slice(0, 500) : [];
     items.forEach(it => {
         const a = geoPreparar(it && it.address);
-        if (a && typeof it.lat === 'number' && typeof it.lng === 'number' && !(geoCache[a] && geoCache[a].lat)) geoCache[a] = { lat: it.lat, lng: it.lng };
+        // "exacta": la eligió una persona en Google Maps (o movió el pin) y reemplaza la que hubiera
+        if (a && typeof it.lat === 'number' && typeof it.lng === 'number' && (it.exacta === true || !(geoCache[a] && geoCache[a].lat))) geoCache[a] = { lat: it.lat, lng: it.lng };
     });
     geoGuardar();
     res.json({ ok: true });
