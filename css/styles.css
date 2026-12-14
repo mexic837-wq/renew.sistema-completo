@@ -2678,7 +2678,7 @@ body.is-callcenter #nav-btn-nuevo-cliente {
   .rs-barra-der { flex: 0 0 auto; width: 440px; max-width: 50%; margin-left: auto; }
   .rs-barra-izq button[data-filtro] { flex: 0 0 auto !important; padding: 9px 18px !important; }
   /* Clientes: pestañas alineadas a la izquierda con las tarjetas */
-  #screen-clients .clients-tabs-fix { justify-content: flex-start !important; padding: 0 40px !important; margin-top: 4px !important; }
-  #screen-clients .clients-tabs-fix .dash-tabs-container { margin: 0 !important; }
+  #screen-clients .clients-tabs-fix { justify-content: center !important; padding: 0 40px !important; margin-top: 4px !important; }
+  #screen-clients .clients-tabs-fix .dash-tabs-container { margin: 0 auto !important; }
   #lista-clientes-movil { max-width: 1200px; width: 100%; margin-left: auto; margin-right: auto; padding-left: 40px !important; padding-right: 40px !important; box-sizing: border-box; }
 }
