@@ -444,68 +444,118 @@ export function renderAcademy() {
     // Inject Modals for Upload and Create Folder
     if (!document.getElementById('modal-main-academy')) {
         const modalHtml = `
-            <div id="modal-main-academy" class="fixed inset-0 z-[999] hidden flex items-center justify-center p-4">
-                <div class="absolute inset-0 bg-black/60 backdrop-blur-sm modal-bg" onclick="document.getElementById('modal-main-academy').classList.add('hidden')"></div>
-                <div class="relative bg-surface border border-border rounded-3xl shadow-2xl w-full max-w-md p-8 animate-slideUp">
-                    <button class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-surface-alt text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors" onclick="document.getElementById('modal-main-academy').classList.add('hidden')">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                    <h3 id="modal-main-academy-title" class="text-xl font-black text-text-primary mb-6 uppercase tracking-tight">Subir Documento</h3>
-                    
-                    <div id="form-main-upload">
-                        <div class="space-y-4">
-                            <div id="main-aca-titulo-wrap">
-                                <label class="block text-xs font-black text-text-muted uppercase tracking-wider mb-2" id="main-aca-titulo-label">Título (Opcional)</label>
-                                <input type="text" id="main-aca-titulo" class="w-full bg-bg border border-border rounded-xl px-4 py-3 text-text-primary focus:border-primary outline-none transition-colors" placeholder="Ej. Presentación Q3">
-                            </div>
-                            
-                            <div id="main-aca-file-group">
-                                <label class="block text-xs font-black text-text-muted uppercase tracking-wider mb-2">Archivo(s) * (PDF, Video, PPT, DOC)</label>
-                                <input type="file" id="main-aca-file" multiple class="w-full bg-bg border border-border rounded-xl px-4 py-2.5 text-text-primary file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-primary file:text-surface hover:file:bg-primary-hover transition-colors">
-                            </div>
-                            
-                            <div id="main-aca-tipo-wrap">
-                                <label class="block text-xs font-black text-text-muted uppercase tracking-wider mb-2">Tipo / Etiqueta</label>
-                                <select id="main-aca-tipo" class="w-full bg-bg border border-border rounded-xl px-4 py-3 text-text-primary focus:border-primary outline-none transition-colors">
-                                    <option value="Video de Entrenamiento">Video</option>
-                                    <option value="Documento PDF">Documento PDF</option>
-                                    <option value="Información Bancaria">Info Bancaria</option>
-                                    <option value="FAQ y Ayuda">FAQ y Ayuda</option>
-                                    <option value="Presentación">Presentación</option>
-                                </select>
-                            </div>
-                            
-                            <div id="main-aca-thumb-wrap" style="display:none;">
-                                <label class="block text-xs font-black text-text-muted uppercase tracking-wider mb-2">Miniatura (Opcional - Imagen)</label>
-                                <input type="file" id="main-aca-miniatura" accept="image/*" class="w-full bg-bg border border-border rounded-xl px-4 py-2.5 text-text-primary file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-primary file:text-surface hover:file:bg-primary-hover transition-colors">
-                            </div>
-                            
-                            <div id="main-aca-notas-wrap">
-                                <label class="block text-xs font-black text-text-muted uppercase tracking-wider mb-2">Notas (Opcional)</label>
-                                <textarea id="main-aca-notas" class="w-full bg-bg border border-border rounded-xl px-4 py-3 text-text-primary focus:border-primary outline-none transition-colors h-20 resize-none" placeholder="Notas sobre este archivo..."></textarea>
-                            </div>
-
-                            <div id="main-aca-permisos-group" style="display:none;">
-                                <label class="block text-xs font-black text-text-muted uppercase tracking-wider mb-2">Permisos (Pipes) - Dejar vacío para Todos</label>
-                                <div class="grid grid-cols-2 gap-2 bg-bg p-3 rounded-xl border border-border" id="main-aca-permisos-list">
-                                    <!-- Injected later -->
-                                </div>
-                            </div>
+            <style id="aca-modal-estilos">
+              #modal-main-academy{position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit;}
+              #modal-main-academy.hidden{display:none !important;}
+              #modal-main-academy .am-fondo{position:absolute;inset:0;background:rgba(2,6,23,.55);backdrop-filter:blur(4px);}
+              #modal-main-academy .am-caja{position:relative;width:100%;max-width:480px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden;animation:amIn .2s ease both;}
+              @keyframes amIn{from{opacity:0;transform:translateY(12px) scale(.98);}to{opacity:1;transform:none;}}
+              #modal-main-academy .am-cab{display:flex;align-items:center;gap:14px;padding:22px 22px 16px;border-bottom:1px solid var(--border);}
+              #modal-main-academy .am-ico{width:46px;height:46px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:1.15rem;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);}
+              #modal-main-academy .am-cab h3{margin:0;font-size:1.1rem;font-weight:900;letter-spacing:-.2px;}
+              #modal-main-academy .am-cab p{margin:3px 0 0;font-size:.76rem;font-weight:600;color:var(--text-muted);display:flex;align-items:center;gap:6px;}
+              #modal-main-academy .am-x{margin-left:auto;align-self:flex-start;width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text-muted);cursor:pointer;display:flex;align-items:center;justify-content:center;}
+              #modal-main-academy .am-x:hover{color:#ef4444;}
+              #modal-main-academy .am-cuerpo{padding:18px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;}
+              #modal-main-academy .am-lbl{display:block;font-size:.66rem;font-weight:900;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);margin:0 0 7px;}
+              #modal-main-academy .am-lbl em{font-style:normal;font-weight:700;text-transform:none;letter-spacing:0;opacity:.8;}
+              #modal-main-academy .am-in{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface-alt);color:var(--text-primary);font-family:inherit;font-size:.9rem;font-weight:600;outline:none;transition:border-color .15s;}
+              #modal-main-academy .am-in:focus{border-color:var(--primary);}
+              #modal-main-academy textarea.am-in{resize:vertical;min-height:84px;font-weight:500;}
+              #modal-main-academy .am-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:22px 16px;border-radius:16px;border:2px dashed var(--border);background:var(--surface-alt);cursor:pointer;transition:border-color .15s,background .15s;}
+              #modal-main-academy .am-drop:hover,#modal-main-academy .am-drop.sobre{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 7%,transparent);}
+              #modal-main-academy .am-drop i{font-size:1.5rem;color:var(--primary);}
+              #modal-main-academy .am-drop b{font-size:.86rem;}
+              #modal-main-academy .am-drop span{font-size:.72rem;color:var(--text-muted);font-weight:600;}
+              #modal-main-academy .am-lista{display:flex;flex-direction:column;gap:6px;margin-top:8px;}
+              #modal-main-academy .am-arch{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--border);background:var(--surface);}
+              #modal-main-academy .am-arch i{color:var(--primary);}
+              #modal-main-academy .am-arch b{flex:1;min-width:0;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+              #modal-main-academy .am-arch small{font-size:.7rem;color:var(--text-muted);font-weight:700;flex-shrink:0;}
+              #modal-main-academy .am-arch button{border:none;background:none;color:var(--text-muted);cursor:pointer;padding:2px 4px;}
+              #modal-main-academy .am-mini{display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;border:1.5px dashed var(--border);background:var(--surface-alt);cursor:pointer;}
+              #modal-main-academy .am-mini-prev{width:52px;height:52px;border-radius:12px;flex-shrink:0;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text-muted);overflow:hidden;}
+              #modal-main-academy .am-mini-prev img{width:100%;height:100%;object-fit:cover;}
+              #modal-main-academy .am-mini b{display:block;font-size:.82rem;}
+              #modal-main-academy .am-mini span{font-size:.7rem;color:var(--text-muted);font-weight:600;}
+              #modal-main-academy .am-pie{display:flex;gap:10px;padding:14px 22px 20px;border-top:1px solid var(--border);}
+              #modal-main-academy .am-btn{flex:1;padding:13px;border-radius:14px;font-family:inherit;font-weight:900;font-size:.86rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;}
+              #modal-main-academy .am-cancelar{border:1px solid var(--border);background:transparent;color:var(--text-primary);flex:.6;}
+              #modal-main-academy .am-guardar{border:none;background:var(--primary);color:#04201b;box-shadow:0 8px 20px color-mix(in srgb,var(--primary) 30%,transparent);}
+              #modal-main-academy .am-guardar:disabled{opacity:.6;cursor:wait;}
+              #modal-main-academy .am-barra{height:8px;border-radius:99px;background:var(--surface-alt);border:1px solid var(--border);overflow:hidden;}
+              #modal-main-academy .am-barra div{height:100%;background:var(--primary);transition:width .3s;}
+            </style>
+            <div id="modal-main-academy" class="hidden">
+                <div class="am-fondo" onclick="document.getElementById('modal-main-academy').classList.add('hidden')"></div>
+                <div class="am-caja">
+                    <div class="am-cab">
+                        <div class="am-ico" id="main-aca-ico" style="--c:#0d9488"><i class="fa-solid fa-arrow-up-from-bracket"></i></div>
+                        <div style="min-width:0;">
+                            <h3 id="modal-main-academy-title">Subir archivo</h3>
+                            <p id="main-aca-destino"><i class="fa-solid fa-location-dot"></i> <span>Inicio</span></p>
                         </div>
-                        
-                        <div id="main-aca-progress" class="hidden mt-4">
-                            <div class="flex justify-between text-xs font-bold text-text-muted mb-1">
-                                <span>Subiendo...</span>
-                                <span id="main-aca-progress-pct">0%</span>
-                            </div>
-                            <div class="w-full h-2 bg-bg rounded-full overflow-hidden border border-border">
-                                <div id="main-aca-progress-fill" class="h-full bg-primary transition-all duration-300" style="width: 0%"></div>
-                            </div>
+                        <button class="am-x" title="Cerrar" onclick="document.getElementById('modal-main-academy').classList.add('hidden')"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+
+                    <div class="am-cuerpo" id="form-main-upload">
+                        <div id="main-aca-file-group">
+                            <label class="am-lbl">Archivos <em>· PDF, video, imagen, Word, Excel, PowerPoint</em></label>
+                            <label class="am-drop" id="main-aca-drop">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                                <b>Arrastra los archivos aquí</b>
+                                <span>o toca para elegirlos · puedes subir varios a la vez</span>
+                                <input type="file" id="main-aca-file" multiple style="display:none;">
+                            </label>
+                            <div class="am-lista" id="main-aca-lista"></div>
                         </div>
 
-                        <button id="btn-main-save-academy" class="w-full bg-primary hover:bg-primary-hover text-surface font-black uppercase tracking-wider py-3.5 rounded-xl transition-all shadow-lg shadow-primary/20 mt-6 flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-save"></i> Guardar
-                        </button>
+                        <div id="main-aca-titulo-wrap">
+                            <label class="am-lbl" id="main-aca-titulo-label">Título <em>(opcional)</em></label>
+                            <input type="text" id="main-aca-titulo" class="am-in" placeholder="Ej. Presentación Q3" autocomplete="off">
+                        </div>
+
+                        <div id="main-aca-tipo-wrap" style="display:none;">
+                            <label class="am-lbl">Tipo</label>
+                            <select id="main-aca-tipo" class="am-in">
+                                <option value="Video de Entrenamiento">Video</option>
+                                <option value="Documento PDF">Documento PDF</option>
+                                <option value="Información Bancaria">Info Bancaria</option>
+                                <option value="FAQ y Ayuda">FAQ y Ayuda</option>
+                                <option value="Presentación">Presentación</option>
+                            </select>
+                        </div>
+
+                        <div id="main-aca-thumb-wrap" style="display:none;">
+                            <label class="am-lbl">Miniatura <em>(opcional)</em></label>
+                            <label class="am-mini">
+                                <div class="am-mini-prev" id="main-aca-mini-prev"><i class="fa-regular fa-image"></i></div>
+                                <div style="min-width:0;"><b id="main-aca-mini-txt">Elegir imagen de portada</b><span>Se muestra en la tarjeta</span></div>
+                                <input type="file" id="main-aca-miniatura" accept="image/*" style="display:none;">
+                            </label>
+                        </div>
+
+                        <div id="main-aca-notas-wrap">
+                            <label class="am-lbl" id="main-aca-notas-label">Notas <em>(opcional)</em></label>
+                            <textarea id="main-aca-notas" class="am-in h-20" placeholder="Notas sobre este archivo..."></textarea>
+                        </div>
+
+                        <div id="main-aca-permisos-group" style="display:none;">
+                            <label class="am-lbl">Permisos (Pipes) - Dejar vacío para Todos</label>
+                            <div id="main-aca-permisos-list" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
+                        </div>
+
+                        <div id="main-aca-progress" class="hidden">
+                            <div style="display:flex;justify-content:space-between;font-size:.74rem;font-weight:800;color:var(--text-muted);margin-bottom:6px;">
+                                <span>Subiendo...</span><span id="main-aca-progress-pct">0%</span>
+                            </div>
+                            <div class="am-barra"><div id="main-aca-progress-fill" style="width:0%"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="am-pie">
+                        <button class="am-btn am-cancelar" onclick="document.getElementById('modal-main-academy').classList.add('hidden')">Cancelar</button>
+                        <button id="btn-main-save-academy" class="am-btn am-guardar"><i class="fa-solid fa-check"></i> Guardar</button>
                     </div>
                 </div>
             </div>
@@ -523,10 +573,62 @@ export function renderAcademy() {
             `).join('');
         }
         
-        document.getElementById('main-aca-tipo').addEventListener('change', (e) => {
-            const v = e.target.value.toLowerCase();
-            document.getElementById('main-aca-thumb-wrap').style.display = (v.includes('video')) ? 'block' : 'none';
+        // ── Archivos: zona para arrastrar + lista ──
+        const fileInp = document.getElementById('main-aca-file');
+        const drop = document.getElementById('main-aca-drop');
+        const tam = (b) => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+        const icoArch = (n) => {
+            const e = n.split('.').pop().toLowerCase();
+            if (['mp4', 'mov', 'avi', 'webm', 'm4v'].includes(e)) return 'fa-file-video';
+            if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(e)) return 'fa-file-image';
+            if (e === 'pdf') return 'fa-file-pdf';
+            if (['doc', 'docx'].includes(e)) return 'fa-file-word';
+            if (['xls', 'xlsx', 'csv'].includes(e)) return 'fa-file-excel';
+            if (['ppt', 'pptx'].includes(e)) return 'fa-file-powerpoint';
+            return 'fa-file-lines';
+        };
+        window._acaPintarArchivos = () => {
+            const fs = [...(fileInp.files || [])];
+            document.getElementById('main-aca-lista').innerHTML = fs.map((f, k) => `
+                <div class="am-arch"><i class="fa-solid ${icoArch(f.name)}"></i><b>${_escHtml(f.name)}</b><small>${tam(f.size)}</small>
+                <button type="button" data-quitar="${k}" title="Quitar"><i class="fa-solid fa-xmark"></i></button></div>`).join('');
+            document.getElementById('main-aca-lista').querySelectorAll('[data-quitar]').forEach(b => b.addEventListener('click', () => {
+                const dt = new DataTransfer();
+                [...fileInp.files].forEach((f, k) => { if (k !== Number(b.dataset.quitar)) dt.items.add(f); });
+                fileInp.files = dt.files; window._acaPintarArchivos();
+            }));
+        };
+        fileInp.addEventListener('change', window._acaPintarArchivos);
+        ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('sobre'); }));
+        ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('sobre'); }));
+        drop.addEventListener('drop', (e) => {
+            const dt = new DataTransfer();
+            [...(fileInp.files || []), ...(e.dataTransfer?.files || [])].forEach(f => dt.items.add(f));
+            fileInp.files = dt.files; window._acaPintarArchivos();
         });
+        // ── Miniatura con vista previa ──
+        const miniInp = document.getElementById('main-aca-miniatura');
+        window._acaPintarMini = () => {
+            const f = miniInp.files && miniInp.files[0];
+            document.getElementById('main-aca-mini-prev').innerHTML = f ? `<img src="${URL.createObjectURL(f)}" alt="">` : '<i class="fa-regular fa-image"></i>';
+            document.getElementById('main-aca-mini-txt').textContent = f ? f.name : 'Elegir imagen de portada';
+        };
+        miniInp.addEventListener('change', window._acaPintarMini);
+        // ── Cabecera: icono, título y "Se guardará en" ──
+        window._acaPrepararModal = (titulo, icono, color) => {
+            document.getElementById('modal-main-academy-title').innerText = titulo;
+            const ico = document.getElementById('main-aca-ico');
+            ico.style.setProperty('--c', color); ico.innerHTML = `<i class="fa-solid ${icono}"></i>`;
+            const fid = window.mainAcademyFolder || null;
+            const secciones = { cat_video: 'Videos', cat_pdf: 'Entrenamiento', cat_banco: 'Financieras', cat_faq: 'Preguntas', cat_equipo: 'Detalles de equipo' };
+            let destino = 'Inicio';
+            if (fid && fid.startsWith('cat_')) destino = secciones[fid] || 'Sección';
+            else if (fid) destino = ((getDB().academiaContent || []).find(x => x.id === fid) || {}).titulo || 'Carpeta';
+            document.querySelector('#main-aca-destino span').textContent = 'Se guardará en: ' + destino;
+            fileInp.value = ''; window._acaPintarArchivos();
+            miniInp.value = ''; window._acaPintarMini();
+            document.getElementById('main-aca-progress').classList.add('hidden');
+        };
 
         // Save logic
         document.getElementById('btn-main-save-academy').addEventListener('click', async () => {
@@ -537,8 +639,10 @@ export function renderAcademy() {
             
             const folderId = window.mainAcademyFolder || null;
             
-            if (isFolder && !rawTitulo) return alert('El título es requerido para la carpeta');
-            if (isNote && !document.getElementById('main-aca-notas').value.trim()) return alert('Debes escribir algo en la nota');
+            const aviso = (m) => import('../components/toast.js').then(x => x.showToast(m, 'error')).catch(() => alert(m));
+            if (isFolder && !rawTitulo) { document.getElementById('main-aca-titulo').focus(); return aviso('Escribe el nombre de la carpeta'); }
+            if (isNote && !document.getElementById('main-aca-notas').value.trim()) return aviso('Escribe algo en la nota');
+            if (!isFolder && !isNote && !document.getElementById('main-aca-file').files.length) return aviso('Elige al menos un archivo');
             
             btn.disabled = true;
             btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Guardando...';
@@ -630,7 +734,9 @@ export function renderAcademy() {
                         
                         // Inferir tipo si está en una carpeta (donde el tipo no importa, pero le ponemos algo basandonos en la extension)
                         let finalTipo = baseTipo;
-                        if (folderId && !folderId.startsWith('cat_')) {
+                        // En Inicio se queda en Inicio: un tipo neutro (si fuera "Video" o "PDF" se iría a esa sección)
+                        if (!folderId) finalTipo = 'Archivo';
+                        else if (!folderId.startsWith('cat_')) {
                             const ext = file.name.split('.').pop().toLowerCase();
                             if (['mp4','mov','avi'].includes(ext)) finalTipo = 'Video de Entrenamiento';
                             else if (['pdf','doc','docx'].includes(ext)) finalTipo = 'Documento PDF';
@@ -668,14 +774,14 @@ export function renderAcademy() {
                 document.getElementById('modal-main-academy').classList.add('hidden');
                 // Refresh
                 window.reloadAcademy();
-                alert('Guardado exitosamente');
+                import('../components/toast.js').then(m => m.showToast('Guardado', 'success')).catch(() => {});
                 
             } catch (err) {
                 console.error(err);
-                alert('Error: ' + err.message);
+                import('../components/toast.js').then(m => m.showToast('Error: ' + err.message, 'error')).catch(() => alert('Error: ' + err.message));
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-save"></i> Guardar';
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> Guardar';
                 document.getElementById('main-aca-progress').classList.add('hidden');
             }
         });
@@ -708,13 +814,15 @@ export function renderAcademy() {
 
         // Expose modal triggers
         window.mainCreateNote = () => {
-            document.getElementById('modal-main-academy-title').innerText = 'CREAR NOTA';
-            document.getElementById('main-aca-titulo-label').innerText = 'Título (Opcional)';
+            window._acaPrepararModal('Crear nota', 'fa-pen-to-square', '#8b5cf6');
+            document.getElementById('main-aca-titulo-label').innerHTML = 'Título <em>(opcional)</em>';
+            document.getElementById('main-aca-notas-label').innerHTML = 'Nota *';
             document.getElementById('main-aca-titulo').value = '';
             
             const notasInput = document.getElementById('main-aca-notas');
             notasInput.value = '';
             notasInput.placeholder = 'Escribe tu publicación aquí...';
+            notasInput.style.minHeight = '170px';
             notasInput.classList.remove('h-20');
             notasInput.classList.add('h-40');
             
@@ -731,13 +839,16 @@ export function renderAcademy() {
 
 
         window.mainCreateFolder = () => {
-            document.getElementById('modal-main-academy-title').innerText = 'NUEVA CARPETA';
-            document.getElementById('main-aca-titulo-label').innerText = 'Título *';
+            window._acaPrepararModal('Nueva carpeta', 'fa-folder-plus', '#eab308');
+            document.getElementById('main-aca-titulo-label').innerHTML = 'Nombre de la carpeta *';
+            document.getElementById('main-aca-notas-label').innerHTML = 'Descripción <em>(opcional)</em>';
+            document.getElementById('main-aca-titulo').placeholder = 'Ej. Capacitación de ventas';
             document.getElementById('main-aca-titulo').value = '';
             
             const notasInput = document.getElementById('main-aca-notas');
             notasInput.value = '';
-            notasInput.placeholder = 'Notas sobre esta carpeta...';
+            notasInput.placeholder = 'De qué trata esta carpeta...';
+            notasInput.style.minHeight = '84px';
             notasInput.classList.remove('h-40');
             notasInput.classList.add('h-20');
             
@@ -753,13 +864,16 @@ export function renderAcademy() {
         };
         
         window.mainUploadDoc = () => {
-            document.getElementById('modal-main-academy-title').innerText = 'SUBIR DOCUMENTO';
-            document.getElementById('main-aca-titulo-label').innerText = 'Título (Opcional)';
+            window._acaPrepararModal('Subir archivo', 'fa-arrow-up-from-bracket', '#0d9488');
+            document.getElementById('main-aca-titulo-label').innerHTML = 'Título <em>(opcional)</em>';
+            document.getElementById('main-aca-notas-label').innerHTML = 'Notas <em>(opcional)</em>';
+            document.getElementById('main-aca-titulo').placeholder = 'Ej. Presentación Q3';
             document.getElementById('main-aca-titulo').value = '';
             
             const notasInput = document.getElementById('main-aca-notas');
             notasInput.value = '';
             notasInput.placeholder = 'Notas sobre este archivo...';
+            notasInput.style.minHeight = '84px';
             notasInput.classList.remove('h-40');
             notasInput.classList.add('h-20');
             
@@ -782,11 +896,11 @@ export function renderAcademy() {
                 document.getElementById('main-aca-tipo-wrap').style.display = 'none';
                 document.getElementById('main-aca-thumb-wrap').style.display = 'none';
             } else {
-                // En la raíz
+                // En Inicio: el archivo se queda en Inicio (no se pregunta el tipo)
                 document.getElementById('main-aca-titulo-wrap').style.display = 'block';
                 document.getElementById('main-aca-file-group').style.display = 'block';
-                document.getElementById('main-aca-tipo-wrap').style.display = 'block';
-                document.getElementById('main-aca-tipo').dispatchEvent(new Event('change')); // Trigger thumbnail visibility
+                document.getElementById('main-aca-tipo-wrap').style.display = 'none';
+                document.getElementById('main-aca-thumb-wrap').style.display = 'block';
             }
             
             document.getElementById('main-aca-permisos-group').style.display = 'none';
