@@ -1147,6 +1147,22 @@ function servMensajeNuevo(s, cli, cambio = false) {
     ].filter(Boolean).join('\n');
 }
 
+// Partes de fecha/hora en la zona de Florida
+function servPartes(d) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: SERV_ZONA, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+        .formatToParts(d).filter(x => x.type !== 'literal').map(x => [x.type, Number(x.value)]));
+    return { y: p.year, m: p.month - 1, d: p.day, h: p.hour, min: p.minute };
+}
+// Suma meses al día de "base" conservando la hora de Florida de "horaDe" (respeta cambios de horario)
+function servSumarMeses(base, meses, horaDe) {
+    const b = servPartes(base), h = servPartes(horaDe);
+    const ultimo = new Date(Date.UTC(b.y, b.m + meses + 1, 0)).getUTCDate();
+    const reloj = Date.UTC(b.y, b.m + meses, Math.min(b.d, ultimo), h.h, h.min);
+    const q = servPartes(new Date(reloj));
+    const desfase = Date.UTC(q.y, q.m, q.d, q.h, q.min) - reloj; // diferencia de Florida con UTC
+    return new Date(reloj - desfase);
+}
+
 // Valida y normaliza los datos editables de un servicio
 async function servDatos(body, parcial = false) {
     const out = {};
@@ -1330,13 +1346,112 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
         };
         const { data, error } = await supabase.from('servicios_mantenimiento').update(cambios).eq('id', c.s.id).select().single();
         if (error) return res.status(500).json({ error: error.message });
-        servSincronizar('actualizar', data, c.cli, await servUsuarios(servTecnicos(data)));
-        res.json({ success: true, servicio: data });
+        const tecnicos = await servUsuarios(servTecnicos(data));
+        servSincronizar('actualizar', data, c.cli, tecnicos);
+
+        // Aviso al vendedor del cliente (si no fue él quien lo marcó)
+        const vendedores = (await servUsuarios(idsVendedor(c.cli))).filter(v => String(v.id) !== String(req.usuario.id));
+        servAvisarTecnicos(vendedores, [
+            '✅ *Servicio realizado a tu cliente*',
+            `Cliente: ${c.cli?.nombre || ''}`,
+            `Servicio: ${data.tipo} (${data.unidad})`,
+            `Realizado por: ${nombreUsr(req.usuario)}`,
+            `Trabajo: ${trabajo.slice(0, 300)}`,
+        ].join('\n'));
+
+        // Próximo mantenimiento: se programa solo, a los meses elegidos, a la misma hora
+        let proximo = null;
+        const meses = parseInt(b.proximo_meses, 10);
+        if ([1, 2, 3, 4, 6, 12].includes(meses)) {
+            const f = new Date(data.fecha_programada);
+            const base = f < new Date(Date.now() - 30 * 86400000) ? new Date() : f; // si estaba muy atrasado, se cuenta desde hoy
+            const sig = servSumarMeses(base, meses, f);
+            const ahora = new Date().toISOString();
+            const nuevo = {
+                id: `srv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                cliente_id: data.cliente_id, proyecto_id: data.proyecto_id || null,
+                unidad: data.unidad, tipo: data.tipo, descripcion: data.descripcion || '',
+                fecha_programada: sig.toISOString(), duracion_min: data.duracion_min,
+                tecnico_ids: data.tecnico_ids || [], estado: 'Pendiente',
+                creado_por: String(req.usuario.id), created_at: ahora, updated_at: ahora,
+            };
+            const { data: creado, error: e2 } = await supabase.from('servicios_mantenimiento').insert(nuevo).select().single();
+            if (e2) console.error('[SERVICIOS] No se pudo programar el próximo:', e2.message);
+            else {
+                proximo = creado;
+                servSincronizar('crear', creado, c.cli, tecnicos);
+                servAvisarTecnicos(tecnicos, `📅 *Próximo mantenimiento programado*\nCliente: ${c.cli?.nombre || ''}\nFecha: ${servFechaLegible(creado.fecha_programada)}`);
+            }
+        }
+        res.json({ success: true, servicio: data, proximo });
     } catch (e) {
         console.error('[SERVICIOS] realizar:', e);
         res.status(500).json({ error: e.message });
     }
 });
+
+// ── Automatizaciones diarias de Servicios (hora de Florida) ──
+// 7:00 AM: cada técnico recibe por WhatsApp sus servicios del día.
+// 8:00 AM: administración recibe la lista de servicios atrasados.
+// Se apagan con SERVICIOS_AUTOMATIZACIONES=off en el .env
+function servAvisarAdmin(mensaje) {
+    fetch(SERV_N8N_NOTIF, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            event: 'notificacion_general', destinatario_nombre: 'Administración', destinatario_telefono: '',
+            mensaje_directo: mensaje, mensaje_admin: mensaje, link: SERV_LINK,
+            timestamp: new Date().toISOString(), is_admin_only: true,
+        }),
+    }).catch(e => console.warn('[SERVICIOS] Aviso a administración no enviado:', e.message));
+}
+
+const diaFlorida = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: SERV_ZONA }); // AAAA-MM-DD
+const horaFlorida = (d) => new Date(d).toLocaleTimeString('es-US', { timeZone: SERV_ZONA, hour: 'numeric', minute: '2-digit' });
+
+async function servPendientesConClientes() {
+    const { data: servicios, error } = await supabase.from('servicios_mantenimiento').select('*').eq('estado', 'Pendiente').order('fecha_programada', { ascending: true });
+    if (error) throw new Error(error.message);
+    const ids = [...new Set((servicios || []).map(s => s.cliente_id))];
+    const { data: clientes } = ids.length ? await supabase.from('clientes_maestro').select(SERV_CAMPOS_CLIENTE).in('id', ids) : { data: [] };
+    const mapa = new Map((clientes || []).map(c => [String(c.id), c]));
+    return (servicios || []).map(s => ({ s, cli: mapa.get(String(s.cliente_id)) || null }));
+}
+
+async function servResumenTecnicos() {
+    const hoy = diaFlorida(new Date());
+    const deHoy = (await servPendientesConClientes()).filter(({ s }) => diaFlorida(s.fecha_programada) === hoy);
+    const porTecnico = new Map();
+    for (const item of deHoy) for (const id of servTecnicos(item.s)) {
+        if (!porTecnico.has(id)) porTecnico.set(id, []);
+        porTecnico.get(id).push(item);
+    }
+    const tecnicos = await servUsuarios([...porTecnico.keys()]);
+    for (const t of tecnicos) {
+        const lista = porTecnico.get(String(t.id)) || [];
+        const lineas = lista.map(({ s, cli }, i) => `${i + 1}. ${horaFlorida(s.fecha_programada)} · ${cli?.nombre || 'Cliente'} (${s.unidad.replace('Renew ', '')})${cli?.direccion ? `\n   📍 ${cli.direccion}` : ''}`);
+        servAvisarTecnicos([t], `☀️ *Tus servicios de hoy* (${lista.length})\n\n${lineas.join('\n')}`);
+    }
+    console.log(`[SERVICIOS] Resumen del día enviado a ${tecnicos.length} técnico(s)`);
+}
+
+async function servAvisoAtrasados() {
+    const hoy = diaFlorida(new Date());
+    const atrasados = (await servPendientesConClientes()).filter(({ s }) => diaFlorida(s.fecha_programada) < hoy);
+    if (!atrasados.length) return;
+    const nombres = new Map((await servUsuarios(atrasados.flatMap(({ s }) => servTecnicos(s)))).map(u => [String(u.id), nombreUsr(u)]));
+    const lineas = atrasados.slice(0, 25).map(({ s, cli }) => {
+        const tecs = servTecnicos(s).map(id => nombres.get(id)).filter(Boolean).join(', ') || 'sin técnico';
+        return `• ${new Date(s.fecha_programada).toLocaleDateString('es-US', { timeZone: SERV_ZONA, day: 'numeric', month: 'short' })} · ${cli?.nombre || 'Cliente'} (${s.unidad.replace('Renew ', '')}) · ${tecs}`;
+    });
+    if (atrasados.length > 25) lineas.push(`… y ${atrasados.length - 25} más`);
+    servAvisarAdmin(`⚠️ *Servicios atrasados* (${atrasados.length})\n\n${lineas.join('\n')}`);
+    console.log(`[SERVICIOS] Aviso de ${atrasados.length} atrasado(s) enviado a administración`);
+}
+
+if (String(process.env.SERVICIOS_AUTOMATIZACIONES || '').toLowerCase() !== 'off') {
+    cron.schedule('0 7 * * *', () => servResumenTecnicos().catch(e => console.error('[SERVICIOS] Resumen técnicos:', e.message)), { timezone: SERV_ZONA });
+    cron.schedule('0 8 * * *', () => servAvisoAtrasados().catch(e => console.error('[SERVICIOS] Aviso atrasados:', e.message)), { timezone: SERV_ZONA });
+}
 
 // POST: volver a Pendiente (solo gestores)
 app.post('/api/servicios/:id/reabrir', requiereSesion(), async (req, res) => {

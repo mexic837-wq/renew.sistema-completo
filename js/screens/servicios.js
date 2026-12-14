@@ -827,6 +827,14 @@ export function abrirRealizar(s, alCambiar) {
             ${etiqueta('Notas / próximas recomendaciones')}
             <textarea id="srv-r-notas" rows="2" placeholder="Opcional" style="${CAMPO}resize:vertical;"></textarea>
         </div>
+        <div style="margin-bottom:16px;padding:14px;border-radius:16px;background:rgba(13,148,136,0.07);border:1.5px solid rgba(13,148,136,0.2);">
+            <p style="margin:0 0 4px;font-size:0.8rem;font-weight:900;color:var(--text-primary);"><i class="fa-solid fa-rotate" style="color:#0d9488;margin-right:6px;"></i>Próximo mantenimiento</p>
+            <p style="margin:0 0 10px;font-size:0.72rem;font-weight:700;color:var(--text-muted);">Se crea solo, con el mismo cliente, tipo y técnicos.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${[[0, 'No programar'], [3, '3 meses'], [6, '6 meses'], [12, '1 año']].map(([m, t]) => opcion(`data-r-prox="${m}"`, t, 'padding:7px 11px;font-size:0.74rem;')).join('')}
+            </div>
+            <p id="srv-r-prox-txt" style="margin:8px 2px 0;font-size:0.74rem;font-weight:800;color:#0d9488;min-height:1em;"></p>
+        </div>
         <div style="margin-bottom:14px;">
             ${etiqueta('Fotos')}
             <label for="srv-r-fotos" style="display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;border:1.5px dashed var(--border);color:var(--text-muted);font-size:0.8rem;font-weight:700;cursor:pointer;">
@@ -843,6 +851,21 @@ export function abrirRealizar(s, alCambiar) {
     const pie = botonPrincipal('srv-r-guardar', '<i class="fa-solid fa-circle-check"></i> Marcar como realizado', `linear-gradient(135deg,${VERDE},#059669)`);
 
     const { el, cerrar } = hoja('srv-realizar', 'Servicio realizado', cuerpo, pie, `${esc(s.cliente?.nombre || '')} · ${esc(s.tipo)}`);
+
+    // Próximo mantenimiento
+    let proxMeses = 0;
+    const pintarProx = () => {
+        el.querySelectorAll('[data-r-prox]').forEach(b => marcar(b, Number(b.dataset.rProx) === proxMeses));
+        const txt = el.querySelector('#srv-r-prox-txt');
+        if (!proxMeses) { txt.textContent = ''; return; }
+        const f = new Date(s.fecha_programada);
+        const base = f < new Date(Date.now() - 30 * 86400000) ? new Date() : new Date(f);
+        base.setHours(f.getHours(), f.getMinutes(), 0, 0);
+        base.setMonth(base.getMonth() + proxMeses);
+        txt.textContent = `Quedará para el ${fechaLarga(base.toISOString())}, ${hora(base.toISOString())}`;
+    };
+    el.querySelectorAll('[data-r-prox]').forEach(b => b.addEventListener('click', () => { proxMeses = Number(b.dataset.rProx); pintarProx(); }));
+    pintarProx();
 
     // Fotos
     const inp = el.querySelector('#srv-r-fotos');
@@ -892,11 +915,11 @@ export function abrirRealizar(s, alCambiar) {
                 const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
                 firmaUrl = await uploadFile(new File([blob], `firma_${s.id}.png`, { type: 'image/png' }), 'servicios');
             }
-            await api(`/api/servicios/${encodeURIComponent(s.id)}/realizar`, {
+            const r = await api(`/api/servicios/${encodeURIComponent(s.id)}/realizar`, {
                 method: 'POST',
-                body: JSON.stringify({ trabajo_realizado: trabajo, notas_realizado: el.querySelector('#srv-r-notas').value.trim(), fotos: urls, firma_url: firmaUrl }),
+                body: JSON.stringify({ trabajo_realizado: trabajo, notas_realizado: el.querySelector('#srv-r-notas').value.trim(), fotos: urls, firma_url: firmaUrl, proximo_meses: proxMeses }),
             });
-            toast('Servicio marcado como realizado', 'success');
+            toast(r.proximo ? `Servicio realizado. Próximo: ${fechaCorta(r.proximo.fecha_programada)}` : 'Servicio marcado como realizado', 'success');
             cerrar();
             estado.tab = 'Realizado';
             await alCambiar();
