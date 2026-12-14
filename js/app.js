@@ -25,7 +25,7 @@ window.closeModals = () => {
 };
 
 import { initDB, getCurrentUser, logout } from './api.js';
-import { iniciarRecordatorioPago } from './components/datos-pago.js?v=1'; // Info de pago del trabajador (ventana emergente)
+import { iniciarEnlacePago } from './components/datos-pago.js?v=2'; // Info de pago del trabajador (enlace ?completar=pago)
 export { getCurrentUser, logout }; // Re-export for compatibility
 
 import { renderLogin }    from './screens/login.js';
@@ -1067,7 +1067,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  iniciarRecordatorioPago();
+  iniciarEnlacePago();
 
   if (user && window.initZadarmaWebRTC) {
       setTimeout(() => window.initZadarmaWebRTC(), 1000);

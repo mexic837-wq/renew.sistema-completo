@@ -4007,7 +4007,7 @@ window.renderView = async function renderView() {
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 dark:bg-white/5 border border-gray-200/50 dark:border-white/5 font-medium">
                             <i class="fa-solid fa-location-dot text-[10px] text-orange-400"></i> ${u.sede || '-'}
                         </span>
-                        ${('datos_pago_enviado_at' in u) && !u.datos_pago_enviado_at && !window.getUserRoles(u).some(r => ['ceo', 'admin', 'administrador'].includes(r)) ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold" title="Aún no envía su información de pago"><i class="fa-solid fa-wallet text-[10px]"></i> Pago pendiente</span>` : ''}
+                        ${(window.faltantesPagoUsr(u) || []).length ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold" title="Le falta: ${window.faltantesPagoUsr(u).join(', ')}"><i class="fa-solid fa-wallet text-[10px]"></i> Info. pendiente</span>` : ''}
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 dark:bg-white/5 border border-gray-200/50 dark:border-white/5 font-medium truncate max-w-[130px]" title="${dept}">
                             <i class="fa-solid fa-briefcase text-[10px] text-tealAccent"></i> ${dept}
                         </span>
@@ -8101,44 +8101,38 @@ async function toggleDetailEditMode(id) {
     }
 }
 
-// Estado de la información de pago que el trabajador llena una sola vez desde el portal
+// Información de pago que el trabajador completa con el enlace ?completar=pago
+const ENLACE_PAGO = 'https://renewgroup.site/?completar=pago';
+function faltantesPagoUsr(u) {
+    // Sin estos campos el usuario actual no tiene permiso de verlos: no se calcula
+    if (!u || !('banco_cuenta' in u) || window.getUserRoles(u).some(r => ['ceo', 'admin', 'administrador'].includes(r))) return null;
+    const ll = (v) => String(v == null ? '' : v).trim().length > 0;
+    const f = [];
+    if (!((ll(u.zelle_nombre) && (ll(u.zelle_cuenta) || ll(u.zelle_tel))) || (ll(u.banco_nombre) && ll(u.banco_cuenta) && ll(u.banco_ruta)))) f.push('Zelle o banco');
+    if (!ll(u.direccion)) f.push('Dirección');
+    if (!ll(u.contacto_emergencia_nombre) || !ll(u.tel_emergencia)) f.push('Contacto de emergencia');
+    if (String(u.w9_url || u.w9Url || '').length <= 5) f.push('W-9');
+    if (String(u.carnet_url || u.carnetUrl || '').length <= 5) f.push('Carnet');
+    return f;
+}
+window.faltantesPagoUsr = faltantesPagoUsr;
+
 function pintarEstadoPago(usr) {
     const box = document.getElementById('det-usr-pago-estado');
     if (!box) return;
-    // Sin la columna en la base (falta el SQL) no se muestra nada
-    if (!usr || !('datos_pago_enviado_at' in usr)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-    const yo = (() => { try { return JSON.parse(localStorage.getItem('rs_user') || '{}'); } catch (e) { return {}; } })();
-    const esAdminCeo = window.getUserRoles(yo).some(r => ['ceo', 'admin', 'administrador'].includes(r));
-    const f = usr.datos_pago_enviado_at;
+    const faltan = faltantesPagoUsr(usr);
+    if (!faltan || !faltan.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     box.classList.remove('hidden');
-    if (f) {
-        const fecha = new Date(f).toLocaleDateString('es-US', { day: 'numeric', month: 'short', year: 'numeric' });
-        box.innerHTML = `
-          <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5">
-            <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-400"><i class="fa-solid fa-circle-check mr-1"></i> Enviada por el trabajador el ${fecha}. Ya no la puede cambiar.</p>
-            ${esAdminCeo ? `<button type="button" onclick="window.permitirCorregirPago('${String(usr.id).replace(/'/g, '')}')" class="shrink-0 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10">Permitir corregir</button>` : ''}
-          </div>`;
-    } else {
-        box.innerHTML = `
-          <div class="p-3 rounded-xl border border-amber-500/25 bg-amber-500/5">
-            <p class="text-xs font-semibold text-amber-600 dark:text-amber-400"><i class="fa-solid fa-clock mr-1"></i> Pendiente: el trabajador aún no envía su información de pago. Le sale un recordatorio en el portal.</p>
-          </div>`;
-    }
+    box.innerHTML = `
+      <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-amber-500/25 bg-amber-500/5">
+        <p class="text-xs font-semibold text-amber-600 dark:text-amber-400"><i class="fa-solid fa-clock mr-1"></i> Le falta: ${faltan.join(', ')}</p>
+        <button type="button" onclick="window.copiarEnlacePago()" class="shrink-0 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"><i class="fa-solid fa-link mr-1"></i> Copiar enlace</button>
+      </div>`;
 }
 
-window.permitirCorregirPago = async function(usrId) {
-    if (!confirm('¿Permitir que el trabajador vuelva a llenar su información de pago? Le volverá a salir la ventana en el portal.')) return;
-    try {
-        const r = await fetch(`/api/usuarios/${encodeURIComponent(usrId)}/permitir-corregir-pago`, { method: 'POST' });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || 'Error');
-        const usr = (getDB().Usuarios || []).find(u => String(u.id) === String(usrId));
-        if (usr) usr.datos_pago_enviado_at = null;
-        pintarEstadoPago(usr);
-        showToast('Listo: el trabajador podrá volver a llenar su información.', 'success');
-    } catch (e) {
-        showToast('No se pudo: ' + e.message, 'error');
-    }
+window.copiarEnlacePago = async function() {
+    try { await navigator.clipboard.writeText(ENLACE_PAGO); showToast('Enlace copiado: ' + ENLACE_PAGO, 'success'); }
+    catch (e) { prompt('Copia este enlace y compártelo con el trabajador:', ENLACE_PAGO); }
 };
 
 window.handleInstantDocUpload = async function(event, usrId, docType) {

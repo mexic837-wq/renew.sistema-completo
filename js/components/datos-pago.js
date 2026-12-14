@@ -1,24 +1,25 @@
 /* ============================================================
-   Información de pago del trabajador (Zelle / banco, contacto de
-   emergencia, W-9 y carnet). Mientras no la haya enviado, sale una
-   ventana emergente al entrar al portal y cada pocas horas.
-   Se envía UNA sola vez: después solo Admin/CEO la pueden cambiar.
+   Información de pago del trabajador (Zelle / banco, dirección,
+   contacto de emergencia, W-9 y carnet).
+   Se abre con un enlace que comparte administración. Si no hay
+   sesión, primero inicia sesión y luego se abre sola.
+   Solo pide lo que le falta; lo que ya tiene no lo puede cambiar.
    ============================================================ */
 import { uploadFile } from '../api.js';
 
-const POSPONER_HORAS = 4;           // "Recordarme más tarde"
-const REVISAR_CADA_MS = 60e3;       // cada cuánto revisa (sin consultar al servidor si está pospuesta o ya enviada)
-const OK_REVISAR_HORAS = 24;        // ya enviada: vuelve a consultar una vez al día
+// Enlace para compartir: https://renewgroup.site/?completar=pago
+const PARAM = 'completar';
+const MARCA = 'rs_completar_pago';  // recuerda el enlace mientras inicia sesión
 const W9_IRS = 'https://www.irs.gov/pub/irs-pdf/fw9.pdf';
 
 const esIngles = () => localStorage.getItem('app_lang') === 'en';
 const T = (es, en) => (esIngles() ? en : es);
 const usuarioId = () => { try { return JSON.parse(localStorage.getItem('rs_user') || '{}').id || ''; } catch (e) { return ''; } };
-const clave = (k) => `rs_pago_${k}_${usuarioId()}`;
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let abierta = false;
 let consultando = false;
+let vigilando = null;
 
 function estilos() {
   if (document.getElementById('dp-estilos')) return;
@@ -61,31 +62,66 @@ function estilos() {
   document.head.appendChild(st);
 }
 
+// Quita ?completar=pago de la dirección y olvida el enlace
+function terminarEnlace() {
+  sessionStorage.removeItem(MARCA);
+  clearInterval(vigilando);
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has(PARAM)) { u.searchParams.delete(PARAM); history.replaceState(null, '', u.pathname + u.search + u.hash); }
+  } catch (e) { /* nada */ }
+}
+
 function cerrar() {
   document.getElementById('dp-fondo')?.remove();
   abierta = false;
+  terminarEnlace();
 }
 
-function mostrar(nombre) {
+function armarFondo(html) {
+  estilos();
+  const fondo = document.createElement('div');
+  fondo.id = 'dp-fondo';
+  fondo.innerHTML = `<div id="dp-caja" role="dialog" aria-modal="true" aria-labelledby="dp-titulo">${html}</div>`;
+  document.body.appendChild(fondo);
+  fondo.addEventListener('click', (e) => { if (e.target === fondo) cerrar(); });
+  return fondo;
+}
+
+// Ya tiene todo: solo un aviso
+function mostrarCompleta(nombre) {
+  abierta = true;
+  const fondo = armarFondo(`
+    <div class="dp-cab">
+      <div class="dp-ico"><i class="fa-solid fa-circle-check"></i></div>
+      <div>
+        <h2 id="dp-titulo">${T('Tu información está completa', 'Your information is complete')}</h2>
+        <p class="dp-sub">${T(`Gracias ${esc(nombre)}, ya tenemos todos tus datos de pago y documentos. Si necesitas cambiar algo, contacta a administración.`,
+                               `Thanks ${esc(nombre)}, we already have all your payment details and documents. To change anything, contact the office.`)}</p>
+      </div>
+    </div>
+    <div class="dp-pie"><button type="button" class="dp-btn dp-enviar" id="dp-ok">${T('Entendido', 'Got it')}</button></div>`);
+  fondo.querySelector('#dp-ok').addEventListener('click', cerrar);
+}
+
+function mostrar(nombre, faltan) {
   if (abierta) return;
   abierta = true;
-  estilos();
+  const pide = (k) => faltan.includes(k);
   const docs = { w9_url: '', carnet_url: '' };
   let metodo = 'zelle';
 
-  const fondo = document.createElement('div');
-  fondo.id = 'dp-fondo';
-  fondo.innerHTML = `
-  <div id="dp-caja" role="dialog" aria-modal="true" aria-labelledby="dp-titulo">
+  const fondo = armarFondo(`
     <div class="dp-cab">
       <div class="dp-ico"><i class="fa-solid fa-wallet"></i></div>
       <div>
-        <h2 id="dp-titulo">${T('Completa tu información de pago', 'Complete your payment information')}</h2>
-        <p class="dp-sub">${T(`Hola ${esc(nombre)}, necesitamos estos datos para poder pagarte tus comisiones. Solo se envían <b>una vez</b>: revisa bien antes de enviar.`,
-                               `Hi ${esc(nombre)}, we need this information to pay your commissions. It can only be sent <b>once</b>, so please double-check it.`)}</p>
+        <h2 id="dp-titulo">${T('Completa tu información', 'Complete your information')}</h2>
+        <p class="dp-sub">${T(`Hola ${esc(nombre)}, solo te falta lo que ves abajo. Revisa bien antes de enviar: después solo administración lo puede cambiar.`,
+                               `Hi ${esc(nombre)}, you're only missing what you see below. Double-check before sending: after this only the office can change it.`)}</p>
       </div>
     </div>
     <div class="dp-cuerpo">
+      ${pide('pago') ? `
       <div class="dp-sec"><i class="fa-solid fa-money-bill-transfer"></i> ${T('¿Cómo quieres recibir tus pagos?', 'How do you want to get paid?')}</div>
       <div class="dp-tabs">
         <button type="button" class="dp-tab on" data-metodo="zelle">Zelle</button>
@@ -100,35 +136,36 @@ function mostrar(nombre) {
         <div><label>${T('Banco', 'Bank')}</label><input type="text" id="dp-banco_nombre" placeholder="Bank of America"></div>
         <div><label>${T('Nº de cuenta', 'Account #')}</label><input type="text" id="dp-banco_cuenta" inputmode="numeric" autocomplete="off"></div>
         <div><label>${T('Nº de ruta', 'Routing #')}</label><input type="text" id="dp-banco_ruta" inputmode="numeric" autocomplete="off"></div>
-      </div>
+      </div>` : ''}
 
+      ${pide('direccion') ? `
       <div class="dp-sec"><i class="fa-solid fa-house"></i> ${T('Dirección personal', 'Home address')}</div>
-      <input type="text" id="dp-direccion" placeholder="${T('Calle, ciudad, estado y código postal', 'Street, city, state and ZIP')}" autocomplete="street-address">
+      <input type="text" id="dp-direccion" placeholder="${T('Calle, ciudad, estado y código postal', 'Street, city, state and ZIP')}" autocomplete="street-address">` : ''}
 
+      ${pide('emergencia') ? `
       <div class="dp-sec"><i class="fa-solid fa-heart-pulse"></i> ${T('Contacto de emergencia', 'Emergency contact')}</div>
       <div class="dp-grid">
         <div><label>${T('Nombre', 'Name')}</label><input type="text" id="dp-contacto_emergencia_nombre"></div>
         <div><label>${T('Teléfono', 'Phone')}</label><input type="tel" id="dp-tel_emergencia"></div>
-      </div>
+      </div>` : ''}
 
+      ${pide('w9') || pide('carnet') ? `
       <div class="dp-sec"><i class="fa-solid fa-folder-open"></i> ${T('Documentos (PDF o foto)', 'Documents (PDF or photo)')}</div>
-      <div class="dp-grid">
-        <div class="dp-doc" data-doc="w9_url"><i class="fa-solid fa-file-invoice"></i><span>${T('Subir W-9', 'Upload W-9')}</span></div>
-        <div class="dp-doc" data-doc="carnet_url"><i class="fa-solid fa-id-card"></i><span>${T('Subir carnet / ID', 'Upload ID')}</span></div>
+      <div class="${pide('w9') && pide('carnet') ? 'dp-grid' : ''}">
+        ${pide('w9') ? `<div class="dp-doc" data-doc="w9_url"><i class="fa-solid fa-file-invoice"></i><span>${T('Subir W-9', 'Upload W-9')}</span></div>` : ''}
+        ${pide('carnet') ? `<div class="dp-doc" data-doc="carnet_url"><i class="fa-solid fa-id-card"></i><span>${T('Subir carnet / ID', 'Upload ID')}</span></div>` : ''}
       </div>
       <input type="file" id="dp-archivo" accept=".pdf,image/*" hidden>
-      <div class="dp-nota">${T(`¿No tienes el W-9? <a href="${W9_IRS}" target="_blank" rel="noopener">Descárgalo aquí</a>, llénalo y súbelo (también sirve una foto clara).`,
-                               `Don't have a W-9? <a href="${W9_IRS}" target="_blank" rel="noopener">Download it here</a>, fill it out and upload it (a clear photo works too).`)}</div>
+      ${pide('w9') ? `<div class="dp-nota">${T(`¿No tienes el W-9? <a href="${W9_IRS}" target="_blank" rel="noopener">Descárgalo aquí</a>, llénalo y súbelo (también sirve una foto clara).`,
+                               `Don't have a W-9? <a href="${W9_IRS}" target="_blank" rel="noopener">Download it here</a>, fill it out and upload it (a clear photo works too).`)}</div>` : ''}` : ''}
       <div class="dp-error" id="dp-error"></div>
     </div>
     <div class="dp-pie">
-      <button type="button" class="dp-btn dp-luego" id="dp-luego">${T('Recordarme más tarde', 'Remind me later')}</button>
+      <button type="button" class="dp-btn dp-luego" id="dp-luego">${T('Ahora no', 'Not now')}</button>
       <button type="button" class="dp-btn dp-enviar" id="dp-enviar"><i class="fa-solid fa-paper-plane"></i> ${T('Enviar', 'Submit')}</button>
-    </div>
-  </div>`;
-  document.body.appendChild(fondo);
+    </div>`);
 
-  const $ = (s) => fondo.querySelector(s);
+  const $ = (q) => fondo.querySelector(q);
   const val = (k) => ($('#dp-' + k)?.value || '').trim();
   const error = (msg) => { const e = $('#dp-error'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; };
 
@@ -147,7 +184,7 @@ function mostrar(nombre) {
     archivo.value = '';
     archivo.click();
   }));
-  archivo.addEventListener('change', async () => {
+  archivo?.addEventListener('change', async () => {
     const f = archivo.files[0];
     const z = docActual;
     if (!f || !z) return;
@@ -172,30 +209,30 @@ function mostrar(nombre) {
     }
   });
 
-  $('#dp-luego').addEventListener('click', () => {
-    localStorage.setItem(clave('posponer'), String(Date.now() + POSPONER_HORAS * 3600e3));
-    cerrar();
-  });
+  $('#dp-luego').addEventListener('click', cerrar);
 
   $('#dp-enviar').addEventListener('click', async () => {
     error('');
-    const datos = {
-      direccion: val('direccion'),
-      contacto_emergencia_nombre: val('contacto_emergencia_nombre'),
-      tel_emergencia: val('tel_emergencia'),
-      ...(metodo === 'zelle'
-        ? { zelle_nombre: val('zelle_nombre'), zelle_cuenta: val('zelle_cuenta'), zelle_tel: val('zelle_tel') }
-        : { banco_nombre: val('banco_nombre'), banco_cuenta: val('banco_cuenta'), banco_ruta: val('banco_ruta') }),
-      ...docs,
-    };
-    const faltan = [];
-    if (metodo === 'zelle' && !(datos.zelle_nombre && (datos.zelle_cuenta || datos.zelle_tel))) faltan.push(T('Zelle (nombre y correo o teléfono)', 'Zelle (name and email or phone)'));
-    if (metodo === 'banco' && !(datos.banco_nombre && datos.banco_cuenta && datos.banco_ruta)) faltan.push(T('datos del banco', 'bank details'));
-    if (!datos.direccion) faltan.push(T('dirección', 'address'));
-    if (!datos.contacto_emergencia_nombre || !datos.tel_emergencia) faltan.push(T('contacto de emergencia', 'emergency contact'));
-    if (!datos.w9_url) faltan.push('W-9');
-    if (!datos.carnet_url) faltan.push(T('carnet / ID', 'ID'));
-    if (faltan.length) return error(T('Falta: ', 'Missing: ') + faltan.join(', '));
+    const datos = {};
+    const falta = [];
+    if (pide('pago')) {
+      if (metodo === 'zelle') {
+        Object.assign(datos, { zelle_nombre: val('zelle_nombre'), zelle_cuenta: val('zelle_cuenta'), zelle_tel: val('zelle_tel') });
+        if (!(datos.zelle_nombre && (datos.zelle_cuenta || datos.zelle_tel))) falta.push(T('Zelle (nombre y correo o teléfono)', 'Zelle (name and email or phone)'));
+      } else {
+        Object.assign(datos, { banco_nombre: val('banco_nombre'), banco_cuenta: val('banco_cuenta'), banco_ruta: val('banco_ruta') });
+        if (!(datos.banco_nombre && datos.banco_cuenta && datos.banco_ruta)) falta.push(T('datos del banco', 'bank details'));
+      }
+    }
+    if (pide('direccion')) { datos.direccion = val('direccion'); if (!datos.direccion) falta.push(T('dirección', 'address')); }
+    if (pide('emergencia')) {
+      datos.contacto_emergencia_nombre = val('contacto_emergencia_nombre');
+      datos.tel_emergencia = val('tel_emergencia');
+      if (!datos.contacto_emergencia_nombre || !datos.tel_emergencia) falta.push(T('contacto de emergencia', 'emergency contact'));
+    }
+    if (pide('w9')) { datos.w9_url = docs.w9_url; if (!datos.w9_url) falta.push('W-9'); }
+    if (pide('carnet')) { datos.carnet_url = docs.carnet_url; if (!datos.carnet_url) falta.push(T('carnet / ID', 'ID')); }
+    if (falta.length) return error(T('Falta: ', 'Missing: ') + falta.join(', '));
     if (!confirm(T('¿Confirmas que todo está correcto? Después solo administración podrá cambiarlo.',
                    'Is everything correct? After this only the office can change it.'))) return;
 
@@ -206,7 +243,6 @@ function mostrar(nombre) {
       const r = await fetch('/api/mi-perfil/pago', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok && r.status !== 409) throw new Error(j.error || 'Error');
-      localStorage.setItem(clave('ok'), String(Date.now()));
       cerrar();
       if (window.showToast) window.showToast(r.ok ? T('¡Listo! Tu información fue enviada.', 'Done! Your information was sent.') : j.error, r.ok ? 'success' : 'info');
     } catch (e) {
@@ -217,29 +253,28 @@ function mostrar(nombre) {
   });
 }
 
+// Abre el formulario en cuanto haya sesión (si llegó sin sesión, espera a que inicie)
 async function revisar() {
-  if (abierta || consultando || document.hidden) return;
+  if (abierta || consultando || !sessionStorage.getItem(MARCA)) return;
   if (!localStorage.getItem('rs_token') || !usuarioId()) return;
   if (document.getElementById('screen-login')?.classList.contains('active')) return;
-  const posponer = Number(localStorage.getItem(clave('posponer')) || 0);
-  if (posponer > Date.now()) return;
-  const ok = Number(localStorage.getItem(clave('ok')) || 0);
-  if (ok && Date.now() - ok < OK_REVISAR_HORAS * 3600e3) return;
-
   consultando = true;
   try {
     const r = await fetch('/api/mi-perfil/pago');
     if (!r.ok) return;
     const j = await r.json();
-    if (j.pendiente) mostrar(j.nombre || '');
-    else localStorage.setItem(clave('ok'), String(Date.now()));
-  } catch (e) { /* sin conexión: se intenta luego */ }
+    if (!Array.isArray(j.faltan)) return;
+    clearInterval(vigilando);
+    if (j.faltan.length) mostrar(j.nombre || '', j.faltan);
+    else mostrarCompleta(j.nombre || '');
+  } catch (e) { /* sin conexión: se intenta de nuevo */ }
   finally { consultando = false; }
 }
 
-export function iniciarRecordatorioPago() {
+export function iniciarEnlacePago() {
   if (window.top !== window) return; // no dentro de los formularios embebidos
-  setTimeout(revisar, 4000);
-  setInterval(revisar, REVISAR_CADA_MS);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisar(); });
+  try { if (new URL(location.href).searchParams.get(PARAM) === 'pago') sessionStorage.setItem(MARCA, '1'); } catch (e) { /* nada */ }
+  if (!sessionStorage.getItem(MARCA)) return;
+  setTimeout(revisar, 1500);
+  vigilando = setInterval(revisar, 2000);
 }

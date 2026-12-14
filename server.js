@@ -207,78 +207,74 @@ const esAdmin = (u) => ROLES_ADMIN.test(rolesTexto(u));
 // requiereSesion responde 401 + "x-sesion: invalida" y js/auth-fetch.js cierra la sesión en ese dispositivo.
 app.get('/api/sesion', requiereSesion(), (req, res) => res.json({ ok: true }));
 
-// ── Información de pago del trabajador (la llena una sola vez desde el portal) ──
-// GET: ¿le falta enviarla? (Admin/CEO no la llenan por aquí)
+// ── Información de pago del trabajador (la completa él mismo con un enlace) ──
+// Solo se le pide lo que le falta; lo que ya tiene no lo puede cambiar (eso lo hace Admin/CEO en Renew OS).
+const _lleno = (v) => String(v == null ? '' : v).trim().length > 0;
+function faltantesPago(u) {
+    const f = [];
+    const conZelle = _lleno(u.zelle_nombre) && (_lleno(u.zelle_cuenta) || _lleno(u.zelle_tel));
+    const conBanco = _lleno(u.banco_nombre) && _lleno(u.banco_cuenta) && _lleno(u.banco_ruta);
+    if (!conZelle && !conBanco) f.push('pago');
+    if (!_lleno(u.direccion)) f.push('direccion');
+    if (!_lleno(u.contacto_emergencia_nombre) || !_lleno(u.tel_emergencia)) f.push('emergencia');
+    if (String(u.w9_url || u.w9Url || '').length <= 5) f.push('w9');
+    if (String(u.carnet_url || u.carnetUrl || '').length <= 5) f.push('carnet');
+    return f;
+}
+
+// GET: qué le falta al trabajador que inició sesión
 app.get('/api/mi-perfil/pago', requiereSesion(), async (req, res) => {
     try {
         const { data: u, error } = await supabase.from('usuarios').select('*').eq('id', req.usuario.id).maybeSingle();
         if (error || !u) return res.status(500).json({ error: 'No se pudo leer tu perfil' });
-        const preparada = 'datos_pago_enviado_at' in u;
-        res.json({
-            pendiente: preparada && !u.datos_pago_enviado_at && !esAdmin(req.usuario),
-            enviado_at: u.datos_pago_enviado_at || null,
-            nombre: u.nombre || '',
-        });
+        res.json({ faltan: faltantesPago(u), nombre: u.nombre || '' });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
 });
 
-// POST: guarda la información una sola vez; después solo Admin/CEO la cambian
+// POST: guarda solo lo que faltaba (lo que ya estaba lleno no se toca)
 app.post('/api/mi-perfil/pago', requiereSesion(), async (req, res) => {
     try {
         const { data: u, error } = await supabase.from('usuarios').select('*').eq('id', req.usuario.id).maybeSingle();
         if (error || !u) return res.status(500).json({ error: 'No se pudo leer tu perfil' });
-        if (!('datos_pago_enviado_at' in u)) return res.status(500).json({ error: 'Falta preparar la base de datos. Avisa a administración.' });
-        if (u.datos_pago_enviado_at) return res.status(409).json({ error: 'Ya enviaste tu información. Para cambiarla contacta a administración.' });
+        const faltan = faltantesPago(u);
+        if (!faltan.length) return res.status(409).json({ error: 'Tu información ya está completa. Para cambiarla contacta a administración.' });
 
         const b = req.body || {};
         const t = (k, max = 200) => String(b[k] == null ? '' : b[k]).trim().slice(0, max);
         const url = (k) => { const v = t(k, 1000); return /^(https?:\/\/|\/)/.test(v) ? v : ''; };
-        const datos = {
-            direccion: t('direccion', 300),
-            tel_emergencia: t('tel_emergencia', 40),
-            contacto_emergencia_nombre: t('contacto_emergencia_nombre', 120),
-            zelle_nombre: t('zelle_nombre', 120),
-            zelle_cuenta: t('zelle_cuenta', 120),
-            zelle_tel: t('zelle_tel', 40),
-            banco_nombre: t('banco_nombre', 120),
-            banco_cuenta: t('banco_cuenta', 40),
-            banco_ruta: t('banco_ruta', 40),
-            w9_url: url('w9_url'),
-            carnet_url: url('carnet_url'),
-        };
-        const faltan = [];
-        if (!datos.direccion) faltan.push('dirección');
-        if (!datos.contacto_emergencia_nombre || !datos.tel_emergencia) faltan.push('contacto de emergencia');
-        const conZelle = datos.zelle_nombre && (datos.zelle_cuenta || datos.zelle_tel);
-        const conBanco = datos.banco_nombre && datos.banco_cuenta && datos.banco_ruta;
-        if (!conZelle && !conBanco) faltan.push('Zelle o cuenta bancaria');
-        if (!datos.w9_url) faltan.push('W-9');
-        if (!datos.carnet_url) faltan.push('carnet / ID');
-        if (faltan.length) return res.status(400).json({ error: 'Falta: ' + faltan.join(', ') });
+        const cambios = {};
+        const sinLlenar = [];
+        if (faltan.includes('pago')) {
+            const z = { zelle_nombre: t('zelle_nombre', 120), zelle_cuenta: t('zelle_cuenta', 120), zelle_tel: t('zelle_tel', 40) };
+            const k = { banco_nombre: t('banco_nombre', 120), banco_cuenta: t('banco_cuenta', 40), banco_ruta: t('banco_ruta', 40) };
+            if (z.zelle_nombre && (z.zelle_cuenta || z.zelle_tel)) Object.assign(cambios, z);
+            else if (k.banco_nombre && k.banco_cuenta && k.banco_ruta) Object.assign(cambios, k);
+            else sinLlenar.push('Zelle o cuenta bancaria');
+        }
+        if (faltan.includes('direccion')) { const v = t('direccion', 300); if (v) cambios.direccion = v; else sinLlenar.push('dirección'); }
+        if (faltan.includes('emergencia')) {
+            const n = t('contacto_emergencia_nombre', 120), tel = t('tel_emergencia', 40);
+            if (n && tel) Object.assign(cambios, { contacto_emergencia_nombre: n, tel_emergencia: tel }); else sinLlenar.push('contacto de emergencia');
+        }
+        if (faltan.includes('w9')) { const v = url('w9_url'); if (v) cambios.w9_url = v; else sinLlenar.push('W-9'); }
+        if (faltan.includes('carnet')) { const v = url('carnet_url'); if (v) cambios.carnet_url = v; else sinLlenar.push('carnet / ID'); }
+        if (sinLlenar.length) return res.status(400).json({ error: 'Falta: ' + sinLlenar.join(', ') });
 
-        const cambios = { ...datos, datos_pago_enviado_at: new Date().toISOString() };
+        if ('datos_pago_enviado_at' in u) cambios.datos_pago_enviado_at = new Date().toISOString();
         // Con W-9, carnet y contrato completos pasa a Capacitación (igual que al subirlos en Renew OS)
-        if ((u.contrato_url || '').length > 5 && ['Inscrito', 'Faltan Documentos', null, ''].includes(u.estatus_rrhh || '')) cambios.estatus_rrhh = 'Capacitacion';
+        const w9 = cambios.w9_url || u.w9_url, carnet = cambios.carnet_url || u.carnet_url;
+        if (String(w9 || '').length > 5 && String(carnet || '').length > 5 && String(u.contrato_url || '').length > 5
+            && ['Inscrito', 'Faltan Documentos', ''].includes(u.estatus_rrhh || '')) cambios.estatus_rrhh = 'Capacitacion';
 
-        // Solo se guarda si nadie la envió entretanto (evita dos envíos a la vez)
-        const { data: upd, error: uErr } = await supabase.from('usuarios').update(cambios)
-            .eq('id', u.id).is('datos_pago_enviado_at', null).select('id');
+        const { error: uErr } = await supabase.from('usuarios').update(cambios).eq('id', u.id);
         if (uErr) return res.status(500).json({ error: 'No se pudo guardar: ' + uErr.message });
-        if (!upd || !upd.length) return res.status(409).json({ error: 'Ya enviaste tu información. Para cambiarla contacta a administración.' });
-        console.log(`[PERFIL-PAGO] ${u.nombre || ''} ${u.apellido || ''} (${u.id}) envió su información de pago.`);
+        console.log(`[PERFIL-PAGO] ${u.nombre || ''} ${u.apellido || ''} (${u.id}) completó: ${Object.keys(cambios).join(', ')}`);
         res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
-});
-
-// Admin/CEO: permitir que el trabajador vuelva a llenar su información de pago
-app.post('/api/usuarios/:id/permitir-corregir-pago', requiereSesion({ soloAdmin: true }), async (req, res) => {
-    const { error } = await supabase.from('usuarios').update({ datos_pago_enviado_at: null }).eq('id', req.params.id);
-    if (error) return res.status(500).json({ error: error.message });
-    res.json({ success: true });
 });
 
 // Sesión opcional: devuelve el usuario activo del pase (si lo hay y es válido) o null.
