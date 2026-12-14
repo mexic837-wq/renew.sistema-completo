@@ -1,0 +1,204 @@
+/* ============================================================
+   RENEW OS – js/select-bonito.js
+   Menú propio para TODOS los <select> de la plataforma.
+   Al abrir un dropdown, en lugar de la lista del navegador sale un
+   menú con el diseño de Renew (bordes redondeados, color de marca,
+   check en la opción elegida y buscador si hay muchas opciones).
+   El <select> original sigue siendo el que guarda el valor: al elegir
+   se cambia su valor y se disparan "input" y "change", así que ningún
+   formulario tiene que cambiar.
+   - En celulares (pantalla táctil) se deja el selector nativo del teléfono.
+   - Para dejar un select con la lista del navegador: data-nativo.
+   ============================================================ */
+(function () {
+    if (window.__rsSelectBonito) return;
+    window.__rsSelectBonito = true;
+
+    var CSS = '' +
+        '.rs-sel{--sb-bg:var(--surface,#fff);--sb-alt:var(--surface-alt,#f1f5f9);--sb-bd:var(--border,#e2e8f0);--sb-tx:var(--text-primary,#0f172a);--sb-mu:var(--text-muted,#94a3b8);--sb-pr:var(--primary,#00dfbf);' +
+        'position:fixed;z-index:2147483000;background:var(--sb-bg);color:var(--sb-tx);border:1px solid var(--sb-bd);border-radius:14px;box-shadow:0 18px 44px rgba(2,6,23,.18),0 2px 8px rgba(2,6,23,.06);padding:6px;display:flex;flex-direction:column;font-family:inherit;font-size:.9rem;animation:rsSelIn .14s ease both;box-sizing:border-box;}' +
+        'html.dark .rs-sel,body.dark-theme .rs-sel,.dark .rs-sel{--sb-bg:#121a2b;--sb-alt:#1b2438;--sb-bd:rgba(255,255,255,.09);--sb-tx:#f1f5f9;--sb-mu:#7c8aa5;box-shadow:0 18px 44px rgba(0,0,0,.55);}' +
+        'body.dark-theme .rs-sel{--sb-bg:var(--surface,#121212);--sb-alt:var(--surface-alt,#1e1e1e);--sb-bd:var(--border,#2a2a2a);}' +
+        '.rs-sel.arriba{animation-name:rsSelUp;}' +
+        '@keyframes rsSelIn{from{opacity:0;transform:translateY(-4px) scale(.985);}to{opacity:1;transform:none;}}' +
+        '@keyframes rsSelUp{from{opacity:0;transform:translateY(4px) scale(.985);}to{opacity:1;transform:none;}}' +
+        '.rs-sel-buscar{position:relative;margin:2px 2px 6px;}' +
+        '.rs-sel-buscar input{width:100%;box-sizing:border-box;height:36px;border-radius:10px;border:1.5px solid var(--sb-bd);background:var(--sb-alt);color:var(--sb-tx);padding:0 12px 0 32px;font:inherit;font-size:.85rem;outline:none;}' +
+        '.rs-sel-buscar input:focus{border-color:var(--sb-pr);}' +
+        '.rs-sel-buscar svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);opacity:.5;}' +
+        '.rs-sel-lista{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}' +
+        '.rs-sel-op{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;cursor:pointer;line-height:1.3;font-weight:500;user-select:none;}' +
+        '.rs-sel-op span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+        '.rs-sel-op.on{background:var(--sb-alt);}' +
+        '.rs-sel-op.sel{color:color-mix(in srgb,var(--sb-pr) 55%,var(--sb-tx));font-weight:750;background:color-mix(in srgb,var(--sb-pr) 11%,transparent);}' +
+        '.rs-sel-op.sel.on{background:color-mix(in srgb,var(--sb-pr) 18%,transparent);}' +
+        '.rs-sel-op.vacio{color:var(--sb-mu);}' +
+        '.rs-sel-op.off{opacity:.4;cursor:not-allowed;}' +
+        '.rs-sel-op svg{flex-shrink:0;visibility:hidden;}' +
+        '.rs-sel-op.sel svg{visibility:visible;}' +
+        '.rs-sel-grupo{padding:10px 12px 4px;font-size:.66rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--sb-mu);}' +
+        '.rs-sel-nada{padding:14px 12px;text-align:center;color:var(--sb-mu);font-size:.82rem;}';
+    var CHECK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+    var LUPA = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+    function ponerEstilos() {
+        if (document.getElementById('rs-sel-css')) return;
+        var st = document.createElement('style');
+        st.id = 'rs-sel-css';
+        st.textContent = CSS;
+        (document.head || document.documentElement).appendChild(st);
+    }
+
+    var ultimoPuntero = 'mouse';
+    document.addEventListener('pointerdown', function (e) { ultimoPuntero = e.pointerType || 'mouse'; }, true);
+
+    var abierto = null; // { select, caja, filas, activo }
+
+    function aplica(sel) {
+        return sel && sel.tagName === 'SELECT' && !sel.multiple && !(sel.size > 1) && !sel.disabled &&
+            !sel.hasAttribute('data-nativo') && !sel.closest('[data-nativo]');
+    }
+
+    function cerrar(devolverFoco) {
+        if (!abierto) return;
+        var a = abierto;
+        abierto = null;
+        a.caja.remove();
+        window.removeEventListener('resize', alMover, true);
+        window.removeEventListener('scroll', alDesplazar, true);
+        if (devolverFoco) try { a.select.focus({ preventScroll: true }); } catch (e) { /* nada */ }
+    }
+    function alMover() { cerrar(false); }
+    function alDesplazar(e) { if (abierto && !abierto.caja.contains(e.target)) cerrar(false); }
+
+    function elegir(sel, idx) {
+        var op = sel.options[idx];
+        if (!op || op.disabled) return;
+        cerrar(true);
+        if (sel.selectedIndex === idx) return;
+        sel.selectedIndex = idx;
+        sel.dispatchEvent(new Event('input', { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function pintarLista(texto) {
+        var a = abierto, sel = a.select, q = (texto || '').trim().toLowerCase();
+        var html = '', grupo = null, n = 0;
+        a.filas = [];
+        for (var i = 0; i < sel.options.length; i++) {
+            var op = sel.options[i];
+            if (op.hidden || op.style.display === 'none') continue;
+            var txt = op.textContent.trim();
+            if (q && txt.toLowerCase().indexOf(q) === -1) continue;
+            var g = op.parentElement && op.parentElement.tagName === 'OPTGROUP' ? op.parentElement : null;
+            if (g !== grupo) { grupo = g; if (g) html += '<div class="rs-sel-grupo">' + esc(g.label) + '</div>'; }
+            var cls = 'rs-sel-op' + (i === sel.selectedIndex ? ' sel' : '') + (op.disabled || (g && g.disabled) ? ' off' : '') + (op.value === '' ? ' vacio' : '');
+            html += '<div class="' + cls + '" data-i="' + i + '" role="option">' + CHECK + '<span>' + esc(txt || ' ') + '</span></div>';
+            n++;
+        }
+        a.lista.innerHTML = n ? html : '<div class="rs-sel-nada">Sin resultados</div>';
+        a.filas = Array.prototype.slice.call(a.lista.querySelectorAll('.rs-sel-op:not(.off)'));
+        var actual = a.lista.querySelector('.rs-sel-op.sel:not(.off)');
+        marcar(q ? 0 : Math.max(0, a.filas.indexOf(actual)), !q);
+    }
+
+    function marcar(k, centrar) {
+        var a = abierto;
+        if (!a || !a.filas.length) { if (a) a.activo = -1; return; }
+        k = (k + a.filas.length) % a.filas.length;
+        a.filas.forEach(function (f, j) { f.classList.toggle('on', j === k); });
+        a.activo = k;
+        var f = a.filas[k], l = a.lista;
+        if (centrar) l.scrollTop = f.offsetTop - l.clientHeight / 2 + f.offsetHeight / 2;
+        else if (f.offsetTop < l.scrollTop) l.scrollTop = f.offsetTop;
+        else if (f.offsetTop + f.offsetHeight > l.scrollTop + l.clientHeight) l.scrollTop = f.offsetTop + f.offsetHeight - l.clientHeight;
+    }
+
+    function abrir(sel) {
+        cerrar(false);
+        ponerEstilos();
+        var conBuscador = sel.options.length > 9;
+        var caja = document.createElement('div');
+        caja.className = 'rs-sel';
+        caja.setAttribute('role', 'listbox');
+        caja.innerHTML = (conBuscador ? '<div class="rs-sel-buscar">' + LUPA + '<input type="text" placeholder="Buscar…" autocomplete="off"></div>' : '') + '<div class="rs-sel-lista"></div>';
+        document.body.appendChild(caja);
+        abierto = { select: sel, caja: caja, lista: caja.querySelector('.rs-sel-lista'), filas: [], activo: -1 };
+
+        // Posición: debajo del select (o encima si no cabe)
+        var r = sel.getBoundingClientRect(), vh = window.innerHeight, vw = window.innerWidth;
+        var ancho = Math.min(Math.max(r.width, 200), vw - 16);
+        var abajo = vh - r.bottom - 12, arriba = r.top - 12;
+        var haciaArriba = abajo < 240 && arriba > abajo;
+        var alto = Math.max(140, Math.min(360, haciaArriba ? arriba : abajo));
+        caja.style.width = ancho + 'px';
+        caja.style.left = Math.max(8, Math.min(r.left, vw - ancho - 8)) + 'px';
+        caja.style.maxHeight = alto + 'px';
+        if (haciaArriba) { caja.classList.add('arriba'); caja.style.bottom = (vh - r.top + 6) + 'px'; }
+        else caja.style.top = (r.bottom + 6) + 'px';
+        abierto.lista.style.maxHeight = (alto - 12 - (conBuscador ? 44 : 0)) + 'px';
+
+        pintarLista('');
+
+        caja.addEventListener('mousedown', function (e) { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+        caja.addEventListener('click', function (e) {
+            var f = e.target.closest('.rs-sel-op');
+            if (f && !f.classList.contains('off')) elegir(sel, Number(f.dataset.i));
+        });
+        caja.addEventListener('mousemove', function (e) {
+            var f = e.target.closest('.rs-sel-op');
+            var k = f ? abierto.filas.indexOf(f) : -1;
+            if (k > -1 && k !== abierto.activo) marcar(k, false);
+        });
+        var buscar = caja.querySelector('input');
+        if (buscar) {
+            buscar.addEventListener('input', function () { pintarLista(buscar.value); });
+            buscar.addEventListener('keydown', teclas);
+            setTimeout(function () { buscar.focus({ preventScroll: true }); }, 0);
+        }
+        window.addEventListener('resize', alMover, true);
+        window.addEventListener('scroll', alDesplazar, true);
+    }
+
+    function teclas(e) {
+        var a = abierto;
+        if (!a) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); marcar(a.activo + (e.key === 'ArrowDown' ? 1 : -1), false); }
+        else if (e.key === 'Enter') { e.preventDefault(); var f = a.filas[a.activo]; if (f) elegir(a.select, Number(f.dataset.i)); }
+        else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); cerrar(e.key === 'Escape'); }
+    }
+
+    // Abrir con el mouse (en pantallas táctiles se deja el selector del teléfono)
+    document.addEventListener('mousedown', function (e) {
+        var sel = e.target && e.target.closest ? e.target.closest('select') : null;
+        if (abierto && !abierto.caja.contains(e.target)) {
+            var mismo = sel === abierto.select;
+            cerrar(false);
+            if (mismo) { e.preventDefault(); return; }
+        }
+        if (e.button !== 0 || ultimoPuntero === 'touch' || !aplica(sel)) return;
+        e.preventDefault();
+        try { sel.focus({ preventScroll: true }); } catch (err) { /* nada */ }
+        abrir(sel);
+    }, true);
+
+    // Teclado: con el menú abierto se navega en él; Alt+↓, Espacio o F4 lo abren desde el select
+    document.addEventListener('keydown', function (e) {
+        if (abierto && (e.target === abierto.select || abierto.caja.contains(e.target))) {
+            if (e.target.tagName !== 'INPUT') teclas(e);
+            return;
+        }
+        var sel = e.target;
+        if (!aplica(sel) || ultimoPuntero === 'touch') return;
+        if ((e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) || e.key === ' ' || e.key === 'F4') {
+            e.preventDefault();
+            abrir(sel);
+        }
+    }, true);
+
+    document.addEventListener('focusin', function (e) {
+        if (abierto && e.target !== abierto.select && !abierto.caja.contains(e.target)) cerrar(false);
+    });
+    window.addEventListener('blur', function () { cerrar(false); });
+})();
