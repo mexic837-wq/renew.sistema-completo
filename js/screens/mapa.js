@@ -97,7 +97,28 @@ function asegurarEstilos() {
   .mm-acc{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-primary);font-size:.66rem;font-weight:800;text-decoration:none;cursor:pointer;}
   .mm-acc i{font-size:1rem;color:var(--c);}
   .mm-acc.off{opacity:.4;pointer-events:none;}
-  .mm-extra{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:-4px 0 12px;}
+  .mm-extra{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:-4px 0 12px;}
+  .mm-extra button span{white-space:nowrap;}
+  @media(max-width:420px){.mm-extra button{flex-direction:column;gap:4px;font-size:.68rem !important;}}
+  .mm-tabs{display:flex;gap:4px;padding:4px;background:var(--surface-alt);border-radius:12px;width:100%;}
+  .mm-tabs button{flex:1;border:0;background:transparent;color:var(--text-muted);font-weight:800;font-size:.74rem;padding:7px 8px;border-radius:9px;cursor:pointer;text-transform:none;letter-spacing:0;}
+  .mm-tabs button b{opacity:.7;margin-left:3px;}
+  .mm-tabs button.on{background:var(--surface);color:var(--text-primary);box-shadow:0 1px 3px rgba(0,0,0,.1);}
+  .mm-num{width:30px;height:30px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.8rem;color:#fff;background:var(--c);}
+  .mm-ruta-btn{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 16px;padding:11px;border-radius:12px;background:#0d9488;color:#fff;font-weight:800;font-size:.8rem;text-decoration:none;}
+  .mm-vend{border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-primary);font-size:.8rem;font-weight:700;padding:0 10px;max-width:190px;outline:none;cursor:pointer;}
+  .mm-solar{position:absolute;inset:0;overflow-y:auto;background:var(--bg);padding:20px 16px 40px;box-sizing:border-box;}
+  .mm-solar-in{max-width:760px;margin:0 auto;}
+  .mm-solar-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0;}
+  .mm-kpi{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;}
+  .mm-kpi small{display:block;font-size:.64rem;font-weight:900;letter-spacing:1px;text-transform:uppercase;color:var(--text-muted);}
+  .mm-kpi b{display:block;font-size:1.35rem;font-weight:900;color:var(--text-primary);margin-top:4px;}
+  .mm-kpi span{font-size:.72rem;color:var(--text-muted);}
+  .mm-tabla{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;font-size:.8rem;}
+  .mm-tabla th,.mm-tabla td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--border);color:var(--text-primary);}
+  .mm-tabla th{font-size:.64rem;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);}
+  .mm-tabla th:first-child,.mm-tabla td:first-child{text-align:left;}
+  @media(min-width:768px){.mm-solar-kpis{grid-template-columns:repeat(4,1fr);}}
   .mm-extra button{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent);color:var(--c);font-size:.76rem;font-weight:800;cursor:pointer;}
   .mm-modal{position:fixed;inset:0;z-index:10050;background:#000;display:flex;flex-direction:column;}
   .mm-modal-cab{display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(15,23,42,.92);color:#fff;}
@@ -140,7 +161,10 @@ export async function renderMiMapa() {
     <div class="rs-body" style="padding:16px 16px 100px;">
       <div class="mm-layout">
         <div class="mm-lista">
-          <div class="mm-lista-cab"><span>Clientes</span><span id="mm-n">…</span></div>
+          <div class="mm-lista-cab"><div class="mm-tabs">
+            <button data-modo="clientes" class="on"><i class="fa-solid fa-users"></i> Clientes <b id="mm-n">…</b></button>
+            <button data-modo="ruta" id="mm-tab-ruta" style="display:none"><i class="fa-solid fa-route"></i> Ruta de hoy <b id="mm-nr"></b></button>
+          </div></div>
           <div class="mm-lista-items" id="mm-items"><div class="mm-vacio"><i class="fa-solid fa-spinner fa-spin"></i> Cargando…</div></div>
         </div>
         <div class="mm-mapa-caja">
@@ -241,7 +265,21 @@ export async function renderMiMapa() {
   }
 
   // ── Estado de la pantalla ──
-  const estado = { depto: 'todos', estatus: 'todos', q: '', sel: null };
+  const estado = { depto: 'todos', estatus: 'todos', q: '', sel: null, vend: 'todos', modo: 'clientes' };
+  const vendedoresDe = (c) => String(c.vendedor_asignado_id || '').split(',').map(x => x.trim()).filter(Boolean);
+
+  // Filtro por vendedor (administración y supervisores)
+  if ((isAdmin || isSupervisor) && entradas.length) {
+    const usuarios = new Map((db.Usuarios || []).map(u => [String(u.id), `${u.nombre || ''} ${u.apellido || ''}`.trim()]));
+    const ids = new Set();
+    entradas.forEach(e => vendedoresDe(e.c).forEach(id => ids.add(id)));
+    const opciones = [...ids].map(id => [id, usuarios.get(id) || '']).filter(([, n]) => n).sort((a, b) => a[1].localeCompare(b[1]));
+    if (opciones.length > 1) {
+      document.querySelector('#screen-mi-mapa .rs-barra-der').insertAdjacentHTML('beforeend',
+        `<select class="mm-vend" id="mm-vend" title="Filtrar por vendedor"><option value="todos">Todos los vendedores</option>${opciones.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('')}<option value="sin">Sin vendedor</option></select>`);
+      document.getElementById('mm-vend').addEventListener('change', (ev) => { estado.vend = ev.target.value; refrescar(true); });
+    }
+  }
 
   const coincide = (e) => {
     const okCombo = [...e.combos].some(k => {
@@ -249,6 +287,10 @@ export async function renderMiMapa() {
       return (estado.depto === 'todos' || estado.depto === d) && (estado.estatus === 'todos' || estado.estatus === s);
     });
     if (!okCombo) return false;
+    if (estado.vend !== 'todos') {
+      const vs = vendedoresDe(e.c);
+      if (estado.vend === 'sin' ? vs.length : !vs.includes(estado.vend)) return false;
+    }
     if (!estado.q) return true;
     const t = `${e.c.nombre || ''} ${e.c.apellido || ''} ${e.address} ${e.c.telefono || ''} ${soloDigitos(e.c.telefono)}`.toLowerCase();
     return t.includes(estado.q);
@@ -265,12 +307,14 @@ export async function renderMiMapa() {
 
   // ── Contadores (se pueden tocar para filtrar) ──
   const pintarChips = () => {
-    const enDepto = entradas.filter(e => estado.depto === 'todos' || e.depts.has(estado.depto));
+    const okVend = (e) => { if (estado.vend === 'todos') return true; const vs = vendedoresDe(e.c); return estado.vend === 'sin' ? !vs.length : vs.includes(estado.vend); };
+    const base = entradas.filter(okVend);
+    const enDepto = base.filter(e => estado.depto === 'todos' || e.depts.has(estado.depto));
     const nEst = (k) => k === 'todos' ? enDepto.length : enDepto.filter(e => [...e.combos].some(x => x.endsWith('::' + k) && (estado.depto === 'todos' || x.startsWith(estado.depto + '::')))).length;
     document.getElementById('mm-estados').innerHTML = STATUSES.map(s => `
       <button class="mm-chip ${estado.estatus === s.key ? 'on' : ''}" data-est="${s.key}" style="--c:${s.color}">
         ${s.key !== 'todos' ? '<span class="mm-dot"></span>' : ''}${s.label} <b>${nEst(s.key)}</b></button>`).join('');
-    const nDep = (k) => k === 'todos' ? entradas.length : entradas.filter(e => e.depts.has(k)).length;
+    const nDep = (k) => k === 'todos' ? base.length : base.filter(e => e.depts.has(k)).length;
     document.getElementById('mm-deptos').innerHTML = DEPTS.map(d => `
       <button class="mm-chip ${estado.depto === d.key ? 'on' : ''}" data-dep="${d.key}" style="--c:${d.color}">
         ${d.key !== 'todos' ? '<span class="mm-dot"></span>' : ''}${d.label} <b>${nDep(d.key)}</b></button>`).join('');
@@ -360,6 +404,7 @@ export async function renderMiMapa() {
   };
   itemsEl.addEventListener('click', (ev) => {
     const it = ev.target.closest('.mm-item'); if (!it) return;
+    if (estado.modo === 'ruta') { const p = ruta.paradas.find(x => String(x.s.id) === it.dataset.id); if (p) seleccionarParada(p, true); return; }
     const e = ubicadas.find(x => String(x.c.id) === it.dataset.id);
     if (e) seleccionar(e, true);
   });
@@ -388,6 +433,7 @@ export async function renderMiMapa() {
 
   function refrescar(reencuadrar) {
     pintarChips();
+    if (estado.modo === 'ruta') return;
     const vis = aplicarMarcadores();
     pintarLista();
     if (estado.sel && !coincide(estado.sel)) cerrarFicha();
@@ -397,7 +443,7 @@ export async function renderMiMapa() {
   let tRef = null;
   const refrescarPronto = () => {
     clearTimeout(tRef);
-    tRef = setTimeout(() => { refrescar(false); if (!usuarioMovio) ajustarVista(ubicadas.filter(coincide)); }, 250);
+    tRef = setTimeout(() => { refrescar(false); if (!usuarioMovio && estado.modo === 'clientes') ajustarVista(ubicadas.filter(coincide)); }, 250);
   };
 
   // ── Ficha del cliente ──
@@ -452,8 +498,9 @@ export async function renderMiMapa() {
         <button class="mm-acc" style="--c:#a855f7" id="mm-abrir"><i class="fa-solid fa-id-card"></i>Ver ficha</button>
       </div>
       <div class="mm-extra">
-        <button id="mm-3d" style="--c:#a855f7"><i class="fa-solid fa-cube"></i> Ver en 3D</button>
-        <button id="mm-fachada" style="--c:#f59e0b"><i class="fa-solid fa-street-view"></i> Ver fachada</button>
+        <button id="mm-3d" style="--c:#a855f7"><i class="fa-solid fa-cube"></i> <span>Ver en 3D</span></button>
+        <button id="mm-fachada" style="--c:#f59e0b"><i class="fa-solid fa-street-view"></i> <span>Fachada</span></button>
+        <button id="mm-solar" style="--c:#eab308"><i class="fa-solid fa-solar-panel"></i> <span>Potencial solar</span></button>
       </div>
       <label style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);display:block;margin-bottom:5px;"><i class="fa-solid fa-file-pen"></i> Nota de campo</label>
       <textarea id="mm-nota" rows="2" placeholder="Escribe una nota sobre esta visita o cliente..." style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-family:inherit;font-size:.82rem;color:var(--text-primary);background:var(--surface-alt);resize:vertical;outline:none;box-sizing:border-box;">${esc(c.nota_mapa || '')}</textarea>
@@ -465,6 +512,7 @@ export async function renderMiMapa() {
     ficha.querySelector('#mm-cerrar').onclick = cerrarFicha;
     ficha.querySelector('#mm-3d').onclick = () => abrir3D(e);
     ficha.querySelector('#mm-fachada').onclick = () => abrirFachada(e);
+    ficha.querySelector('#mm-solar').onclick = () => abrirSolar(e);
     ficha.querySelector('#mm-abrir').onclick = () => {
       if (e.proyecto && e.proyecto.id && window.appNavigate) window.appNavigate('detail', e.proyecto.id);
       else if (window.openClientOrProspectModal) window.openClientOrProspectModal(c.id, '');
@@ -560,6 +608,217 @@ export async function renderMiMapa() {
         zoom: 1, addressControl: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false,
       });
     });
+  }
+
+  // ── Potencial solar del techo (Google Solar API) ──
+  // Solo se consulta al pulsar el botón y el resultado se guarda 90 días en el navegador.
+  const claveMaps = () => {
+    const sc = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
+    try { return new URL(sc.src).searchParams.get('key') || ''; } catch (err) { return ''; }
+  };
+  async function datosSolares(lat, lng) {
+    const k = `rs_solar_${lat.toFixed(5)},${lng.toFixed(5)}`;
+    try {
+      const g = JSON.parse(localStorage.getItem(k) || 'null');
+      if (g && Date.now() - g.t < 90 * 864e5) return g.d;
+    } catch (err) { /* sin caché */ }
+    const url = `https://solar.googleapis.com/v1/buildingInsights:findClosest?location.latitude=${lat}&location.longitude=${lng}&requiredQuality=MEDIUM&key=${encodeURIComponent(claveMaps())}`;
+    const r = await fetch(url);
+    const j = await r.json().catch(() => ({}));
+    const d = r.ok ? j : { error: (j.error && j.error.status) || r.status };
+    if (r.ok || r.status === 404) { try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), d })); } catch (err) { /* lleno */ } }
+    return d;
+  }
+  const num = (n, dec = 0) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: dec, minimumFractionDigits: dec });
+
+  async function abrirSolar(e) {
+    const cuerpo = abrirModal(nombreDe(e.c), 'Potencial solar · ' + e.address);
+    try {
+      const d = await datosSolares(e.lat, e.lng);
+      if (!document.getElementById('mm-modal')) return;
+      if (d.error) {
+        const sinDatos = d.error === 'NOT_FOUND' || d.error === 404;
+        mensaje(cuerpo, sinDatos
+          ? 'Google no tiene datos solares de este techo.<br><small>Pasa en algunas zonas rurales o casas muy nuevas.</small>'
+          : 'No se pudo consultar el potencial solar.<br><small>Revisa que la Solar API esté activada y permitida en la clave de Google.</small>');
+        return;
+      }
+      const sp = d.solarPotential || {};
+      const cap = sp.panelCapacityWatts || 400;
+      const cfgs = (sp.solarPanelConfigs || []).filter(c => c.panelsCount > 0);
+      const max = cfgs[cfgs.length - 1] || {};
+      const maxPaneles = sp.maxArrayPanelsCount || max.panelsCount || 0;
+      const kwhMax = max.yearlyEnergyDcKwh || 0;
+      // Hasta 6 tamaños de sistema repartidos entre el más chico y el más grande
+      const pasos = [];
+      if (cfgs.length) {
+        const n = Math.min(6, cfgs.length);
+        for (let i = 0; i < n; i++) pasos.push(cfgs[Math.round(i * (cfgs.length - 1) / Math.max(1, n - 1))]);
+      }
+      const fecha = d.imageryDate ? `${d.imageryDate.month}/${d.imageryDate.year}` : '';
+      const ft2 = (m2) => num((m2 || 0) * 10.7639);
+      cuerpo.innerHTML = `<div class="mm-solar"><div class="mm-solar-in">
+        <div style="font-size:.78rem;color:var(--text-muted);">Estimación de Google con imágenes satelitales${fecha ? ' de ' + fecha : ''}. Úsala como referencia para la visita; el diseño final lo define el técnico.</div>
+        <div class="mm-solar-kpis">
+          <div class="mm-kpi"><small>Paneles máximos</small><b>${num(maxPaneles)}</b><span>de ${num(cap)} W cada uno</span></div>
+          <div class="mm-kpi"><small>Sistema máximo</small><b>${num(maxPaneles * cap / 1000, 1)} kW</b><span>potencia instalada</span></div>
+          <div class="mm-kpi"><small>Energía al año</small><b>${num(kwhMax)} kWh</b><span>≈ ${num(kwhMax / 12)} kWh al mes</span></div>
+          <div class="mm-kpi"><small>Sol al año</small><b>${num(sp.maxSunshineHoursPerYear)} h</b><span>en la mejor zona del techo</span></div>
+          <div class="mm-kpi"><small>Área del techo</small><b>${ft2(sp.wholeRoofStats && sp.wholeRoofStats.areaMeters2)} ft²</b><span>${(sp.roofSegmentStats || []).length} caras del techo</span></div>
+          <div class="mm-kpi"><small>Área útil para paneles</small><b>${ft2(sp.maxArrayAreaMeters2)} ft²</b><span>sin sombras ni bordes</span></div>
+        </div>
+        ${pasos.length ? `<table class="mm-tabla"><thead><tr><th>Paneles</th><th>Sistema</th><th>kWh al año</th><th>kWh al mes</th></tr></thead><tbody>
+          ${pasos.map(c => `<tr><td>${num(c.panelsCount)}</td><td>${num(c.panelsCount * cap / 1000, 1)} kW</td><td>${num(c.yearlyEnergyDcKwh)}</td><td>${num(c.yearlyEnergyDcKwh / 12)}</td></tr>`).join('')}
+        </tbody></table>` : ''}
+        <div style="font-size:.7rem;color:var(--text-muted);margin-top:10px;">La energía es en corriente directa (DC): a la casa llega aproximadamente un 85%, después del inversor.</div>
+      </div></div>`;
+    } catch (err) {
+      console.warn('[Mi Mapa] Solar:', err);
+      if (document.getElementById('mm-modal')) mensaje(cuerpo, 'No se pudo consultar el potencial solar. Intenta de nuevo.');
+    }
+  }
+
+  // ── Ruta de hoy (servicios pendientes de hoy y atrasados) ──
+  const ruta = { paradas: [], marcadores: [], linea: null, cargada: false };
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const diaDe = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const horaDe = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+  (async () => {
+    try {
+      const r = await fetch('/api/servicios');
+      if (!r.ok) return;
+      const j = await r.json();
+      const hoy = diaDe(new Date());
+      const lista = (j.servicios || [])
+        .filter(sv => sv.estado === 'Pendiente' && sv.fecha_programada && diaDe(new Date(sv.fecha_programada)) <= hoy && sv.cliente && sv.cliente.direccion)
+        .sort((a, b) => new Date(a.fecha_programada) - new Date(b.fecha_programada));
+      if (!(j.servicios || []).length) return; // sin servicios: no se muestra la pestaña
+      ruta.paradas = lista.map((sv, i) => ({ s: sv, n: i + 1, atrasado: diaDe(new Date(sv.fecha_programada)) < hoy }));
+      ruta.cargada = true;
+      const tab = document.getElementById('mm-tab-ruta');
+      if (tab) { tab.style.display = ''; document.getElementById('mm-nr').textContent = ruta.paradas.length; }
+    } catch (err) { /* la ruta es opcional */ }
+  })();
+
+  document.querySelector('#screen-mi-mapa .mm-tabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-modo]'); if (!b || b.dataset.modo === estado.modo) return;
+    document.querySelectorAll('#screen-mi-mapa .mm-tabs button').forEach(x => x.classList.toggle('on', x === b));
+    if (b.dataset.modo === 'ruta') entrarRuta(); else salirRuta();
+  });
+
+  function quitarRuta() {
+    ruta.marcadores.forEach(m => m.setMap(null));
+    ruta.marcadores = [];
+    if (ruta.linea) { ruta.linea.setMap(null); ruta.linea = null; }
+  }
+  function salirRuta() {
+    estado.modo = 'clientes';
+    quitarRuta();
+    cerrarFicha();
+    document.querySelector('#screen-mi-mapa .rs-head-debajo').style.opacity = '';
+    document.querySelector('#screen-mi-mapa .rs-head-debajo').style.pointerEvents = '';
+    refrescar(true);
+  }
+  function entrarRuta() {
+    estado.modo = 'ruta';
+    cerrarFicha();
+    // Ocultar los clientes mientras se ve la ruta
+    if (clusterer) clusterer.clearMarkers(); else ubicadas.forEach(e => e.marker.setMap(null));
+    const deb = document.querySelector('#screen-mi-mapa .rs-head-debajo');
+    deb.style.opacity = '.4'; deb.style.pointerEvents = 'none';
+    pintarRuta();
+    const pendientes = ruta.paradas.filter(p => p.lat == null && !p.fallo);
+    let quedan = pendientes.length;
+    if (!quedan) dibujarRuta();
+    pendientes.forEach(p => {
+      geocodeCached(geocoder, { address: p.s.cliente.direccion }, (res, st) => {
+        if (st === 'OK' && res && res[0]) { p.lat = res[0].geometry.location.lat(); p.lng = res[0].geometry.location.lng(); }
+        else p.fallo = true;
+        if (--quedan === 0 && estado.modo === 'ruta') dibujarRuta();
+      });
+    });
+  }
+  const colorParada = (p) => p.atrasado ? '#ef4444' : '#0d9488';
+  function dibujarRuta() {
+    quitarRuta();
+    const conPos = ruta.paradas.filter(p => p.lat != null);
+    const b = new google.maps.LatLngBounds();
+    conPos.forEach(p => {
+      const pos = { lat: p.lat, lng: p.lng };
+      const m = new google.maps.Marker({
+        map, position: pos, zIndex: 2000 - p.n, title: `${p.n}. ${p.s.cliente.nombre || ''}`,
+        label: { text: String(p.n), color: '#ffffff', fontWeight: '900', fontSize: '12px' },
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 14, fillColor: colorParada(p), fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 },
+      });
+      m.addListener('click', () => seleccionarParada(p, false));
+      p.marker = m;
+      ruta.marcadores.push(m);
+      b.extend(pos);
+    });
+    if (conPos.length > 1) {
+      ruta.linea = new google.maps.Polyline({ map, path: conPos.map(p => ({ lat: p.lat, lng: p.lng })), strokeColor: '#0d9488', strokeOpacity: 0.8, strokeWeight: 4 });
+    }
+    if (conPos.length) { map.fitBounds(b, 70); if (conPos.length === 1) google.maps.event.addListenerOnce(map, 'idle', () => map.setZoom(15)); }
+    pintarRuta();
+  }
+  function enlaceRuta() {
+    const ps = ruta.paradas.filter(p => p.lat != null);
+    if (!ps.length) return '';
+    const punto = (p) => `${p.lat},${p.lng}`;
+    const ult = ps[ps.length - 1];
+    const medio = ps.slice(0, -1).slice(0, 9).map(punto).join('|');
+    return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(punto(ult))}${medio ? '&waypoints=' + encodeURIComponent(medio) : ''}`;
+  }
+  function pintarRuta() {
+    if (estado.modo !== 'ruta') return;
+    if (!ruta.paradas.length) {
+      itemsEl.innerHTML = '<div class="mm-vacio"><i class="fa-solid fa-mug-hot" style="font-size:1.8rem;opacity:.4;display:block;margin-bottom:10px;"></i>No tienes servicios pendientes para hoy.</div>';
+      return;
+    }
+    const link = enlaceRuta();
+    itemsEl.innerHTML = (link ? `<a class="mm-ruta-btn" href="${link}" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right"></i> Abrir ruta en Google Maps</a>` : '')
+      + ruta.paradas.map(p => {
+        const f = new Date(p.s.fecha_programada);
+        return `<div class="mm-item ${estado.selParada === p ? 'sel' : ''}" data-id="${esc(p.s.id)}">
+          <div class="mm-num" style="--c:${colorParada(p)}">${p.n}</div>
+          <div class="mm-txt"><b>${esc(p.s.cliente.nombre || 'Cliente')}</b><span>${p.atrasado ? 'Atrasado · ' + esc(f.toLocaleDateString('es', { day: 'numeric', month: 'short' })) : esc(horaDe(f))} · ${esc(p.s.tipo || 'Servicio')}</span></div>
+          ${p.fallo ? '<span class="mm-est" style="--c:#94a3b8">Sin ubicar</span>' : `<span class="mm-est" style="--c:${p.s.unidad === 'Renew Solar' ? '#f59e0b' : '#0ea5e9'}">${esc((p.s.unidad || '').replace('Renew ', ''))}</span>`}
+        </div>`;
+      }).join('');
+  }
+  function seleccionarParada(p, volar) {
+    estado.selParada = p;
+    if (volar && p.lat != null) { map.panTo({ lat: p.lat, lng: p.lng }); if (map.getZoom() < 15) map.setZoom(15); }
+    itemsEl.querySelectorAll('.mm-item').forEach(x => x.classList.toggle('sel', x.dataset.id === String(p.s.id)));
+    const sv = p.s, c = sv.cliente;
+    const tel = soloDigitos(c.telefono);
+    const f = new Date(sv.fecha_programada);
+    ficha.innerHTML = `
+      <div style="display:flex;gap:12px;align-items:flex-start;">
+        <div class="mm-num" style="--c:${colorParada(p)};width:44px;height:44px;font-size:1rem;">${p.n}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:.98rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.nombre || 'Cliente')}</div>
+          <div style="font-size:.76rem;color:var(--text-muted);margin-top:3px;">${p.atrasado ? '<b style="color:#ef4444">Atrasado</b> · ' + esc(f.toLocaleDateString('es', { day: 'numeric', month: 'short' })) : esc(horaDe(f))} · ${esc(sv.tipo || 'Servicio')} · ${esc(sv.unidad || '')}</div>
+        </div>
+        <button id="mm-cerrar" aria-label="Cerrar" style="background:var(--surface-alt);border:none;border-radius:50%;width:30px;height:30px;min-width:30px;cursor:pointer;color:var(--text-muted);font-size:1.1rem;">&times;</button>
+      </div>
+      <div style="font-size:.78rem;color:var(--text-secondary,var(--text-muted));margin-top:10px;display:flex;flex-direction:column;gap:4px;">
+        <span><i class="fa-solid fa-location-dot" style="width:16px;color:var(--text-muted)"></i> ${esc(c.direccion)}</span>
+        ${sv.descripcion ? `<span><i class="fa-solid fa-note-sticky" style="width:16px;color:var(--text-muted)"></i> ${esc(sv.descripcion)}</span>` : ''}
+      </div>
+      <div class="mm-acciones">
+        <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#22c55e" href="tel:${tel}"><i class="fa-solid fa-phone"></i>Llamar</a>
+        <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#25d366" href="https://wa.me/${telWhatsApp(c.telefono)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a>
+        <a class="mm-acc" style="--c:#0ea5e9" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.direccion)}" target="_blank" rel="noopener"><i class="fa-solid fa-route"></i>Cómo llegar</a>
+        <button class="mm-acc" style="--c:#0d9488" id="mm-ir-serv"><i class="fa-solid fa-screwdriver-wrench"></i>Servicio</button>
+      </div>
+      ${p.lat != null ? '<div class="mm-extra" style="grid-template-columns:1fr;margin:0;"><button id="mm-fachada" style="--c:#f59e0b"><i class="fa-solid fa-street-view"></i> <span>Ver fachada</span></button></div>' : ''}`;
+    ficha.style.display = 'block';
+    ficha.querySelector('#mm-cerrar').onclick = () => { ficha.style.display = 'none'; estado.selParada = null; itemsEl.querySelectorAll('.mm-item.sel').forEach(x => x.classList.remove('sel')); };
+    ficha.querySelector('#mm-ir-serv').onclick = () => window.appNavigate && window.appNavigate('servicios');
+    const fb = ficha.querySelector('#mm-fachada');
+    if (fb) fb.onclick = () => abrirFachada({ c: { nombre: c.nombre }, lat: p.lat, lng: p.lng, address: c.direccion });
   }
 
   // ── Ubicar direcciones y crear un marcador por cliente ──
