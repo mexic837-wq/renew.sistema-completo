@@ -1084,10 +1084,34 @@ window.adminToggleWorkerStatus = async (id, isEnabled, e) => {
     const workers = await getAdminWorkers();
     const worker = workers.find(w => w.id === id);
     if (worker) {
-        worker.is_suspended = !isEnabled;
-        await saveAdminWorker(worker);
-        window.addNotification('Equipo', `Cuenta de ${worker.nombre} ha sido ${isEnabled ? 'habilitada' : 'deshabilitada'}.`, isEnabled ? 'success' : 'warning');
-        // Do not re-render immediately to prevent switch jump, just save it.
+        // Cambia al instante el punto de estado de la tarjeta (verde = activa, rojo = desactivada)
+        const pintar = (activo) => {
+            document.querySelectorAll(`.toggle-worker-status[data-id="${id}"]`).forEach(chk => {
+                chk.checked = activo;
+                const lbl = chk.closest('label');
+                if (lbl) lbl.title = activo ? 'Cuenta Activa' : 'Cuenta Inhabilitada';
+                const punto = chk.closest('.group')?.querySelector('[data-estado-punto]');
+                if (punto) {
+                    punto.classList.toggle('bg-red-500', !activo);
+                    punto.classList.toggle('bg-tealAccent', activo);
+                    punto.title = activo ? 'Activo' : 'Suspendido';
+                }
+            });
+        };
+        const antes = !!worker.is_suspended;
+        pintar(isEnabled);
+        try {
+            worker.is_suspended = !isEnabled;
+            await saveAdminWorker(worker);
+            window.addNotification('Equipo', isEnabled
+                ? `Cuenta de ${worker.nombre} habilitada.`
+                : `Cuenta de ${worker.nombre} desactivada: se cerrará su sesión en todos sus dispositivos.`, isEnabled ? 'success' : 'warning');
+        } catch (err) {
+            console.error('No se pudo cambiar el estado de la cuenta', err);
+            worker.is_suspended = antes;
+            pintar(!antes);
+            showToast('No se pudo cambiar el estado de la cuenta', 'error');
+        }
     }
 };
 
@@ -3959,7 +3983,7 @@ window.renderView = async function renderView() {
                 <div class="flex items-start justify-between gap-3 mb-3">
                     <div class="relative">
                         ${fotoHtml}
-                        <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#0c1322] ${u.is_suspended ? 'bg-red-500' : 'bg-tealAccent'}" title="${u.is_suspended ? 'Suspendido' : 'Activo'}"></span>
+                        <span data-estado-punto class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#0c1322] ${u.is_suspended ? 'bg-red-500' : 'bg-tealAccent'}" title="${u.is_suspended ? 'Suspendido' : 'Activo'}"></span>
                     </div>
 
                     <!-- Admin Quick Controls (hover) -->

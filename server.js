@@ -180,6 +180,10 @@ function requiereSesion({ soloAdmin = false } = {}) {
 
 const esAdmin = (u) => ROLES_ADMIN.test(rolesTexto(u));
 
+// Latido de sesión: cada pestaña abierta lo consulta cada minuto. Si la cuenta se desactivó,
+// requiereSesion responde 401 + "x-sesion: invalida" y js/auth-fetch.js cierra la sesión en ese dispositivo.
+app.get('/api/sesion', requiereSesion(), (req, res) => res.json({ ok: true }));
+
 // Sesión opcional: devuelve el usuario activo del pase (si lo hay y es válido) o null.
 // Se usa en lecturas que no deben romperse sin sesión, pero que filtran datos privados.
 async function usuarioOpcional(req) {

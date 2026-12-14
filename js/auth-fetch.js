@@ -17,14 +17,16 @@
         } catch (e) { return false; }
     }
 
-    function cerrarSesion() {
+    function cerrarSesion(motivo) {
         if (window.__renewSesionCerrada) return;
         window.__renewSesionCerrada = true;
         try {
             localStorage.removeItem('rs_user');
             localStorage.removeItem('rs_token');
         } catch (e) { /* almacenamiento bloqueado */ }
-        alert('Tu sesión expiró o se actualizó el sistema. Inicia sesión de nuevo.');
+        alert(/cuenta no est. activa/i.test(motivo || '')
+            ? 'Tu cuenta fue desactivada. Por favor, contacta a administración.'
+            : 'Tu sesión expiró o se actualizó el sistema. Inicia sesión de nuevo.');
         (window.top || window).location.href = '/index.html#login';
     }
 
@@ -41,8 +43,27 @@
             init = Object.assign({}, init, { headers: headers });
         }
         return fetchOriginal(input, init).then(function (res) {
-            if (res.status === 401 && res.headers.get('x-sesion') === 'invalida') cerrarSesion();
+            if (res.status === 401 && res.headers.get('x-sesion') === 'invalida') {
+                res.clone().json().then(function (d) { cerrarSesion(d && d.error); }, function () { cerrarSesion(); });
+            }
             return res;
         });
     };
+
+    // Latido: cada minuto (y al volver a la pestaña) se pregunta si la sesión sigue valiendo.
+    // Así, si un admin desactiva la cuenta, se cierra sola en todos los dispositivos.
+    if (window.top === window) {
+        var ultimo = 0;
+        var latido = function () {
+            var token = null;
+            try { token = localStorage.getItem('rs_token'); } catch (e) { /* sin acceso */ }
+            if (!token || window.__renewSesionCerrada || document.hidden) return;
+            if (Date.now() - ultimo < 20000) return;
+            ultimo = Date.now();
+            window.fetch('/api/sesion', { cache: 'no-store' }).catch(function () { /* sin red: se reintenta */ });
+        };
+        setInterval(latido, 60000);
+        document.addEventListener('visibilitychange', latido);
+        window.addEventListener('focus', latido);
+    }
 })();
