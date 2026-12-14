@@ -3302,6 +3302,15 @@ app.post('/api/generar-pdf', async (req, res) => {
       body: JSON.stringify({ 
         evento: "aplicacion_credito_generada", 
         pdf_url: finalUrl, 
+        // Datos listos para enviar el documento al cliente por WhatsApp
+        cliente: {
+          nombre: _txt(rawData.aplicante?.nombreCompleto),
+          telefono: _txt(rawData.aplicante?.telefono),
+          whatsapp: _whatsappNumero(rawData.aplicante?.telefono),
+          email: _txt(rawData.aplicante?.email),
+          documento_url: finalUrl,
+          tipo_documento: 'aplicacion_credito'
+        },
         id_photo_url: idPhotoUrl,
         co_id_photo_url: coIdPhotoUrl,
         // fotoId: en vez de la imagen completa (pesa varios MB) va el enlace de la foto, o vacío si no se subió
@@ -3460,6 +3469,15 @@ app.post('/api/generar-orden', async (req, res) => {
           body: JSON.stringify({ 
             evento: "orden_trabajo_generada", 
             orden_url: finalUrl, 
+            // Datos listos para enviar el documento al cliente por WhatsApp
+            cliente: {
+              nombre: [rawData.comprador?.nombre, rawData.comprador?.segundoNombre].map(_txt).filter(Boolean).join(' '),
+              telefono: _txt(rawData.comprador?.telefono),
+              whatsapp: _whatsappNumero(rawData.comprador?.telefono),
+              email: _txt(rawData.comprador?.email),
+              documento_url: finalUrl,
+              tipo_documento: 'orden_trabajo'
+            },
             id_photo_url: idPhotoUrl,
             datos: { ...rawData, comprador: { ...rawData.comprador, fotoId: idPhotoUrl || "" } } 
           })
