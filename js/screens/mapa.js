@@ -6,7 +6,7 @@
    ============================================================ */
 import { getCurrentUser } from '../app.js';
 import { encabezado } from '../components/encabezado.js';
-import { getDB, getDeptArray, saveGranular } from '../api.js';
+import { getDB, getDeptArray, saveGranular, isProjectFinished } from '../api.js';
 import { geocodeCached } from '../geocache.js?v=2';
 
 // ID de mapa de Google Cloud (mapa vectorial: permite inclinación y rotación)
@@ -14,17 +14,17 @@ const MAP_ID = '4d20c475c2e1f5f6dfab894b';
 const CLUSTER_JS = 'https://cdn.jsdelivr.net/npm/@googlemaps/markerclusterer@2.5.3/dist/index.min.js';
 
 const DEPTS = [
-  { key: 'todos', label: 'Todos', color: '#00dfbf' },
   { key: 'solar', label: 'Solar', color: '#f59e0b' },
   { key: 'water', label: 'Water', color: '#0ea5e9' },
   { key: 'home',  label: 'Home',  color: '#8b5cf6' },
 ];
 const COLOR_OTRO = '#ef4444';
 const STATUSES = [
-  { key: 'todos',     label: 'Todos',      color: '#64748b' },
-  { key: 'prospecto', label: 'Prospectos', color: '#f97316' },
-  { key: 'cliente',   label: 'Clientes',   color: '#22c55e' },
-  { key: 'declinado', label: 'Declinados', color: '#ef4444' },
+  // Mismas etapas que la sección Clientes
+  { key: 'prospecto', label: 'Prospecto', color: '#f97316' },
+  { key: 'aplicado',  label: 'Aplicado',  color: '#eab308' },
+  { key: 'cliente',   label: 'Cliente',   color: '#22c55e' },
+  { key: 'declinado', label: 'Declinado', color: '#ef4444' },
 ];
 const PIN = 'M12 0C6.9 0 3 3.9 3 8.9c0 6.6 9 15.1 9 15.1s9-8.5 9-15.1C21 3.9 17.1 0 12 0z';
 
@@ -93,11 +93,11 @@ function asegurarEstilos() {
   .mm-aviso{position:absolute;left:12px;bottom:14px;z-index:5;background:rgba(15,23,42,.85);color:#fff;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px;pointer-events:none;max-width:calc(100% - 24px);}
   .mm-ficha{display:none;position:absolute;left:12px;right:12px;bottom:12px;z-index:6;max-width:400px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35);box-sizing:border-box;animation:mmIn .18s ease both;max-height:calc(100% - 24px);overflow-y:auto;}
   @keyframes mmIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
-  .mm-acciones{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0;}
+  .mm-acciones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0;}
   .mm-acc{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-primary);font-size:.66rem;font-weight:800;text-decoration:none;cursor:pointer;}
   .mm-acc i{font-size:1rem;color:var(--c);}
   .mm-acc.off{opacity:.4;pointer-events:none;}
-  .mm-extra{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:-4px 0 12px;}
+  .mm-extra{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:-4px 0 12px;}
   .mm-extra button span{white-space:nowrap;}
   @media(max-width:420px){.mm-extra button{flex-direction:column;gap:4px;font-size:.68rem !important;}}
   .mm-tabs{display:flex;gap:4px;padding:4px;background:var(--surface-alt);border-radius:12px;width:100%;}
@@ -234,11 +234,21 @@ export async function renderMiMapa() {
     const addr = getAddress(c);
     if (!addr) return;
     const d = getDeptFromProject(p);
-    const e = porCliente[c.id] || (porCliente[c.id] = { c, address: addr, combos: new Set(), depts: new Set(), proyecto: null });
-    e.combos.add(`${d}::${c.macro_estado === 'Declinado' ? 'declinado' : 'cliente'}`);
+    const e = porCliente[c.id] || (porCliente[c.id] = { c, address: addr, combos: new Set(), depts: new Set(), proyecto: null, porDepto: {} });
+    (e.porDepto[d] = e.porDepto[d] || []).push(p);
     e.depts.add(d);
     if (!e.proyecto || new Date(p.created_at || 0) > new Date(e.proyecto.created_at || 0)) e.proyecto = p;
   });
+  // Etapa por unidad (igual que en Clientes): Declinado; Cliente si todos sus proyectos
+  // de esa unidad ya terminaron la venta; si no, Aplicado
+  Object.values(porCliente).forEach(e => {
+    Object.entries(e.porDepto || {}).forEach(([d, ps]) => {
+      const etapa = e.c.macro_estado === 'Declinado' ? 'declinado'
+        : (ps.length && ps.every(p => isProjectFinished(p, db)) ? 'cliente' : 'aplicado');
+      e.combos.add(`${d}::${etapa}`);
+    });
+  });
+  const tieneProyecto = (e, d) => e.combos.has(`${d}::cliente`) || e.combos.has(`${d}::aplicado`) || e.combos.has(`${d}::declinado`);
   myClients.forEach(c => {
     const addr = getAddress(c);
     if (!addr) return;
@@ -248,10 +258,10 @@ export async function renderMiMapa() {
     if (!deptStr) deptStr = String(c.empresa || c.departamento || '').toLowerCase();
     const ds = ['solar', 'water', 'home'].filter(k => deptStr.includes(k));
     if (!ds.length) ds.push('otro');
-    const e = porCliente[c.id] || (porCliente[c.id] = { c, address: addr, combos: new Set(), depts: new Set(), proyecto: null });
+    const e = porCliente[c.id] || (porCliente[c.id] = { c, address: addr, combos: new Set(), depts: new Set(), proyecto: null, porDepto: {} });
     ds.forEach(d => {
       e.depts.add(d);
-      if (!e.combos.has(`${d}::cliente`) && !e.combos.has(`${d}::declinado`)) {
+      if (!tieneProyecto(e, d)) {
         e.combos.add(`${d}::${c.macro_estado === 'Declinado' ? 'declinado' : 'prospecto'}`);
       }
     });
@@ -298,7 +308,7 @@ export async function renderMiMapa() {
   const estatusDe = (e) => {
     const ss = [...e.combos].filter(k => estado.depto === 'todos' || k.startsWith(estado.depto + '::')).map(k => k.split('::')[1]);
     if (estado.estatus !== 'todos' && ss.includes(estado.estatus)) return estado.estatus;
-    return ss.includes('cliente') ? 'cliente' : ss.includes('prospecto') ? 'prospecto' : (ss[0] || 'prospecto');
+    return ['cliente', 'aplicado', 'prospecto', 'declinado'].find(k => ss.includes(k)) || 'prospecto';
   };
   const colorDe = (e) => {
     const d = estado.depto !== 'todos' ? estado.depto : [...e.depts].find(x => x !== 'otro');
@@ -310,22 +320,22 @@ export async function renderMiMapa() {
     const okVend = (e) => { if (estado.vend === 'todos') return true; const vs = vendedoresDe(e.c); return estado.vend === 'sin' ? !vs.length : vs.includes(estado.vend); };
     const base = entradas.filter(okVend);
     const enDepto = base.filter(e => estado.depto === 'todos' || e.depts.has(estado.depto));
-    const nEst = (k) => k === 'todos' ? enDepto.length : enDepto.filter(e => [...e.combos].some(x => x.endsWith('::' + k) && (estado.depto === 'todos' || x.startsWith(estado.depto + '::')))).length;
+    const nEst = (k) => enDepto.filter(e => [...e.combos].some(x => x.endsWith('::' + k) && (estado.depto === 'todos' || x.startsWith(estado.depto + '::')))).length;
     document.getElementById('mm-estados').innerHTML = STATUSES.map(s => `
       <button class="mm-chip ${estado.estatus === s.key ? 'on' : ''}" data-est="${s.key}" style="--c:${s.color}">
-        ${s.key !== 'todos' ? '<span class="mm-dot"></span>' : ''}${s.label} <b>${nEst(s.key)}</b></button>`).join('');
-    const nDep = (k) => k === 'todos' ? base.length : base.filter(e => e.depts.has(k)).length;
+        <span class="mm-dot"></span>${s.label} <b>${nEst(s.key)}</b></button>`).join('');
+    const nDep = (k) => base.filter(e => e.depts.has(k)).length;
     document.getElementById('mm-deptos').innerHTML = DEPTS.map(d => `
       <button class="mm-chip ${estado.depto === d.key ? 'on' : ''}" data-dep="${d.key}" style="--c:${d.color}">
-        ${d.key !== 'todos' ? '<span class="mm-dot"></span>' : ''}${d.label} <b>${nDep(d.key)}</b></button>`).join('');
+        <span class="mm-dot"></span>${d.label} <b>${nDep(d.key)}</b></button>`).join('');
   };
   document.getElementById('mm-estados').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-est]'); if (!b) return;
-    estado.estatus = b.dataset.est; refrescar(true);
+    estado.estatus = estado.estatus === b.dataset.est ? 'todos' : b.dataset.est; refrescar(true);
   });
   document.getElementById('mm-deptos').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-dep]'); if (!b) return;
-    estado.depto = b.dataset.dep; refrescar(true);
+    estado.depto = estado.depto === b.dataset.dep ? 'todos' : b.dataset.dep; refrescar(true);
   });
   let tQ = null;
   document.getElementById('mm-q').addEventListener('input', (ev) => {
@@ -398,7 +408,7 @@ export async function renderMiMapa() {
       return `<div class="mm-item ${estado.sel === e ? 'sel' : ''}" data-id="${esc(e.c.id)}">
         <div class="mm-av" style="--c:${colorDe(e)}">${esc(iniciales(e.c))}</div>
         <div class="mm-txt"><b>${esc(`${e.c.nombre || 'Cliente'} ${e.c.apellido || ''}`.trim())}</b><span>${esc(e.address)}</span></div>
-        <span class="mm-est" style="--c:${st.color}">${st.label.replace(/s$/, '')}</span>
+        <span class="mm-est" style="--c:${st.color}">${st.label}</span>
       </div>`;
     }).join('') + (vis.length > 400 ? `<div class="mm-vacio">Mostrando 400 de ${vis.length}. Usa el buscador para encontrar más.</div>` : '');
   };
@@ -483,7 +493,7 @@ export async function renderMiMapa() {
         <div class="mm-av" style="--c:${colorDe(e)};width:44px;height:44px;">${esc(iniciales(c))}</div>
         <div style="flex:1;min-width:0;">
           <div style="font-size:.98rem;font-weight:900;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(`${c.nombre || 'Cliente'} ${c.apellido || ''}`.trim())}</div>
-          <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;">${deptBadges}<span class="mm-est" style="--c:${st.color}">${st.label.replace(/s$/, '')}</span></div>
+          <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;">${deptBadges}<span class="mm-est" style="--c:${st.color}">${st.label}</span></div>
         </div>
         <button id="mm-cerrar" aria-label="Cerrar" style="background:var(--surface-alt);border:none;border-radius:50%;width:30px;height:30px;min-width:30px;cursor:pointer;color:var(--text-muted);font-size:1.1rem;">&times;</button>
       </div>
@@ -492,14 +502,12 @@ export async function renderMiMapa() {
         <span><i class="fa-solid fa-phone" style="width:16px;color:var(--text-muted)"></i> ${esc(c.telefono || 'Sin teléfono')}</span>
       </div>
       <div class="mm-acciones">
-        <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#22c55e" href="tel:${tel}"><i class="fa-solid fa-phone"></i>Llamar</a>
         <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#25d366" href="https://wa.me/${telWhatsApp(c.telefono)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a>
         <a class="mm-acc" style="--c:#0ea5e9" href="${ruta}" target="_blank" rel="noopener"><i class="fa-solid fa-route"></i>Cómo llegar</a>
         <button class="mm-acc" style="--c:#a855f7" id="mm-abrir"><i class="fa-solid fa-id-card"></i>Ver ficha</button>
       </div>
       <div class="mm-extra">
-        <button id="mm-3d" style="--c:#a855f7"><i class="fa-solid fa-cube"></i> <span>Ver en 3D</span></button>
-        <button id="mm-fachada" style="--c:#f59e0b"><i class="fa-solid fa-street-view"></i> <span>Fachada</span></button>
+        <button id="mm-fachada" style="--c:#f59e0b"><i class="fa-solid fa-street-view"></i> <span>Ver fachada</span></button>
         <button id="mm-solar" style="--c:#eab308"><i class="fa-solid fa-solar-panel"></i> <span>Potencial solar</span></button>
       </div>
       <label style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);display:block;margin-bottom:5px;"><i class="fa-solid fa-file-pen"></i> Nota de campo</label>
@@ -510,7 +518,6 @@ export async function renderMiMapa() {
     ficha.style.animation = 'none'; void ficha.offsetHeight; ficha.style.animation = '';
 
     ficha.querySelector('#mm-cerrar').onclick = cerrarFicha;
-    ficha.querySelector('#mm-3d').onclick = () => abrir3D(e);
     ficha.querySelector('#mm-fachada').onclick = () => abrirFachada(e);
     ficha.querySelector('#mm-solar').onclick = () => abrirSolar(e);
     ficha.querySelector('#mm-abrir').onclick = () => {
@@ -536,8 +543,8 @@ export async function renderMiMapa() {
     };
   }
 
-  // ── Ventana a pantalla completa (3D y fachada) ──
-  // El 3D y Street View solo se cargan al pulsar el botón y se destruyen al cerrar (no generan costo después).
+  // ── Ventana a pantalla completa (fachada y potencial solar) ──
+  // Street View y el potencial solar solo se cargan al pulsar el botón y se destruyen al cerrar (no generan costo después).
   function abrirModal(titulo, sub) {
     cerrarModal();
     const m = document.createElement('div');
@@ -557,36 +564,6 @@ export async function renderMiMapa() {
   }
   const mensaje = (cuerpo, html) => { cuerpo.innerHTML = `<div class="mm-modal-msg"><span>${html}</span></div>`; };
   const nombreDe = (c) => `${c.nombre || 'Cliente'} ${c.apellido || ''}`.trim();
-
-  async function abrir3D(e) {
-    const cuerpo = abrirModal(nombreDe(e.c), 'Vista 3D · ' + e.address);
-    const centro = { lat: e.lat, lng: e.lng, altitude: 0 };
-    try {
-      const lib = await google.maps.importLibrary('maps3d');
-      if (!document.getElementById('mm-modal') || !lib || !lib.Map3DElement) {
-        if (document.getElementById('mm-modal')) mensaje(cuerpo, 'La vista 3D no está disponible por ahora.');
-        return;
-      }
-      const m3 = new lib.Map3DElement({ center: centro, range: 320, tilt: 62, heading: 0 });
-      try { m3.mode = 'HYBRID'; } catch (err) { /* versiones sin "mode" */ }
-      cuerpo.innerHTML = '';
-      cuerpo.appendChild(m3);
-      if (lib.Marker3DElement) {
-        try {
-          const pin = new lib.Marker3DElement({ position: { lat: e.lat, lng: e.lng, altitude: 25 }, altitudeMode: 'RELATIVE_TO_GROUND', extruded: true, label: nombreDe(e.c) });
-          m3.appendChild(pin);
-        } catch (err) { /* sin marcador 3D */ }
-      }
-      // Vuelo alrededor de la casa (una vuelta lenta)
-      setTimeout(() => {
-        if (!m3.isConnected || typeof m3.flyCameraAround !== 'function') return;
-        m3.flyCameraAround({ camera: { center: centro, tilt: 62, range: 320, heading: 0 }, durationMillis: 45000, rounds: 1 });
-      }, 2500);
-    } catch (err) {
-      console.warn('[Mi Mapa] 3D no disponible:', err);
-      if (document.getElementById('mm-modal')) mensaje(cuerpo, 'No se pudo cargar la vista 3D.<br><small>Puede que se haya alcanzado el límite diario o que la zona no tenga 3D.</small>');
-    }
-  }
 
   function abrirFachada(e) {
     const cuerpo = abrirModal(nombreDe(e.c), 'Fachada · ' + e.address);
@@ -808,7 +785,6 @@ export async function renderMiMapa() {
         ${sv.descripcion ? `<span><i class="fa-solid fa-note-sticky" style="width:16px;color:var(--text-muted)"></i> ${esc(sv.descripcion)}</span>` : ''}
       </div>
       <div class="mm-acciones">
-        <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#22c55e" href="tel:${tel}"><i class="fa-solid fa-phone"></i>Llamar</a>
         <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#25d366" href="https://wa.me/${telWhatsApp(c.telefono)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a>
         <a class="mm-acc" style="--c:#0ea5e9" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.direccion)}" target="_blank" rel="noopener"><i class="fa-solid fa-route"></i>Cómo llegar</a>
         <button class="mm-acc" style="--c:#0d9488" id="mm-ir-serv"><i class="fa-solid fa-screwdriver-wrench"></i>Servicio</button>
