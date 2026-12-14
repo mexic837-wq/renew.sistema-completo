@@ -350,7 +350,10 @@
         estado.reubicar = function () { ubicar(ov, target); };
         window.addEventListener('resize', estado.reubicar);
 
-        var intentar = function () { if (estado.listoMin && estado.quieto) ocultar(estado); };
+        // manual: además espera a que quien lo pidió avise con RenewSkeleton.liberar(estado)
+        estado.manual = !!opciones.manual;
+        var intentar = function () { if (estado.listoMin && estado.quieto && (!estado.manual || estado.liberado)) ocultar(estado); };
+        estado.intentar = intentar;
         var marcarCambio = function () {
             estado.quieto = false;
             clearTimeout(estado.quiet);
@@ -369,5 +372,11 @@
         return estado;
     }
 
-    window.RenewSkeleton = { show: show, hide: function () { ocultar(actual); } };
+    function liberar(estado) {
+        if (!estado || estado.cerrado) return;
+        estado.liberado = true;
+        if (estado.intentar) estado.intentar();
+    }
+
+    window.RenewSkeleton = { show: show, hide: function () { ocultar(actual); }, liberar: liberar };
 })();

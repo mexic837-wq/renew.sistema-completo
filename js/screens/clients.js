@@ -361,16 +361,38 @@ export async function renderClients() {
 
 // ── Render client/prospect list ──────────────────────────────
 // Skeleton loading al cambiar de pestaña (Prospecto, Cliente, Cerrado, Declinado, Kanban) o de unidad
+let _skeletonClientes = null;
 function _skeletonLista(container, tab) {
   if (!container || !window.RenewSkeleton) return;
-  window.RenewSkeleton.show(container, tab === 'kanban' ? 'kanban' : 'list', {
+  // manual: no se quita solo; lo quita _renderList cuando ya pintó la pestaña correcta
+  _skeletonClientes = window.RenewSkeleton.show(container, tab === 'kanban' ? 'kanban' : 'list', {
     clave: 'clients-tab:' + tab,
+    manual: true,
+    maxMs: 15000,
     revisar: () => currentClientsTab === tab && !!document.querySelector('#screen-clients.active')
   });
 }
+function _liberarSkeletonLista() {
+  if (_skeletonClientes && window.RenewSkeleton?.liberar) window.RenewSkeleton.liberar(_skeletonClientes);
+  _skeletonClientes = null;
+}
 
+// Cada cambio de pestaña o filtro tiene su turno: si el usuario cambia otra vez antes de que
+// lleguen los datos, la carga vieja se descarta (no pinta clientes de la pestaña anterior)
+// y el skeleton sigue hasta que la lista correcta está pintada.
+let _turnoLista = 0;
 async function _renderList(user, container) {
+  const turno = ++_turnoLista;
+  try {
+    await _renderListaTurno(user, container, () => turno === _turnoLista);
+  } finally {
+    if (turno === _turnoLista) _liberarSkeletonLista();
+  }
+}
+
+async function _renderListaTurno(user, container, vigente) {
   const todosClientes = await getClientesMaestro(true);
+  if (!vigente()) return;
   const db = getDB();
 
   // Sync user profile from DB to get latest permissions/equipo_ids
