@@ -430,6 +430,7 @@ export async function renderDashboard() {
     </div>
 
     <div id="tab-inicio" class="dash-tab-content">
+      <div id="dash-aviso-pago"></div>
       <div id="dash-tools-grid" class="tool-list mobile-only"></div>
       
       <!-- DESKTOP WELCOME PRESENTATION -->
@@ -555,6 +556,8 @@ export async function renderDashboard() {
 
   _buildPipelineChips(user, activeUnit);
   _renderToolsForPipeline(user, activeUnit);
+  // Aviso de información pendiente (W-9, carnet, contrato, Zelle/banco...) solo para quien le falta algo
+  window.renewAvisoPago?.(document.getElementById('dash-aviso-pago'));
 
   // Animación de bienvenida: el logo se forma con partículas (solo escritorio, donde se ve la tarjeta)
   let logoAnim = null;

@@ -8113,6 +8113,7 @@ function faltantesPagoUsr(u) {
     if (!ll(u.contacto_emergencia_nombre) || !ll(u.tel_emergencia)) f.push('Contacto de emergencia');
     if (String(u.w9_url || u.w9Url || '').length <= 5) f.push('W-9');
     if (String(u.carnet_url || u.carnetUrl || '').length <= 5) f.push('Carnet');
+    if (String(u.contrato_url || u.contratoUrl || '').length <= 5) f.push('Contrato');
     return f;
 }
 window.faltantesPagoUsr = faltantesPagoUsr;

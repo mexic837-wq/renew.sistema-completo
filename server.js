@@ -110,7 +110,7 @@ const CAMPOS_PRIVADOS_USUARIO = ['direccion', 'tel_emergencia', 'contacto_emerge
     'banco_nombre', 'banco_cuenta', 'banco_ruta', 'w9_url', 'w9Url', 'carnet_url', 'carnetUrl', 'contrato_url', 'contratoUrl'];
 // Lo que el trabajador llena una sola vez desde el portal (después solo Admin/CEO lo cambian)
 const CAMPOS_PAGO_USUARIO = ['direccion', 'tel_emergencia', 'contacto_emergencia_nombre', 'zelle_nombre', 'zelle_cuenta', 'zelle_tel',
-    'banco_nombre', 'banco_cuenta', 'banco_ruta', 'w9_url', 'carnet_url', 'datos_pago_enviado_at'];
+    'banco_nombre', 'banco_cuenta', 'banco_ruta', 'w9_url', 'carnet_url', 'contrato_url', 'datos_pago_enviado_at'];
 const ROLES_VEN_PRIVADOS = /\b(admin|administrador|ceo|rrhh)\b/;
 function veDatosPrivados(sesion, u) {
     return !!sesion && (ROLES_VEN_PRIVADOS.test(rolesTexto(sesion)) || String(sesion.id) === String(u && u.id));
@@ -219,6 +219,7 @@ function faltantesPago(u) {
     if (!_lleno(u.contacto_emergencia_nombre) || !_lleno(u.tel_emergencia)) f.push('emergencia');
     if (String(u.w9_url || u.w9Url || '').length <= 5) f.push('w9');
     if (String(u.carnet_url || u.carnetUrl || '').length <= 5) f.push('carnet');
+    if (String(u.contrato_url || u.contratoUrl || '').length <= 5) f.push('contrato');
     return f;
 }
 
@@ -260,12 +261,13 @@ app.post('/api/mi-perfil/pago', requiereSesion(), async (req, res) => {
         }
         if (faltan.includes('w9')) { const v = url('w9_url'); if (v) cambios.w9_url = v; else sinLlenar.push('W-9'); }
         if (faltan.includes('carnet')) { const v = url('carnet_url'); if (v) cambios.carnet_url = v; else sinLlenar.push('carnet / ID'); }
+        if (faltan.includes('contrato')) { const v = url('contrato_url'); if (v) cambios.contrato_url = v; else sinLlenar.push('contrato'); }
         if (sinLlenar.length) return res.status(400).json({ error: 'Falta: ' + sinLlenar.join(', ') });
 
         if ('datos_pago_enviado_at' in u) cambios.datos_pago_enviado_at = new Date().toISOString();
         // Con W-9, carnet y contrato completos pasa a Capacitación (igual que al subirlos en Renew OS)
         const w9 = cambios.w9_url || u.w9_url, carnet = cambios.carnet_url || u.carnet_url;
-        if (String(w9 || '').length > 5 && String(carnet || '').length > 5 && String(u.contrato_url || '').length > 5
+        if (String(w9 || '').length > 5 && String(carnet || '').length > 5 && String(cambios.contrato_url || u.contrato_url || '').length > 5
             && ['Inscrito', 'Faltan Documentos', ''].includes(u.estatus_rrhh || '')) cambios.estatus_rrhh = 'Capacitacion';
 
         const { error: uErr } = await supabase.from('usuarios').update(cambios).eq('id', u.id);

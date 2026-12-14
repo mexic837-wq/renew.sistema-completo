@@ -58,6 +58,18 @@ function estilos() {
   #dp-caja .dp-luego{background:var(--surface-alt);color:var(--text-secondary)}
   #dp-caja .dp-enviar{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;box-shadow:var(--shadow-fab)}
   #dp-caja .dp-btn:disabled{opacity:.6;cursor:not-allowed}
+  .dp-aviso{width:100%;max-width:1400px;box-sizing:border-box;margin:4px auto 14px;display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:18px;cursor:pointer;text-align:left;
+    background:linear-gradient(135deg,rgba(245,158,11,.10),rgba(245,158,11,.04));border:1px solid rgba(245,158,11,.30);color:var(--text-primary);font:inherit;transition:var(--transition);animation:dpUp .45s cubic-bezier(.4,0,.2,1) both}
+  .dp-aviso:hover{border-color:rgba(245,158,11,.55);transform:translateY(-1px);box-shadow:0 8px 24px rgba(245,158,11,.14)}
+  .dp-aviso .dp-av-ico{width:40px;height:40px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(245,158,11,.16);color:#d97706;font-size:17px;position:relative}
+  .dp-aviso .dp-av-ico::after{content:'';position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#f59e0b;box-shadow:0 0 0 0 rgba(245,158,11,.6);animation:dpPulso 1.8s infinite}
+  @keyframes dpPulso{0%{box-shadow:0 0 0 0 rgba(245,158,11,.55)}70%{box-shadow:0 0 0 9px rgba(245,158,11,0)}100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}}
+  .dp-aviso .dp-av-txt{flex:1;min-width:0}
+  .dp-aviso b{display:block;font-size:14px;font-weight:800}
+  .dp-aviso small{display:block;font-size:12.5px;color:var(--text-secondary);margin-top:2px;overflow:hidden;text-overflow:ellipsis}
+  .dp-aviso .dp-av-ir{flex:none;font-size:12px;font-weight:800;color:#d97706;display:flex;align-items:center;gap:6px;white-space:nowrap}
+  @media(max-width:600px){.dp-aviso .dp-av-ir span{display:none}}
+  @keyframes dpUp{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
   `;
   document.head.appendChild(st);
 }
@@ -108,8 +120,9 @@ function mostrar(nombre, faltan) {
   if (abierta) return;
   abierta = true;
   const pide = (k) => faltan.includes(k);
-  const docs = { w9_url: '', carnet_url: '' };
+  const docs = { w9_url: '', carnet_url: '', contrato_url: '' };
   let metodo = 'zelle';
+  const nDocs = ['w9', 'carnet', 'contrato'].filter(pide).length;
 
   const fondo = armarFondo(`
     <div class="dp-cab">
@@ -149,11 +162,12 @@ function mostrar(nombre, faltan) {
         <div><label>${T('Teléfono', 'Phone')}</label><input type="tel" id="dp-tel_emergencia"></div>
       </div>` : ''}
 
-      ${pide('w9') || pide('carnet') ? `
+      ${nDocs ? `
       <div class="dp-sec"><i class="fa-solid fa-folder-open"></i> ${T('Documentos (PDF o foto)', 'Documents (PDF or photo)')}</div>
-      <div class="${pide('w9') && pide('carnet') ? 'dp-grid' : ''}">
+      <div class="${nDocs === 3 ? 'dp-grid3' : nDocs === 2 ? 'dp-grid' : ''}">
         ${pide('w9') ? `<div class="dp-doc" data-doc="w9_url"><i class="fa-solid fa-file-invoice"></i><span>${T('Subir W-9', 'Upload W-9')}</span></div>` : ''}
         ${pide('carnet') ? `<div class="dp-doc" data-doc="carnet_url"><i class="fa-solid fa-id-card"></i><span>${T('Subir carnet / ID', 'Upload ID')}</span></div>` : ''}
+        ${pide('contrato') ? `<div class="dp-doc" data-doc="contrato_url"><i class="fa-solid fa-file-signature"></i><span>${T('Subir contrato firmado', 'Upload signed contract')}</span></div>` : ''}
       </div>
       <input type="file" id="dp-archivo" accept=".pdf,image/*" hidden>
       ${pide('w9') ? `<div class="dp-nota">${T(`¿No tienes el W-9? <a href="${W9_IRS}" target="_blank" rel="noopener">Descárgalo aquí</a>, llénalo y súbelo (también sirve una foto clara).`,
@@ -232,6 +246,7 @@ function mostrar(nombre, faltan) {
     }
     if (pide('w9')) { datos.w9_url = docs.w9_url; if (!datos.w9_url) falta.push('W-9'); }
     if (pide('carnet')) { datos.carnet_url = docs.carnet_url; if (!datos.carnet_url) falta.push(T('carnet / ID', 'ID')); }
+    if (pide('contrato')) { datos.contrato_url = docs.contrato_url; if (!datos.contrato_url) falta.push(T('contrato', 'contract')); }
     if (falta.length) return error(T('Falta: ', 'Missing: ') + falta.join(', '));
     if (!confirm(T('¿Confirmas que todo está correcto? Después solo administración podrá cambiarlo.',
                    'Is everything correct? After this only the office can change it.'))) return;
@@ -244,6 +259,8 @@ function mostrar(nombre, faltan) {
       const j = await r.json().catch(() => ({}));
       if (!r.ok && r.status !== 409) throw new Error(j.error || 'Error');
       cerrar();
+      document.querySelectorAll('.dp-aviso').forEach(x => x.remove());
+      cacheFaltan = null;
       if (window.showToast) window.showToast(r.ok ? T('¡Listo! Tu información fue enviada.', 'Done! Your information was sent.') : j.error, r.ok ? 'success' : 'info');
     } catch (e) {
       error(e.message || T('No se pudo enviar. Intenta de nuevo.', 'Could not send. Try again.'));
@@ -270,6 +287,47 @@ async function revisar() {
   } catch (e) { /* sin conexión: se intenta de nuevo */ }
   finally { consultando = false; }
 }
+
+// Aviso discreto (en Inicio) para quien tiene algo pendiente. Lo que falta se pide al servidor.
+const NOMBRES = { pago: ['Zelle o banco', 'Zelle or bank'], direccion: ['dirección', 'address'], emergencia: ['contacto de emergencia', 'emergency contact'],
+                  w9: ['W-9', 'W-9'], carnet: ['carnet', 'ID'], contrato: ['contrato', 'contract'] };
+const lista = (arr) => {
+  const n = arr.map(k => T(...(NOMBRES[k] || [k, k])));
+  return n.length > 1 ? n.slice(0, -1).join(', ') + T(' y ', ' and ') + n[n.length - 1] : n.join('');
+};
+let cacheFaltan = null; // { t, j }
+async function pedirFaltan(fresco) {
+  if (!fresco && cacheFaltan && Date.now() - cacheFaltan.t < 60e3) return cacheFaltan.j;
+  const r = await fetch('/api/mi-perfil/pago');
+  if (!r.ok) return null;
+  const j = await r.json();
+  cacheFaltan = { t: Date.now(), j };
+  return j;
+}
+
+window.renewAvisoPago = async function (el) {
+  if (!el || !localStorage.getItem('rs_token')) return;
+  try {
+    const j = await pedirFaltan(false);
+    if (!j || !Array.isArray(j.faltan) || !j.faltan.length || !el.isConnected) { el.innerHTML = ''; return; }
+    estilos();
+    el.innerHTML = `
+      <button type="button" class="dp-aviso">
+        <span class="dp-av-ico"><i class="fa-solid fa-file-circle-exclamation"></i></span>
+        <span class="dp-av-txt">
+          <b>${T('Te falta completar tu información', 'Your information is incomplete')}</b>
+          <small>${T('Falta', 'Missing')}: ${esc(lista(j.faltan))} · ${T('presiona aquí para subirla', 'tap here to upload it')}</small>
+        </span>
+        <span class="dp-av-ir"><span>${T('Completar', 'Complete')}</span> <i class="fa-solid fa-arrow-right"></i></span>
+      </button>`;
+    el.querySelector('.dp-aviso').addEventListener('click', async () => {
+      const k = await pedirFaltan(true).catch(() => null);
+      if (!k || !Array.isArray(k.faltan)) return;
+      if (k.faltan.length) mostrar(k.nombre || '', k.faltan);
+      else { el.innerHTML = ''; mostrarCompleta(k.nombre || ''); }
+    });
+  } catch (e) { /* sin conexión: no se muestra */ }
+};
 
 export function iniciarEnlacePago() {
   if (window.top !== window) return; // no dentro de los formularios embebidos
