@@ -1,0 +1,90 @@
+{
+  "name": "Renew - Notificaciones generales (WhatsApp)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "notifiaciones-generales",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300],
+      "webhookId": "notifiaciones-generales"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "leftValue": "={{ !$json.body.is_admin_only && String($json.body.destinatario_telefono || '').replace(/\\D/g, '').length >= 10 }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "¿Tiene WhatsApp?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "apikey", "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const b = $('Webhook').item.json.body; let n = String(b.destinatario_telefono || '').replace(/\\D/g, ''); if (n.length === 10) n = '1' + n; const nombre = String(b.destinatario_nombre || '').split(' ')[0]; return JSON.stringify({ number: n, text: (nombre ? 'Hola ' + nombre + ' 👋\\n\\n' : '') + b.mensaje_directo + (b.link ? '\\n\\n👉 ' + b.link : '') }); })() }}",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "WhatsApp a la persona",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 200],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "apikey", "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: 'PEGA_AQUI_EL_NUMERO_O_GRUPO_DE_ADMINISTRACION', text: '🔔 ' + $('Webhook').item.json.body.mensaje_admin + ($('Webhook').item.json.body.link ? '\\n\\n👉 ' + $('Webhook').item.json.body.link : '') }) }}",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000004",
+      "name": "Aviso a Administración",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 420],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "¿Tiene WhatsApp?", "type": "main", "index": 0 }]] },
+    "¿Tiene WhatsApp?": {
+      "main": [
+        [{ "node": "WhatsApp a la persona", "type": "main", "index": 0 }],
+        [{ "node": "Aviso a Administración", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
