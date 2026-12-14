@@ -33,7 +33,7 @@ const estado = {
     datos: null, opciones: null,
 };
 
-async function api(ruta, opciones = {}) {
+export async function api(ruta, opciones = {}) {
     const r = await fetch(ruta, {
         ...opciones,
         headers: { 'Content-Type': 'application/json', ...(opciones.headers || {}) },
@@ -47,6 +47,10 @@ async function cargar() {
     estado.datos = await api('/api/servicios');
     return estado.datos;
 }
+
+export const reiniciarOpciones = () => { estado.opciones = null; };
+export { UNIDADES, VERDE, esc, fechaLarga, fechaCorta, hora, claveDia };
+const refrescador = (screen) => async () => { await cargar(); pintar(screen); };
 
 async function cargarOpciones() {
     if (!estado.opciones) estado.opciones = await api('/api/servicios/opciones');
@@ -181,7 +185,7 @@ function pintar(screen) {
         </div>`;
 
     enlazarAtras();
-    document.getElementById('srv-nuevo')?.addEventListener('click', () => abrirFormulario(screen));
+    document.getElementById('srv-nuevo')?.addEventListener('click', () => abrirFormulario(refrescador(screen)));
     screen.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { estado.tab = b.dataset.tab; pintar(screen); }));
     screen.querySelectorAll('[data-unidad]').forEach(b => b.addEventListener('click', () => { estado.unidad = b.dataset.unidad; pintar(screen); }));
     screen.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', () => { estado.vista = b.dataset.vista; pintar(screen); }));
@@ -198,7 +202,7 @@ function enlazarContenido(screen) {
     screen.querySelectorAll('[data-servicio]').forEach(el => el.addEventListener('click', (e) => {
         if (e.target.closest('a')) return; // llamadas / mapa
         const s = (estado.datos?.servicios || []).find(x => x.id === el.dataset.servicio);
-        if (s) abrirDetalle(s, screen);
+        if (s) abrirDetalle(s, refrescador(screen));
     }));
     screen.querySelectorAll('[data-mes]').forEach(b => b.addEventListener('click', () => {
         estado.mes = new Date(estado.mes.getFullYear(), estado.mes.getMonth() + Number(b.dataset.mes), 1);
@@ -346,6 +350,7 @@ function hoja(id, titulo, cuerpo) {
     document.getElementById(id)?.remove();
     const el = document.createElement('div');
     el.id = id;
+    el.className = 'srv-tema';
     el.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.55);display:flex;align-items:flex-end;justify-content:center;';
     el.innerHTML = `
         <div style="width:100%;max-width:560px;max-height:92vh;overflow-y:auto;background:var(--surface);border-radius:26px 26px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,0.25);">
@@ -370,7 +375,7 @@ const botonPrincipal = (id, html, fondo = 'linear-gradient(135deg,#14b8a6,#0f766
 /* ------------------------------------------------------------
    Detalle
    ------------------------------------------------------------ */
-function abrirDetalle(s, screen) {
+export function abrirDetalle(s, alCambiar) {
     const u = UNIDADES[s.unidad] || UNIDADES['Renew Water'];
     const hecho = s.estado === 'Realizado';
     const tel = telLimpio(s.cliente?.telefono);
@@ -419,15 +424,15 @@ function abrirDetalle(s, screen) {
         </div>`;
 
     const { el, cerrar } = hoja('srv-detalle', 'Detalle del servicio', cuerpo);
-    el.querySelector('#srv-d-realizar')?.addEventListener('click', () => { cerrar(); abrirRealizar(s, screen); });
-    el.querySelector('#srv-d-editar')?.addEventListener('click', () => { cerrar(); abrirFormulario(screen, s); });
+    el.querySelector('#srv-d-realizar')?.addEventListener('click', () => { cerrar(); abrirRealizar(s, alCambiar); });
+    el.querySelector('#srv-d-editar')?.addEventListener('click', () => { cerrar(); abrirFormulario(alCambiar, s); });
     el.querySelector('#srv-d-reabrir')?.addEventListener('click', async () => {
         if (!confirm('¿Volver a poner este servicio como pendiente?')) return;
         try {
             await api(`/api/servicios/${encodeURIComponent(s.id)}/reabrir`, { method: 'POST' });
             toast('El servicio volvió a Pendiente', 'success');
             cerrar(); estado.tab = 'Pendiente';
-            await cargar(); pintar(screen);
+            await alCambiar();
         } catch (e) { toast(e.message, 'error'); }
     });
     el.querySelector('#srv-d-eliminar')?.addEventListener('click', async () => {
@@ -436,7 +441,7 @@ function abrirDetalle(s, screen) {
             await api(`/api/servicios/${encodeURIComponent(s.id)}`, { method: 'DELETE' });
             toast('Servicio eliminado', 'success');
             cerrar();
-            await cargar(); pintar(screen);
+            await alCambiar();
         } catch (e) { toast(e.message, 'error'); }
     });
 }
@@ -444,7 +449,7 @@ function abrirDetalle(s, screen) {
 /* ------------------------------------------------------------
    Nuevo / Editar
    ------------------------------------------------------------ */
-async function abrirFormulario(screen, servicio = null) {
+export async function abrirFormulario(alCambiar, servicio = null) {
     let opc;
     try {
         opc = await cargarOpciones();
@@ -586,7 +591,7 @@ async function abrirFormulario(screen, servicio = null) {
             }
             cerrar();
             estado.tab = 'Pendiente';
-            await cargar(); pintar(screen);
+            await alCambiar();
         } catch (e) {
             toast(e.message, 'error');
             btn.disabled = false;
@@ -598,7 +603,7 @@ async function abrirFormulario(screen, servicio = null) {
 /* ------------------------------------------------------------
    Marcar como realizado (trabajo, notas, fotos, firma)
    ------------------------------------------------------------ */
-function abrirRealizar(s, screen) {
+export function abrirRealizar(s, alCambiar) {
     const cuerpo = `
         <p style="font-size:0.82rem;color:var(--text-muted);margin:-6px 0 14px;font-weight:700;">${esc(s.cliente?.nombre || '')} · ${esc(s.tipo)}</p>
         <div style="margin-bottom:14px;">
@@ -680,7 +685,7 @@ function abrirRealizar(s, screen) {
             toast('Servicio marcado como realizado', 'success');
             cerrar();
             estado.tab = 'Realizado';
-            await cargar(); pintar(screen);
+            await alCambiar();
         } catch (e) {
             toast(e.message || 'Error al guardar', 'error');
             btn.disabled = false;

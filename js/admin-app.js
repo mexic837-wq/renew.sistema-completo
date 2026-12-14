@@ -367,6 +367,12 @@ window.adminBulkDeletePartners = async () => {
 window.handleGlobalAdd = async () => {
     const curView = state.activeView;
     console.log("handleGlobalAdd for view:", curView);
+
+    if (curView === 'servicios') {
+        const m = await import('./admin-servicios.js?v=1');
+        m.nuevoServicioAdmin(UI.canvas);
+        return;
+    }
     
     if (curView === 'roles') {
         if (typeof window.editAdminRole === 'function') window.editAdminRole(null);
@@ -3269,7 +3275,8 @@ window.renderView = async function renderView() {
       'calendario': 'Comercial',
       'marketing': 'Comercial',
       'whatsapp': 'Comercial',
-      'academia': 'Operaciones'
+      'academia': 'Operaciones',
+      'servicios': 'Operaciones'
     };
     viewBreadcrumb.textContent = sectionNames[state.activeView] || 'General';
   }
@@ -3830,6 +3837,12 @@ window.renderView = async function renderView() {
     if (UI.viewDesc) UI.viewDesc.textContent = "Centro de RRHH - Gestión de Talento y Onboarding";
     setGlobalButton(true, '<i class="fa-solid fa-user-tie"></i> Add Collaborator'); 
     await renderHRHub();
+  } else if (state.activeView === 'servicios') {
+    if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-screwdriver-wrench text-tealAccent"></i> Servicios';
+    if (UI.viewDesc) UI.viewDesc.textContent = 'Mantenimientos de Renew Water y Renew Solar, sincronizados con Google Calendar.';
+    setGlobalButton(true, '<i class="fa-solid fa-plus"></i> Nuevo servicio');
+    const mServ = await import('./admin-servicios.js?v=1');
+    await mServ.renderServiciosAdmin(UI.canvas);
   } else if (state.activeView === 'mapa-admin') {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-map-location-dot text-tealAccent"></i> Mapa Clientes';
     if (UI.viewDesc) UI.viewDesc.textContent = 'Ubicaci\u00f3n global de todos los clientes en Renew OS.';

@@ -50,7 +50,7 @@ import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion
 import { renderPlantillaPozo } from './screens/plantillaPozo.js';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js'; // RRHH Adelantos
-import { renderServicios } from './screens/servicios.js?v=1'; // Mantenimientos
+import { renderServicios } from './screens/servicios.js?v=2'; // Mantenimientos
 import { _renderToolsForPipeline } from './screens/dashboard.js?v=16';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';
