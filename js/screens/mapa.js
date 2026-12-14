@@ -71,27 +71,33 @@ function asegurarEstilos() {
   .mm-buscar i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:.85rem;pointer-events:none;}
   .mm-buscar input{width:100%;box-sizing:border-box;padding:11px 14px 11px 40px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-primary);font-size:.82rem;font-weight:600;outline:none;}
   .mm-buscar input:focus{border-color:var(--primary);}
-  .mm-layout{display:flex;flex-direction:column-reverse;gap:14px;}
-  .mm-lista{background:var(--surface);border:1px solid var(--border);border-radius:20px;display:flex;flex-direction:column;overflow:hidden;max-height:55vh;}
-  .mm-lista-cab{padding:12px 16px;border-bottom:1px solid var(--border);font-size:.7rem;font-weight:900;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);display:flex;justify-content:space-between;}
+  /* Lista flotante sobre el mapa: en celular es un panel que sube desde abajo; en escritorio, un panel a la izquierda */
+  .mm-lista{position:absolute;left:0;right:0;bottom:0;z-index:6;height:46%;background:var(--surface);border-top:1px solid var(--border);border-radius:20px 20px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -8px 30px rgba(0,0,0,.18);transition:height .22s ease,transform .22s ease;}
+  .mm-asa{display:none;}
+  .mm-lista-cab{padding:8px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;}
+  .mm-plegar{flex-shrink:0;width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text-muted);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .2s;}
+  .mm-plegar i{transform:rotate(90deg);}
+  .lista-off .mm-lista{height:52px;}
+  .lista-off .mm-plegar i{transform:rotate(-90deg);}
+  .mm-abrir-lista{display:none;}
   .mm-lista-items{overflow-y:auto;flex:1;}
-  .mm-item{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;}
+  .mm-item{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;}
   .mm-item:last-child{border-bottom:0;}
   .mm-item:hover{background:var(--surface-alt);}
   .mm-item.sel{background:color-mix(in srgb,var(--primary) 10%,transparent);}
-  .mm-av{width:38px;height:38px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.78rem;color:#fff;background:var(--c);}
+  .mm-av{width:32px;height:32px;border-radius:10px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.72rem;color:#fff;background:var(--c);}
   .mm-txt{flex:1;min-width:0;}
-  .mm-txt b{display:block;font-size:.84rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .mm-txt span{display:block;font-size:.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
+  .mm-txt b{display:block;font-size:.8rem;font-weight:800;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .mm-txt span{display:block;font-size:.68rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
   .mm-est{font-size:.58rem;font-weight:900;text-transform:uppercase;letter-spacing:.5px;padding:3px 8px;border-radius:99px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent);flex-shrink:0;}
   .mm-vacio{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:.8rem;}
-  .mm-mapa-caja{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--border);background:var(--surface);height:62vh;min-height:380px;}
+  .mm-mapa-caja{position:relative;border-radius:20px;overflow:hidden;border:1px solid var(--border);background:var(--surface);height:calc(100vh - 240px);min-height:460px;}
   #mi-mapa-container{position:absolute;inset:0;}
   .mm-vista{position:absolute;top:12px;left:12px;z-index:5;display:flex;padding:4px;gap:2px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);}
   .mm-vista button{border:0;background:transparent;color:var(--text-muted);font-weight:800;font-size:.74rem;padding:7px 12px;border-radius:9px;cursor:pointer;}
   .mm-vista button.on{background:var(--primary);color:#04201b;}
   .mm-aviso{position:absolute;left:12px;bottom:14px;z-index:5;background:rgba(15,23,42,.85);color:#fff;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px;pointer-events:none;max-width:calc(100% - 24px);}
-  .mm-ficha{display:none;position:absolute;left:12px;right:12px;bottom:12px;z-index:6;max-width:400px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35);box-sizing:border-box;animation:mmIn .18s ease both;max-height:calc(100% - 24px);overflow-y:auto;}
+  .mm-ficha{display:none;position:absolute;left:12px;right:12px;bottom:12px;z-index:8;max-width:400px;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.35);box-sizing:border-box;animation:mmIn .18s ease both;max-height:calc(100% - 24px);overflow-y:auto;}
   @keyframes mmIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
   .mm-acciones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0;}
   .mm-acc{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;border-radius:12px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-primary);font-size:.66rem;font-weight:800;text-decoration:none;cursor:pointer;}
@@ -129,9 +135,16 @@ function asegurarEstilos() {
   .mm-modal-cuerpo > *{position:absolute;inset:0;width:100%;height:100%;}
   .mm-modal-msg{display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;color:#cbd5e1;font-size:.9rem;line-height:1.5;}
   @media(min-width:768px){
-    .mm-layout{display:grid;grid-template-columns:340px 1fr;gap:16px;align-items:stretch;}
-    .mm-lista{max-height:none;height:calc(100vh - 290px);min-height:520px;}
-    .mm-mapa-caja{height:calc(100vh - 290px);min-height:520px;}
+    .mm-mapa-caja{height:calc(100vh - 250px);min-height:520px;}
+    .mm-lista{left:12px;top:12px;bottom:12px;right:auto;width:300px;height:auto;border:1px solid var(--border);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.18);}
+    .mm-plegar i{transform:none;}
+    .lista-off .mm-lista{height:auto;transform:translateX(calc(-100% - 24px));}
+    .mm-abrir-lista{display:flex;align-items:center;gap:7px;position:absolute;top:12px;left:12px;z-index:5;border:1px solid var(--border);background:var(--surface);color:var(--text-primary);font-weight:800;font-size:.74rem;padding:9px 13px;border-radius:12px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15);}
+    .mm-abrir-lista b{opacity:.65;}
+    .mm-mapa-caja:not(.lista-off) .mm-abrir-lista{display:none;}
+    .mm-vista,.mm-aviso,.mm-ficha{transition:left .22s ease;}
+    .mm-mapa-caja:not(.lista-off) .mm-vista,.mm-mapa-caja:not(.lista-off) .mm-aviso,.mm-mapa-caja:not(.lista-off) .mm-ficha{left:324px;}
+    .lista-off .mm-vista{left:130px;}
     .mm-ficha{right:auto;width:380px;}
   }`;
   document.head.appendChild(st);
@@ -159,25 +172,30 @@ export async function renderMiMapa() {
       </div>`,
     })}
     <div class="rs-body" style="padding:16px 16px 100px;">
-      <div class="mm-layout">
-        <div class="mm-lista">
-          <div class="mm-lista-cab"><div class="mm-tabs">
-            <button data-modo="clientes" class="on"><i class="fa-solid fa-users"></i> Clientes <b id="mm-n">…</b></button>
-            <button data-modo="ruta" id="mm-tab-ruta" style="display:none"><i class="fa-solid fa-route"></i> Ruta de hoy <b id="mm-nr"></b></button>
-          </div></div>
-          <div class="mm-lista-items" id="mm-items"><div class="mm-vacio"><i class="fa-solid fa-spinner fa-spin"></i> Cargando…</div></div>
-        </div>
-        <div class="mm-mapa-caja">
+      <div class="mm-mapa-caja ${localStorage.getItem('mm_lista_off') === '1' ? 'lista-off' : ''}" id="mm-caja">
           <div id="mi-mapa-container"></div>
+          <div class="mm-lista">
+            <div class="mm-lista-cab"><div class="mm-tabs">
+              <button data-modo="clientes" class="on"><i class="fa-solid fa-users"></i> Clientes <b id="mm-n">…</b></button>
+              <button data-modo="ruta" id="mm-tab-ruta" style="display:none"><i class="fa-solid fa-route"></i> Ruta de hoy <b id="mm-nr"></b></button>
+            </div><button class="mm-plegar" id="mm-plegar" title="Ocultar / mostrar lista"><i class="fa-solid fa-chevron-left"></i></button></div>
+            <div class="mm-lista-items" id="mm-items"><div class="mm-vacio"><i class="fa-solid fa-spinner fa-spin"></i> Cargando…</div></div>
+          </div>
+          <button class="mm-abrir-lista" id="mm-abrir-lista"><i class="fa-solid fa-list"></i> Lista <b id="mm-n2"></b></button>
           <div class="mm-vista" id="mm-vista">
             <button data-vista="roadmap" class="on"><i class="fa-solid fa-map"></i> Mapa</button>
             <button data-vista="hybrid"><i class="fa-solid fa-satellite"></i> Satélite</button>
           </div>
           <div class="mm-aviso" id="mm-aviso" style="display:none"></div>
           <div class="mm-ficha" id="mm-ficha"></div>
-        </div>
       </div>
     </div>`;
+
+  // Mostrar / ocultar la lista (se recuerda la preferencia)
+  const caja = document.getElementById('mm-caja');
+  const plegar = (off) => { caja.classList.toggle('lista-off', off); localStorage.setItem('mm_lista_off', off ? '1' : '0'); };
+  document.getElementById('mm-plegar').onclick = () => plegar(!caja.classList.contains('lista-off'));
+  document.getElementById('mm-abrir-lista').onclick = () => plegar(false);
 
   const mapEl = document.getElementById('mi-mapa-container');
   const itemsEl = document.getElementById('mm-items');
@@ -271,12 +289,19 @@ export async function renderMiMapa() {
   const sinDireccion = myClients.length - entradas.length;
   if (!entradas.length) {
     itemsEl.innerHTML = '<div class="mm-vacio"><i class="fa-solid fa-map-location-dot" style="font-size:2rem;opacity:.4;display:block;margin-bottom:10px;"></i>No tienes clientes con dirección registrada aún.</div>';
-    document.getElementById('mm-n').textContent = '0';
+    document.getElementById('mm-n').textContent = '0'; document.getElementById('mm-n2').textContent = '0';
   }
 
   // ── Estado de la pantalla ──
   const estado = { depto: 'todos', estatus: 'todos', q: '', sel: null, vend: 'todos', modo: 'clientes' };
   const vendedoresDe = (c) => String(c.vendedor_asignado_id || '').split(',').map(x => x.trim()).filter(Boolean);
+  const nombresUsuario = new Map((db.Usuarios || []).map(u => [String(u.id), `${u.nombre || ''} ${u.apellido || ''}`.trim()]));
+  // Representante encargado: el vendedor asignado; si no hay, el responsable
+  const representanteDe = (c) => {
+    const ids = vendedoresDe(c);
+    if (!ids.length && c.responsable_id) ids.push(String(c.responsable_id));
+    return ids.map(id => nombresUsuario.get(id)).filter(Boolean).join(', ');
+  };
 
   // Filtro por vendedor (administración y supervisores)
   if ((isAdmin || isSupervisor) && entradas.length) {
@@ -398,7 +423,7 @@ export async function renderMiMapa() {
   // ── Lista + marcadores visibles ──
   const pintarLista = () => {
     const vis = ubicadas.filter(coincide).sort((a, b) => `${a.c.nombre} ${a.c.apellido || ''}`.localeCompare(`${b.c.nombre} ${b.c.apellido || ''}`));
-    document.getElementById('mm-n').textContent = vis.length;
+    document.getElementById('mm-n').textContent = vis.length; document.getElementById('mm-n2').textContent = vis.length;
     if (!vis.length) {
       itemsEl.innerHTML = `<div class="mm-vacio">${ubicadas.length ? 'Ningún cliente coincide con el filtro.' : '<i class="fa-solid fa-spinner fa-spin"></i> Ubicando clientes…'}</div>`;
       return;
@@ -500,6 +525,7 @@ export async function renderMiMapa() {
       <div style="font-size:.78rem;color:var(--text-secondary,var(--text-muted));margin-top:10px;display:flex;flex-direction:column;gap:4px;">
         <span><i class="fa-solid fa-location-dot" style="width:16px;color:var(--text-muted)"></i> ${esc(e.address)}</span>
         <span><i class="fa-solid fa-phone" style="width:16px;color:var(--text-muted)"></i> ${esc(c.telefono || 'Sin teléfono')}</span>
+        <span><i class="fa-solid fa-user-tie" style="width:16px;color:var(--text-muted)"></i> ${representanteDe(c) ? `Representante: <b style="color:var(--text-primary)">${esc(representanteDe(c))}</b>` : 'Sin representante asignado'}</span>
       </div>
       <div class="mm-acciones">
         <a class="mm-acc ${tel ? '' : 'off'}" style="--c:#25d366" href="https://wa.me/${telWhatsApp(c.telefono)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i>WhatsApp</a>
@@ -679,6 +705,7 @@ export async function renderMiMapa() {
   })();
 
   document.querySelector('#screen-mi-mapa .mm-tabs').addEventListener('click', (ev) => {
+    if (caja.classList.contains('lista-off')) plegar(false);
     const b = ev.target.closest('[data-modo]'); if (!b || b.dataset.modo === estado.modo) return;
     document.querySelectorAll('#screen-mi-mapa .mm-tabs button').forEach(x => x.classList.toggle('on', x === b));
     if (b.dataset.modo === 'ruta') entrarRuta(); else salirRuta();
