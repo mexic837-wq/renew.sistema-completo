@@ -174,16 +174,16 @@ function renderFase1(screen, user) {
         subtitulo: `Fase 1 · Recolección · ${fecha} · Hola, ${user.nombre}`,
         icono: 'fa-headphones', color: '#00b8a0',
         derecha: chipHead(`${total} pendientes`, total > 0),
-        debajo: `<div style="position:relative;width:100%;">
+        debajo: `<div class="rs-barra"><div class="rs-barra-izq"></div><div class="rs-barra-der"><div style="position:relative;">
           <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--text-secondary);pointer-events:none;"></i>
           <input id="cc-buscar" type="search" autocomplete="off" placeholder="Buscar lead por nombre..." value="${escHtml(_ccState.busqueda)}"
             style="width:100%;box-sizing:border-box;padding:11px 14px 11px 38px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;font-weight:600;outline:none;"
             onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='var(--border)'">
-        </div>`,
+        </div></div></div>`,
       })}
 
       <!-- CARDS -->
-      <div id="cc-phase1-list" class="cc-grid"></div>
+      <div id="cc-phase1-list" class="cc-grid rs-body"></div>
     </div>
   `;
 

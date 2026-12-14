@@ -197,18 +197,21 @@ function renderGestion(screen) {
             </div>
             </div>
 
-            <div class="adl-filtros">
-
-            <div style="position:relative;margin-bottom:12px;">
-                <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.85rem;"></i>
-                <input id="adel-search" type="search" placeholder="Buscar colaborador o motivo..." autocomplete="off" value="${esc(estado.busqueda)}"
-                    style="width:100%;padding:12px 14px 12px 40px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-primary);font-size:0.85rem;font-weight:600;box-sizing:border-box;outline:none;">
-            </div>
-            <div style="display:flex;gap:8px;margin-bottom:16px;">
+            <div class="rs-barra">
+              <div class="rs-barra-izq">
+            <div style="display:flex;gap:8px;">
                 ${chip('pendientes', 'Pendientes', pendientes.length)}
                 ${chip('pagados', 'Pagados', todos.length - pendientes.length)}
                 ${chip('todos', 'Todos', todos.length)}
             </div>
+              </div>
+              <div class="rs-barra-der">
+            <div style="position:relative;">
+                <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.85rem;"></i>
+                <input id="adel-search" type="search" placeholder="Buscar colaborador o motivo..." autocomplete="off" value="${esc(estado.busqueda)}"
+                    style="width:100%;padding:12px 14px 12px 40px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-primary);font-size:0.85rem;font-weight:600;box-sizing:border-box;outline:none;">
+            </div>
+              </div>
             </div>
 
             <div id="adel-lista" class="rs-grid">

@@ -66,18 +66,13 @@ export async function renderMiEquipo() {
     ${encabezado({
       titulo: 'Mi Equipo', subtitulo: 'Compañeros de Renew Group',
       icono: 'fa-users', color: '#f59e0b',
-      debajo: `      <!-- Fila 0: Mi equipo / Todos (Manager de Venta) -->
-      <div id="team-scope-filter" style="display:none; justify-content:flex-start; padding:0 0 8px;"></div>
-
-      <!-- Fila 1: Filtro de departamento -->
-      <div id="team-dept-filter" style="display:flex; justify-content:flex-start; overflow-x:auto; gap:8px; padding:0 0 8px; scrollbar-width:none;">
-      </div>
-      
-      <!-- Fila 2: Buscador y Filtro de Sede -->
-      <div style="margin-top:4px;">
-          <div style="display:flex; gap:8px; width:100%;">
-            <div class="relative flex-1 group">
-              <div class="absolute inset-0 bg-gradient-to-r from-tealAccent/20 to-blue-500/20 rounded-2xl blur-md opacity-0 group-focus-within:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
+      debajo: `<div class="rs-barra">
+        <div class="rs-barra-izq">
+          <div id="team-scope-filter" style="display:none; justify-content:flex-start;"></div>
+          <div id="team-dept-filter" style="display:flex; justify-content:flex-start; overflow-x:auto; gap:8px; scrollbar-width:none;"></div>
+        </div>
+        <div class="rs-barra-der">
+            <div class="relative group">
               <div class="relative bg-white dark:bg-[#0B0F1A] border border-gray-200 dark:border-white/10 rounded-2xl shadow-sm focus-within:border-tealAccent focus-within:ring-1 focus-within:ring-tealAccent transition-all overflow-hidden" style="height: 100%;">
                   <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 text-sm pointer-events-none"></i>
                   <input id="team-search" type="text" placeholder="Buscar compañero..." autocomplete="off" value="${teamSearchQuery}"
@@ -87,9 +82,8 @@ export async function renderMiEquipo() {
             <select id="team-sede-filter" style="border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-primary);font-size:0.82rem;font-weight:600;padding:0 12px;outline:none; cursor:pointer;">
                ${_sedeOptionsHtml()}
             </select>
-          </div>
-      </div>
-`,
+        </div>
+      </div>`,
     })}
 
     <div class="team-container rs-body" style="padding: 24px 16px 100px;">

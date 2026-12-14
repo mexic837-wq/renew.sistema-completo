@@ -244,7 +244,7 @@ export async function renderClients() {
     // ── Search Bar ───────────────────────────────────────────
     let searchHTML = '';
     searchHTML = `
-      <div style="margin-bottom:4px;">
+      <div>
         <div style="position:relative;">
           <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.85rem;"></i>
           <input id="clients-app-search" type="text" placeholder="Buscar por nombre, teléfono o correo..." autocomplete="off"
@@ -305,11 +305,11 @@ export async function renderClients() {
     if (!searchEl) {
       searchEl = document.createElement('div');
       searchEl.id = 'clients-app-search-container';
-      searchEl.style.padding = '0 16px';
-      searchEl.style.marginBottom = '4px';
       searchEl.innerHTML = searchHTML;
-      // Insert just before the list container
-      container.parentNode.insertBefore(searchEl, container);
+      // Va en la barra de filtros del encabezado (a la derecha); si no existe, antes de la lista
+      const barraDer = document.getElementById('clients-barra-der');
+      if (barraDer) barraDer.appendChild(searchEl);
+      else { searchEl.style.padding = '0 16px'; searchEl.style.marginBottom = '4px'; container.parentNode.insertBefore(searchEl, container); }
       document.getElementById('clients-app-search')?.addEventListener('input', () => {
         _renderList(user, container);
       });

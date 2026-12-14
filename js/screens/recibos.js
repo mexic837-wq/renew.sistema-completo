@@ -39,15 +39,20 @@ export function renderMisRecibos() {
     })}
 
     <div class="rs-body" style="padding:16px 16px 100px;">
-      <!-- Search bar (Admins Only) -->
-      ${isAdmin ? `
-      <div style="position:relative;margin-bottom:14px;">
+      <!-- Barra de filtros: departamentos a la izquierda, buscador a la derecha -->
+      <div class="rs-barra">
+        <div class="rs-barra-izq">
+          <div id="recibos-dept-filter" style="display:flex; gap:8px; overflow-x:auto; scrollbar-width:none;"></div>
+        </div>
+        <div class="rs-barra-der">${isAdmin ? `
+      <div style="position:relative;">
         <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:0.85rem;"></i>
         <input id="recibos-search" type="text" placeholder="Buscar por nombre de cliente o trabajador..." autocomplete="off"
           style="width:100%;padding:11px 14px 11px 40px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-primary);font-size:0.82rem;font-weight:600;box-sizing:border-box;outline:none;"
           onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='var(--border)'">
       </div>
-      ` : ''}
+      ` : ''}</div>
+      </div>
 
       <!-- Filter tabs (Admins Only) -->
       ${isAdmin ? `
@@ -73,8 +78,6 @@ export function renderMisRecibos() {
           <button class="rscope-btn" data-scope="${k}" style="padding:7px 16px; border:none; border-radius:10px; font-size:0.78rem; font-weight:800; cursor:pointer; ${k === 'todos' ? 'background:var(--surface); color:var(--primary); box-shadow:0 1px 4px rgba(0,0,0,.08);' : 'background:transparent; color:var(--text-muted);'}">${label}</button>`).join('')}
       </div>` : ''}
 
-      <!-- Dept filters -->
-      <div id="recibos-dept-filter" style="display:flex; gap:8px; margin-bottom:16px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none;"></div>
 
 
       <!-- Receipts list -->

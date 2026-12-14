@@ -67,10 +67,10 @@ export async function renderListaPrecios() {
     ${encabezado({
       titulo: 'Lista de Precios', subtitulo: 'Renew Water · Precios según tu rango',
       icono: 'fa-tags', color: '#0ea5e9', atras: 'menu',
-      debajo: pdfUrl ? `
+      debajo: pdfUrl ? `<div class="rs-barra"><div class="rs-barra-izq"></div><div class="rs-barra-der">
         <a href="${pdfUrl}" target="_blank" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; max-width:420px; padding:10px; background:var(--primary); color:#000; border-radius:12px; text-decoration:none; font-size:0.75rem; font-weight:900; text-transform:uppercase; letter-spacing:1px; box-shadow:0 4px 15px var(--primary-glow);">
           <i class="fa-solid fa-file-pdf"></i> VER LISTA DE PRECIOS COMPLETA (PDF)
-        </a>` : '',
+        </a></div></div>` : '',
     })}
 
     <!-- Search + Filter -->
