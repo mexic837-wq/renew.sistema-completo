@@ -12138,6 +12138,7 @@ window.renderRolesBuilder = function() {
         { id: 'app_pagos', label: 'Historial de Pagos' },
         { id: 'app_ranking', label: 'Ranking / Logros' },
         { id: 'app_adelantos', label: 'Mis Adelantos' },
+        { id: 'app_servicios', label: 'Servicios (Mantenimientos)' },
         { id: 'app_precios', label: 'Lista de Precios' },
         { id: 'app_plantillas', label: 'Plantillas' },
         { id: 'app_calc', label: 'Calculadora Solar' },

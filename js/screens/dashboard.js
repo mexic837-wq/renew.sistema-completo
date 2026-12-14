@@ -807,6 +807,13 @@ export function _renderToolsForPipeline(user, activeUnit) {
       iconBg: 'rgba(14,165,233,0.12)', iconColor: '#0ea5e9',
       icon: `<i class="fa-solid fa-hand-holding-dollar"></i>`,
       action: () => window.appNavigate('mis-adelantos'), delay: '0.25s', screen: 'mis-adelantos'
+    } : null,
+    ((user.permisos && 'app_servicios' in user.permisos) ? user.permisos.app_servicios : true) ? {
+      name: 'Servicios', tag: 'Mant.',
+      gradient: 'linear-gradient(90deg,#14b8a6,#0f766e)',
+      iconBg: 'rgba(20,184,166,0.12)', iconColor: '#14b8a6',
+      icon: `<i class="fa-solid fa-screwdriver-wrench"></i>`,
+      action: () => window.appNavigate('servicios'), delay: '0.26s', screen: 'servicios'
     } : null
   ];
 

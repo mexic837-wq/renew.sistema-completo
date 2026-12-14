@@ -1316,14 +1316,14 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
         const b = req.body || {};
         const trabajo = String(b.trabajo_realizado || '').trim().slice(0, 4000);
         if (!trabajo) return res.status(400).json({ error: 'Describe el trabajo realizado' });
-        const fotos = (Array.isArray(b.fotos) ? b.fotos : []).map(String).filter(u => /^(https?:\/\/|\/uploads\/)/.test(u)).slice(0, 20);
+        const fotos = (Array.isArray(b.fotos) ? b.fotos : []).map(String).filter(u => /^(https?:\/\/|\/(?!\/))/.test(u)).slice(0, 20);
         const firma = String(b.firma_url || '');
         const cambios = {
             estado: 'Realizado',
             trabajo_realizado: trabajo,
             notas_realizado: String(b.notas_realizado || '').trim().slice(0, 4000),
             fotos,
-            firma_url: /^(https?:\/\/|\/uploads\/)/.test(firma) ? firma : null,
+            firma_url: /^(https?:\/\/|\/(?!\/))/.test(firma) ? firma : null,
             fecha_realizado: new Date().toISOString(),
             realizado_por: String(req.usuario.id),
             updated_at: new Date().toISOString(),
