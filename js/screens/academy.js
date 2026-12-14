@@ -4,6 +4,7 @@
 import { getCurrentUser } from '../app.js';
 import { getDB } from '../api.js';
 import { t } from '../i18n.js';
+import { encabezado } from '../components/encabezado.js';
 let activeAcademyDeptFilter = '';
 
 /* ============================================================
@@ -26,8 +27,12 @@ const _googleOpenUrl = (absUrl, name) => `/abrir-google.html?src=${encodeURIComp
    ============================================================ */
 const _AC_CSS = `
 .ac-root{min-height:100vh;background:var(--bg);}
-.ac-wrap{max-width:1180px;margin:0 auto;padding:36px 32px 120px;}
-@media(max-width:640px){.ac-wrap{padding:20px 16px 120px;}}
+.ac-wrap{max-width:1200px;margin:0 auto;padding:16px 40px 120px;box-sizing:border-box;}
+@media(max-width:767px){.ac-wrap{padding:16px 16px 120px;}}
+.ac-barra{flex-direction:row;align-items:center;justify-content:space-between;}
+.ac-barra .rs-barra-izq{flex:1 1 auto;align-items:flex-start;}
+.ac-barra-der{justify-content:flex-end;width:auto !important;margin-left:auto;}
+.ac-barra-der > :first-child{flex:0 0 auto;}
 .ac-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px;}
 .ac-title{font-size:1.75rem;font-weight:800;letter-spacing:-.03em;color:var(--text-primary);margin:0;line-height:1.1;}
 .ac-sub{color:var(--text-muted);font-size:.9rem;margin:6px 0 0;font-weight:500;}
@@ -122,17 +127,14 @@ const _acItem = ({ onclick = '', cls = '', attrs = '', thumb, ico, c, title, met
     </div>`;
 const _acEmpty = (text) => `<div class="ac-empty"><i class="fa-regular fa-folder-open"></i>${_escHtml(text)}</div>`;
 
-const _acHeaderHtml = (depts, active, extra = '') => `
-    <div class="ac-head">
-        <div>
-            <h1 class="ac-title">${t('academy_title')}</h1>
-            <p class="ac-sub">${t('academy_team')}</p>
-        </div>
-        <div class="ac-actions">
-            ${depts.length > 1 ? `<div class="ac-seg">${depts.map(d => `<button class="academy-dept-filter-pill ${d === active ? 'active' : ''}" data-dept="${d}">${d}</button>`).join('')}</div>` : ''}
-            ${extra}
-        </div>
-    </div>`;
+const _acHeaderHtml = (depts, active, extra = '') => {
+    const seg = depts.length > 1 ? `<div class="ac-seg">${depts.map(d => `<button class="academy-dept-filter-pill ${d === active ? 'active' : ''}" data-dept="${d}">${d}</button>`).join('')}</div>` : '';
+    return encabezado({
+        titulo: t('academy_title'), subtitulo: t('academy_team'),
+        icono: 'fa-graduation-cap', color: '#a855f7',
+        debajo: (seg || extra) ? `<div class="rs-barra ac-barra"><div class="rs-barra-izq">${seg}</div><div class="rs-barra-der ac-barra-der">${extra}</div></div>` : '',
+    });
+};
 
 const _acCatsHtml = (dept) => {
     const cap = (s) => s ? s.charAt(0) + s.slice(1).toLowerCase() : '';
@@ -423,8 +425,9 @@ export function renderAcademy() {
         </div>`;
 
     screen.innerHTML = `
-      <div id="vista-academia" class="ac-root animate-fadeIn"><div class="ac-wrap">
+      <div id="vista-academia" class="ac-root animate-fadeIn">
         ${_acHeaderHtml(depts, activeAcademyDeptFilter, newMenuHtml)}
+        <div class="ac-wrap">
 
         <div class="ac-bar" id="academy-explorer-nav">
             <div class="ac-nav">${navHtml}</div>
@@ -796,9 +799,10 @@ export function renderAcademy() {
   } else {
     // Normal User View
     screen.innerHTML = `
-      <div id="vista-academia" class="ac-root animate-fadeIn"><div class="ac-wrap">
+      <div id="vista-academia" class="ac-root animate-fadeIn">
+        ${_acHeaderHtml(depts, activeAcademyDeptFilter)}
+        <div class="ac-wrap">
         <div id="academia-menu-principal">
-          ${_acHeaderHtml(depts, activeAcademyDeptFilter)}
           <div class="ac-label">Secciones</div>
           <div class="ac-grid">${_acCatsHtml(activeAcademyDeptFilter)}</div>
         </div>
