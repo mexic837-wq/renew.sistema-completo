@@ -9,6 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
   <title>Renew Group – Portal de Ventas</title>
+  <!-- Tema guardado antes de pintar nada (evita el destello blanco de la pantalla de carga en modo oscuro) -->
+  <script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.setAttribute('data-tema','oscuro');}catch(e){}</script>
+  <style>
+    html[data-tema="oscuro"], html[data-tema="oscuro"] body { background:#000; }
+    html[data-tema="oscuro"] #preloader { background:#000 !important; }
+    html[data-tema="oscuro"] #preloader .pl-logo { background:#121212 !important; box-shadow:0 20px 40px rgba(0,223,191,0.12) !important; }
+    html[data-tema="oscuro"] #preloader .pl-spin-wrap { background:#121212 !important; box-shadow:0 4px 12px rgba(0,0,0,0.5) !important; }
+    html[data-tema="oscuro"] #preloader .pl-spin { border-color:#262626 !important; border-top-color:#00dfbf !important; }
+    html[data-tema="oscuro"] #preloader .pl-title { color:#f8fafc !important; }
+  </style>
   <script src="/js/auth-fetch.js"></script>
   <script src="/js/skeleton-loader.js?v=4"></script>
   <script src="js/security-guard.js"></script>
@@ -103,18 +113,18 @@
     style="position:fixed; inset:0; background:#f8fafc; z-index:100000; display:flex; flex-direction:column; align-items:center; justify-content:center; transition: opacity 0.5s ease, visibility 0.5s ease;">
     <div style="position:relative;">
       <div
-        style="width:100px; height:100px; border-radius:30px; background:white; display:flex; align-items:center; justify-content:center; box-shadow: 0 20px 40px rgba(0,223,191,0.15); animation: pulse-logo 2s infinite ease-in-out;">
+        class="pl-logo" style="width:100px; height:100px; border-radius:30px; background:white; display:flex; align-items:center; justify-content:center; box-shadow: 0 20px 40px rgba(0,223,191,0.15); animation: pulse-logo 2s infinite ease-in-out;">
         <img src="assets/images/renew copia logo.png" style="width:60px; height:60px; object-fit:contain;">
       </div>
       <div
-        style="position:absolute; bottom:-10px; right:-10px; width:36px; height:36px; border-radius:50%; background:white; display:flex; align-items:center; justify-content:center; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
+        class="pl-spin-wrap" style="position:absolute; bottom:-10px; right:-10px; width:36px; height:36px; border-radius:50%; background:white; display:flex; align-items:center; justify-content:center; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
         <div
-          style="width:20px; height:20px; border:3px solid #f1f5f9; border-top-color:#00dfbf; border-radius:50%; animation: spin 0.8s linear infinite;">
+          class="pl-spin" style="width:20px; height:20px; border:3px solid #f1f5f9; border-top-color:#00dfbf; border-radius:50%; animation: spin 0.8s linear infinite;">
         </div>
       </div>
     </div>
     <div style="margin-top:24px; text-align:center;">
-      <div style="font-weight:900; font-size:1.2rem; color:#0b1120; letter-spacing:-0.5px; line-height:1;">EQUIPO <span
+      <div class="pl-title" style="font-weight:900; font-size:1.2rem; color:#0b1120; letter-spacing:-0.5px; line-height:1;">EQUIPO <span
           style="color:#00dfbf;">RENEW</span></div>
       <div
         style="font-size:0.75rem; font-weight:600; color:#94a3b8; text-transform:uppercase; letter-spacing:2px; margin-top:6px;">
@@ -1208,7 +1218,7 @@
 
   <!-- ── Archivos principales de la aplicación ── -->
   <script type="module" src="./js/api.js?v=67"></script>
-  <script type="module" src="./js/app.js?v=1072"></script>
+  <script type="module" src="./js/app.js?v=1073"></script>
 
   <!-- Zadarma WebRTC -->
   <script src="https://my.zadarma.com/webphoneWebRTCWidget/v9/js/loader-phone-lib.js?sub_v=1"></script>

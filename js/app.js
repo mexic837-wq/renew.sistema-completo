@@ -976,6 +976,8 @@ function _ensureSidebarPopulated() {
 
 // ── Theme & Sidebar – registered ONCE at module level ──────
 const _applyTheme = (theme) => {
+  if (theme === 'dark') document.documentElement.setAttribute('data-tema', 'oscuro');
+  else document.documentElement.removeAttribute('data-tema');
   if (theme === 'dark') {
     document.body.classList.add('dark-theme');
     document.documentElement.classList.add('dark');
