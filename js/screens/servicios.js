@@ -14,6 +14,7 @@ const UNIDADES = {
     'Renew Solar': { corto: 'Solar', color: '#f59e0b', icono: 'fa-solar-panel' },
 };
 const VERDE = '#10b981';
+const MORADO = '#8b5cf6'; // instalaciones (orden de trabajo)
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toast = (msg, type) => import('../components/toast.js').then(m => m.showToast(msg, type)).catch(() => {});
@@ -111,6 +112,49 @@ function filtrados() {
     });
 }
 
+// Instalaciones de las órdenes de trabajo (solo en el calendario)
+function instalacionesFiltradas() {
+    const q = estado.q.trim().toLowerCase();
+    return (estado.datos?.instalaciones || []).filter(i => {
+        if (estado.unidad !== 'todas' && i.unidad !== estado.unidad) return false;
+        if (q) {
+            const txt = [i.cliente?.nombre, i.cliente?.direccion, i.cliente?.telefono, i.representante, 'instalación instalacion'].join(' ').toLowerCase();
+            if (!txt.includes(q)) return false;
+        }
+        return true;
+    });
+}
+
+function tarjetaInstalacion(i) {
+    const u = UNIDADES[i.unidad] || UNIDADES['Renew Water'];
+    const tel = telLimpio(i.cliente?.telefono);
+    return `
+        <div data-instalacion="${esc(i.id)}" style="background:var(--surface);border:1px solid var(--border);border-left:4px solid ${MORADO};border-radius:18px;padding:13px 14px;margin-bottom:10px;cursor:pointer;">
+            <div style="display:flex;align-items:flex-start;gap:12px;">
+                <div style="width:42px;height:42px;border-radius:13px;background:${MORADO}1f;color:${MORADO};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                    <i class="fa-solid fa-toolbox"></i>
+                </div>
+                <div style="flex:1;min-width:0;">
+                    <p style="font-size:0.9rem;font-weight:800;color:var(--text-primary);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(i.cliente?.nombre || 'Cliente')}</p>
+                    <p style="font-size:0.72rem;color:var(--text-muted);margin:2px 0 0;font-weight:700;"><span style="color:${MORADO};">Instalación</span> · ${u.corto}${i.representante ? ' · ' + esc(i.representante) : ''}</p>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">
+                    <p style="font-size:0.78rem;font-weight:900;color:var(--text-primary);margin:0;">${esc(i.horario || '')}</p>
+                    <p style="font-size:0.62rem;font-weight:800;color:var(--text-muted);margin:2px 0 0;">${fechaCorta(i.fecha + 'T12:00:00')}</p>
+                </div>
+            </div>
+            ${i.cliente?.direccion ? `<p style="font-size:0.74rem;color:var(--text-muted);margin:10px 0 0;line-height:1.35;"><i class="fa-solid fa-location-dot" style="width:14px;color:${MORADO};"></i> ${esc(i.cliente.direccion)}</p>` : ''}
+            ${i.instrucciones ? `<p style="font-size:0.72rem;color:var(--text-muted);margin:6px 0 0;line-height:1.35;"><i class="fa-solid fa-note-sticky" style="width:14px;"></i> ${esc(i.instrucciones)}</p>` : ''}
+            <div style="display:flex;align-items:center;gap:8px;margin-top:10px;">
+                <span style="flex:1;min-width:0;font-size:0.7rem;font-weight:800;color:${i.orden_url ? MORADO : 'var(--text-muted)'};">
+                    <i class="fa-solid fa-file-pdf" style="width:14px;"></i> ${i.orden_url ? 'Ver orden de trabajo' : 'Orden de trabajo'}
+                </span>
+                ${tel ? `<a href="tel:${tel}" aria-label="Llamar" style="width:34px;height:34px;border-radius:10px;background:rgba(13,148,136,0.12);color:#0d9488;display:flex;align-items:center;justify-content:center;text-decoration:none;"><i class="fa-solid fa-phone"></i></a>` : ''}
+                ${i.cliente?.direccion ? `<a href="${mapsUrl(i.cliente.direccion)}" target="_blank" rel="noopener" aria-label="Mapa" style="width:34px;height:34px;border-radius:10px;background:rgba(14,165,233,0.12);color:#0ea5e9;display:flex;align-items:center;justify-content:center;text-decoration:none;"><i class="fa-solid fa-map-location-dot"></i></a>` : ''}
+            </div>
+        </div>`;
+}
+
 function pintar(screen, transicion = false) {
     const todos = estado.datos?.servicios || [];
     const pendientes = todos.filter(s => s.estado === 'Pendiente');
@@ -189,6 +233,12 @@ function pintar(screen, transicion = false) {
 }
 
 function enlazarContenido(screen) {
+    screen.querySelectorAll('[data-instalacion]').forEach(el => el.addEventListener('click', (e) => {
+        if (e.target.closest('a')) return;
+        const i = (estado.datos?.instalaciones || []).find(x => x.id === el.dataset.instalacion);
+        if (i && i.orden_url) window.open(i.orden_url, '_blank', 'noopener');
+        else toast('Esta orden de trabajo no tiene PDF guardado', 'info');
+    }));
     screen.querySelectorAll('[data-servicio]').forEach(el => el.addEventListener('click', (e) => {
         if (e.target.closest('a')) return; // llamadas / mapa
         const s = (estado.datos?.servicios || []).find(x => x.id === el.dataset.servicio);
@@ -288,6 +338,12 @@ function calendario(lista) {
         if (!porDia.has(k)) porDia.set(k, []);
         porDia.get(k).push(s);
     }
+    // Instalaciones (orden de trabajo) por día
+    const instPorDia = new Map();
+    for (const i of instalacionesFiltradas()) {
+        if (!instPorDia.has(i.fecha)) instPorDia.set(i.fecha, []);
+        instPorDia.get(i.fecha).push(i);
+    }
     const primero = new Date(mes.getFullYear(), mes.getMonth(), 1);
     const offset = (primero.getDay() + 6) % 7; // lunes primero
     const diasMes = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate();
@@ -296,10 +352,12 @@ function calendario(lista) {
     for (let i = 0; i < offset; i++) celdas.push('<div></div>');
     for (let d = 1; d <= diasMes; d++) {
         const k = claveDia(new Date(mes.getFullYear(), mes.getMonth(), d));
-        const items = porDia.get(k) || [];
+        const servDia = porDia.get(k) || [];
+        const instDia = instPorDia.get(k) || [];
+        const items = [...instDia, ...servDia];
         const sel = estado.dia === k;
         const esHoy = k === hoy;
-        const puntos = items.slice(0, 3).map(s => `<span style="width:6px;height:6px;border-radius:50%;background:${s.estado === 'Realizado' ? VERDE : (UNIDADES[s.unidad]?.color || '#0d9488')};"></span>`).join('');
+        const puntos = items.slice(0, 3).map(s => `<span style="width:6px;height:6px;border-radius:50%;background:${s.fecha && !s.estado ? MORADO : s.estado === 'Realizado' ? VERDE : (UNIDADES[s.unidad]?.color || '#0d9488')};"></span>`).join('');
         celdas.push(`
             <button data-dia="${k}" style="aspect-ratio:1;max-height:64px;width:100%;border:${sel ? '2px solid #0d9488' : '1px solid transparent'};border-radius:12px;background:${sel ? 'rgba(13,148,136,0.15)' : esHoy ? 'rgba(13,148,136,0.07)' : 'transparent'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;padding:0;">
                 <span style="font-size:0.8rem;font-weight:${esHoy || items.length ? 900 : 600};color:${esHoy ? '#0d9488' : 'var(--text-primary)'};">${d}</span>
@@ -312,11 +370,16 @@ function calendario(lista) {
         return f.getFullYear() === mes.getFullYear() && f.getMonth() === mes.getMonth();
     });
     const delDia = estado.dia ? (porDia.get(estado.dia) || []) : null;
+    const instDelDia = estado.dia ? (instPorDia.get(estado.dia) || []) : [];
+    const claveMes = `${mes.getFullYear()}-${pad(mes.getMonth() + 1)}`;
+    const instDelMes = [...instPorDia.values()].flat().filter(i => i.fecha.startsWith(claveMes)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const tituloSec = (t, n, color = 'var(--text-muted)') => `<p style="font-size:0.66rem;font-weight:900;text-transform:uppercase;letter-spacing:1.2px;margin:16px 4px 8px;color:${color};">${esc(t)} <span style="opacity:.6;">· ${n}</span></p>`;
     const abajo = delDia
-        ? (delDia.length
-            ? `<p style="font-size:0.66rem;font-weight:900;text-transform:uppercase;letter-spacing:1.2px;margin:16px 4px 8px;color:var(--text-muted);">${esc(fechaLarga(estado.dia + 'T12:00:00'))}</p>${delDia.sort((a, b) => new Date(a.fecha_programada) - new Date(b.fecha_programada)).map(tarjeta).join('')}`
-            : vacio('Sin servicios este día'))
-        : listaAgrupada(delMes);
+        ? ((delDia.length || instDelDia.length)
+            ? `<p style="font-size:0.66rem;font-weight:900;text-transform:uppercase;letter-spacing:1.2px;margin:16px 4px 8px;color:var(--text-muted);">${esc(fechaLarga(estado.dia + 'T12:00:00'))}</p>${instDelDia.map(tarjetaInstalacion).join('')}${delDia.sort((a, b) => new Date(a.fecha_programada) - new Date(b.fecha_programada)).map(tarjeta).join('')}`
+            : vacio('Sin servicios ni instalaciones este día'))
+        : (instDelMes.length ? tituloSec('Instalaciones del mes', instDelMes.length, MORADO) + instDelMes.map(tarjetaInstalacion).join('') : '') +
+          (delMes.length || !instDelMes.length ? listaAgrupada(delMes) : '');
 
     return `
         <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:12px;">
@@ -329,6 +392,12 @@ function calendario(lista) {
                 ${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => `<span style="font-size:0.6rem;font-weight:900;color:var(--text-muted);">${d}</span>`).join('')}
             </div>
             <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;">${celdas.join('')}</div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:8px;font-size:0.62rem;font-weight:800;color:var(--text-muted);">
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${MORADO};"></span>Instalación</span>
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${UNIDADES['Renew Water'].color};"></span>Servicio Water</span>
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${UNIDADES['Renew Solar'].color};"></span>Servicio Solar</span>
+                <span style="display:flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:50%;background:${VERDE};"></span>Realizado</span>
+            </div>
         </div>
         ${abajo}`;
 }

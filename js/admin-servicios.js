@@ -8,7 +8,7 @@
 import {
     api, abrirDetalle, abrirFormulario, reiniciarOpciones,
     UNIDADES, VERDE, esc, fechaCorta, hora, claveDia,
-} from './screens/servicios.js?v=8';
+} from './screens/servicios.js?v=9';
 
 const estado = { filtro: 'Pendiente', unidad: 'todas', tecnico: 'todos', q: '', vista: 'tabla', datos: null };
 let calendario = null;
@@ -232,6 +232,20 @@ function pintarCalendario(cont, lista, canvas) {
             borderColor: hecho ? VERDE : u.color,
         };
     });
+    // Instalaciones según la orden de trabajo de cada cliente (todo el día, en morado)
+    const q = (estado.q || '').trim().toLowerCase();
+    (estado.datos?.instalaciones || [])
+        .filter(i => estado.unidad === 'todas' || i.unidad === estado.unidad)
+        .filter(i => !q || [i.cliente?.nombre, i.cliente?.direccion, i.representante].join(' ').toLowerCase().includes(q))
+        .forEach(i => eventos.push({
+            id: i.id,
+            title: `🔧 Instalación · ${i.cliente?.nombre || 'Cliente'}${i.horario ? ' (' + i.horario + ')' : ''}`,
+            start: i.fecha,
+            allDay: true,
+            backgroundColor: '#8b5cf6',
+            borderColor: '#8b5cf6',
+            extendedProps: { orden_url: i.orden_url || '' },
+        }));
     calendario = new window.FullCalendar.Calendar(cont.querySelector('#srv-a-cal'), {
         initialView: 'dayGridMonth',
         locale: 'es',
@@ -242,6 +256,11 @@ function pintarCalendario(cont, lista, canvas) {
         events: eventos,
         eventClick: (info) => {
             info.jsEvent.preventDefault();
+            if (String(info.event.id).startsWith('inst_')) {
+                const url = info.event.extendedProps.orden_url;
+                if (url) window.open(url, '_blank', 'noopener');
+                return;
+            }
             const s = (estado.datos?.servicios || []).find(x => x.id === info.event.id);
             if (s) abrirDetalle(s, refrescar(canvas));
         },

@@ -1212,6 +1212,55 @@ async function servDatos(body, parcial = false) {
 }
 
 // GET: lista de servicios que la sesión puede ver, con datos del cliente y técnicos
+// Fecha de instalación de la orden de trabajo ("MM/DD/YYYY" o "YYYY-MM-DD") → "YYYY-MM-DD"
+function servFechaOrden(v) {
+    const t = String(v || '').trim();
+    let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/.exec(t);
+    if (!m) return null;
+    const anio = m[3].length === 2 ? '20' + m[3] : m[3];
+    const mes = Number(m[1]), dia = Number(m[2]);
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return null;
+    return `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+
+// Instalaciones según la orden de trabajo de cada cliente (para el calendario de Servicios).
+// Las ve Admin/CEO, el representante del cliente y los técnicos.
+async function servInstalaciones(sesion) {
+    const filas = [];
+    let conFiltro = true;
+    for (let off = 0; off < 20000; off += 1000) {
+        let q = supabase.from('clientes_maestro')
+            .select(`${SERV_CAMPOS_CLIENTE}, ot:adjuntos_oficina->orden_trabajo_datos, ot_url:adjuntos_oficina->>orden_trabajo_url`);
+        if (conFiltro) q = q.not('adjuntos_oficina->orden_trabajo_datos', 'is', null);
+        const { data, error } = await q.range(off, off + 999);
+        if (error && conFiltro && off === 0) { conFiltro = false; off -= 1000; continue; } // sin filtro JSON: se filtra aquí
+        if (error) { console.warn('[SERVICIOS] instalaciones:', error.message); break; }
+        filas.push(...(data || []));
+        if (!data || data.length < 1000) break;
+    }
+    const tecnico = esTecnicoUsr(sesion);
+    return filas
+        .filter(c => tecnico || servGestiona(sesion, c))
+        .map(c => {
+            const inst = (c.ot && c.ot.instalacion) || {};
+            const fecha = servFechaOrden(inst.fechaEstimada);
+            if (!fecha) return null;
+            return {
+                id: 'inst_' + c.id,
+                fecha,
+                horario: String(inst.horario || ''),
+                instrucciones: String(inst.instruccionesEspeciales || ''),
+                unidad: /solar/i.test(c.departamento || '') ? 'Renew Solar' : 'Renew Water',
+                orden_url: c.ot_url || '',
+                representante: (c.ot && c.ot.representante) || c.vendedor_asignado_nombre || '',
+                cliente: { id: c.id, nombre: c.nombre, telefono: c.telefono, email: c.email, direccion: c.direccion },
+            };
+        })
+        .filter(Boolean);
+}
+
 app.get('/api/servicios', requiereSesion(), async (req, res) => {
     try {
         const { data: servicios, error } = await supabase.from('servicios_mantenimiento').select('*').order('fecha_programada', { ascending: true });
@@ -1226,7 +1275,10 @@ app.get('/api/servicios', requiereSesion(), async (req, res) => {
         const mapaUsr = new Map(usuarios.map(u => [String(u.id), u]));
         const resumenUsr = (id) => { const u = mapaUsr.get(String(id)); return u ? { id: u.id, nombre: nombreUsr(u), telefono: u.telefono || '' } : null; };
 
+        const instalaciones = await servInstalaciones(req.usuario).catch(e => { console.warn('[SERVICIOS] instalaciones:', e.message); return []; });
+
         res.json({
+            instalaciones,
             puedeCrear: esAdmin(req.usuario) || !esTecnicoUsr(req.usuario),
             esAdmin: esAdmin(req.usuario),
             servicios: visibles.map(s => {
