@@ -435,8 +435,8 @@ export async function renderDashboard() {
       <!-- DESKTOP WELCOME PRESENTATION -->
       <div class="desktop-only w-full">
         <style>
-          #dash-bienvenida { position: relative; overflow: hidden; margin-top: 8px; border-radius: 28px; padding: 34px 48px; min-height: 300px;
-            display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: center; gap: 24px;
+          #dash-bienvenida { position: relative; overflow: hidden; width: 100%; max-width: 1400px; box-sizing: border-box; margin: 8px auto 0; border-radius: 28px; padding: 34px 64px; min-height: 300px;
+            display: grid; grid-template-columns: minmax(0, 560px) 340px; justify-content: center; align-items: center; column-gap: clamp(32px, 6vw, 110px);
             background:
               radial-gradient(circle at 76% 50%, rgba(0,223,191,.18), transparent 52%),
               radial-gradient(circle at 96% 92%, rgba(234,212,40,.12), transparent 42%),
