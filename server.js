@@ -977,8 +977,11 @@ app.post('/api/calendar/sync', requiereSesion(), async (req, res) => {
 // SERVICIOS (mantenimientos) — tabla servicios_mantenimiento
 // Permisos:
 //   - Admin/CEO: ven y gestionan todos.
-//   - Vendedor: ve y gestiona los servicios de SUS clientes (vendedor_asignado_id).
-//   - Técnico: ve los servicios que tiene asignados y los puede marcar como realizados.
+//   - Vendedor: ve los servicios de SUS clientes; al crear/editar solo elige cliente
+//     (de los suyos o uno nuevo a mano), tipo y fecha. No asigna técnicos, no pone
+//     notas ni monto y no marca como realizado.
+//   - Técnico: ve los servicios que tiene asignados, los marca como realizados y
+//     puede cambiar el monto a cobrar.
 // Al crear/editar/borrar se sincroniza el evento en Google Calendar (mismo calendario
 // de la empresa) invitando a los técnicos, y se les avisa por WhatsApp.
 // ══════════════════════════════════════════════════════════════════════════════
@@ -995,6 +998,16 @@ const idsVendedor = (cli) => String(cli?.vendedor_asignado_id || '').split(',').
 const servGestiona = (sesion, cli) => esAdmin(sesion) || idsVendedor(cli).includes(String(sesion.id));
 const servTecnicos = (s) => (Array.isArray(s?.tecnico_ids) ? s.tecnico_ids : []).map(String);
 const servVe = (sesion, s, cli) => servGestiona(sesion, cli) || servTecnicos(s).includes(String(sesion.id));
+const servEsTecnicoDe = (sesion, s) => servTecnicos(s).includes(String(sesion.id));
+// Campos que un vendedor puede mandar al crear / editar (el resto lo pone administración)
+const SERV_CAMPOS_VENDEDOR = ['unidad', 'tipo', 'fecha_programada'];
+const servSoloCampos = (body, campos) => Object.fromEntries(Object.entries(body || {}).filter(([k]) => campos.includes(k)));
+function servMonto(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
+    const n = Number(String(v).replace(/[$,\s]/g, ''));
+    if (!isFinite(n) || n < 0 || n > 1000000) throw new Error('El monto a cobrar no es válido');
+    return Math.round(n * 100) / 100;
+}
 const nombreUsr = (u) => `${u?.nombre || ''} ${u?.apellido || ''}`.trim();
 
 function servFechaLegible(iso) {
@@ -1027,7 +1040,8 @@ function servEvento(s, cli, tecnicos) {
         cli?.telefono ? `Teléfono: ${cli.telefono}` : '',
         cli?.direccion ? `Dirección: ${cli.direccion}` : '',
         tecnicos.length ? `Técnicos: ${tecnicos.map(nombreUsr).join(', ')}` : '',
-        s.descripcion ? `\n${s.descripcion}` : '',
+        s.monto_cobrar != null ? `Monto a cobrar: $${Number(s.monto_cobrar).toFixed(2)}` : '',
+        s.descripcion ? `\nNotas del técnico: ${s.descripcion}` : '',
         hecho && s.trabajo_realizado ? `\nTrabajo realizado: ${s.trabajo_realizado}` : '',
         `\nVer en Renew OS: ${SERV_LINK}`,
     ].filter(Boolean);
@@ -1143,7 +1157,8 @@ function servMensajeNuevo(s, cli, cambio = false) {
         `Fecha: ${servFechaLegible(s.fecha_programada)}`,
         cli?.direccion ? `Dirección: ${cli.direccion}` : '',
         cli?.telefono ? `Teléfono del cliente: ${cli.telefono}` : '',
-        s.descripcion ? `Detalle: ${s.descripcion}` : '',
+        s.monto_cobrar != null ? `Monto a cobrar: $${Number(s.monto_cobrar).toFixed(2)}` : '',
+        s.descripcion ? `Notas para el técnico: ${s.descripcion}` : '',
     ].filter(Boolean).join('\n');
 }
 
@@ -1180,13 +1195,15 @@ async function servDatos(body, parcial = false) {
         const d = parseInt(b.duracion_min, 10);
         out.duracion_min = d >= 15 && d <= 720 ? d : 60;
     }
-    if (!parcial || 'tipo' in b) out.tipo = String(b.tipo || 'Mantenimiento').trim().slice(0, 80) || 'Mantenimiento';
+    if (!parcial || 'tipo' in b) out.tipo = String(b.tipo || 'Mantenimiento').trim().slice(0, 500) || 'Mantenimiento';
     if (!parcial || 'descripcion' in b) out.descripcion = String(b.descripcion || '').trim().slice(0, 2000);
     if (!parcial || 'tecnico_ids' in b) {
         const ids = Array.isArray(b.tecnico_ids) ? [...new Set(b.tecnico_ids.map(String).filter(Boolean))] : [];
         const existen = await servUsuarios(ids);
         out.tecnico_ids = existen.map(u => String(u.id));
     }
+    // Solo se guarda si viene (columna monto_cobrar)
+    if ('monto_cobrar' in b) out.monto_cobrar = servMonto(b.monto_cobrar);
     return out;
 }
 
@@ -1217,7 +1234,8 @@ app.get('/api/servicios', requiereSesion(), async (req, res) => {
                     realizado_por_nombre: resumenUsr(s.realizado_por)?.nombre || '',
                     creado_por_nombre: resumenUsr(s.creado_por)?.nombre || '',
                     puede_gestionar: servGestiona(req.usuario, cli),
-                    puede_realizar: servGestiona(req.usuario, cli) || servTecnicos(s).includes(String(req.usuario.id)),
+                    puede_realizar: esAdmin(req.usuario) || servEsTecnicoDe(req.usuario, s),
+                    puede_monto: esAdmin(req.usuario) || servEsTecnicoDe(req.usuario, s),
                 };
             }),
         });
@@ -1238,6 +1256,7 @@ app.get('/api/servicios/opciones', requiereSesion(), async (req, res) => {
         const activos = (usuarios || []).filter(u => !u.is_suspended);
         const tecnicos = activos.filter(esTecnicoUsr);
         res.json({
+            esAdmin: esAdmin(req.usuario),
             clientes: (clientes || [])
                 .filter(c => servGestiona(req.usuario, c))
                 .map(c => ({ id: c.id, nombre: c.nombre, telefono: c.telefono, direccion: c.direccion, departamento: c.departamento, estado: c.macro_estado }))
@@ -1255,11 +1274,41 @@ app.get('/api/servicios/opciones', requiereSesion(), async (req, res) => {
 // POST: crear servicio
 app.post('/api/servicios', requiereSesion(), async (req, res) => {
     try {
-        const cli = await servCliente(String(req.body?.cliente_id || ''));
-        if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
-        if (!servGestiona(req.usuario, cli)) return res.status(403).json({ error: 'Solo puedes crear servicios para tus clientes' });
+        const admin = esAdmin(req.usuario);
+        if (!admin && esTecnicoUsr(req.usuario)) return res.status(403).json({ error: 'Los técnicos no crean servicios' });
+        const cuerpo = admin ? (req.body || {}) : servSoloCampos(req.body, SERV_CAMPOS_VENDEDOR);
         let datos;
-        try { datos = await servDatos(req.body); } catch (e) { return res.status(400).json({ error: e.message }); }
+        try { datos = await servDatos(cuerpo); } catch (e) { return res.status(400).json({ error: e.message }); }
+
+        let cli;
+        const nuevoCli = req.body?.cliente_nuevo;
+        if (nuevoCli && typeof nuevoCli === 'object') {
+            // Cliente agregado a mano desde el formulario: solo nombre, teléfono y dirección
+            const nombre = String(nuevoCli.nombre || '').trim().slice(0, 120);
+            const telefono = String(nuevoCli.telefono || '').trim().slice(0, 30);
+            const direccion = String(nuevoCli.direccion || '').trim().slice(0, 300);
+            if (!nombre) return res.status(400).json({ error: 'Falta el nombre del cliente' });
+            if (telefono.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'Falta el teléfono del cliente' });
+            if (!direccion) return res.status(400).json({ error: 'Falta la dirección del cliente' });
+            const ahoraCli = new Date().toISOString();
+            const nuevo = {
+                id: `cli_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                nombre, telefono, direccion, email: '', empresa: '',
+                estado: 'Cliente', macro_estado: 'Clientes',
+                fecha: ahoraCli.slice(0, 10), fecha_inicio: ahoraCli,
+                departamento: datos.unidad, departamentos_activos: [datos.unidad],
+                origen_tipo: 'servicio_manual', origen_id: String(req.usuario.id), origen_nombre: nombreUsr(req.usuario),
+                creador_id: String(req.usuario.id),
+                vendedor_asignado_id: String(req.usuario.id), vendedor_asignado_nombre: nombreUsr(req.usuario),
+            };
+            const { error: eCli } = await supabase.from('clientes_maestro').insert([nuevo]);
+            if (eCli) return res.status(500).json({ error: 'No se pudo crear el cliente: ' + eCli.message });
+            cli = await servCliente(nuevo.id);
+        } else {
+            cli = await servCliente(String(req.body?.cliente_id || ''));
+            if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
+            if (!servGestiona(req.usuario, cli)) return res.status(403).json({ error: 'Solo puedes crear servicios para tus clientes' });
+        }
 
         const ahora = new Date().toISOString();
         const nuevo = {
@@ -1300,8 +1349,9 @@ async function servCargar(req, res, permiso) {
 app.put('/api/servicios/:id', requiereSesion(), async (req, res) => {
     try {
         const c = await servCargar(req, res, 'gestionar'); if (!c) return;
+        const cuerpo = esAdmin(req.usuario) ? (req.body || {}) : servSoloCampos(req.body, ['tipo', 'fecha_programada']);
         let datos;
-        try { datos = await servDatos(req.body, true); } catch (e) { return res.status(400).json({ error: e.message }); }
+        try { datos = await servDatos(cuerpo, true); } catch (e) { return res.status(400).json({ error: e.message }); }
         const { data, error } = await supabase.from('servicios_mantenimiento')
             .update({ ...datos, updated_at: new Date().toISOString() }).eq('id', c.s.id).select().single();
         if (error) return res.status(500).json({ error: error.message });
@@ -1325,10 +1375,27 @@ app.put('/api/servicios/:id', requiereSesion(), async (req, res) => {
     }
 });
 
-// POST: marcar como realizado (gestor o técnico asignado)
+// PUT: cambiar el monto a cobrar (administración o técnico asignado)
+app.put('/api/servicios/:id/monto', requiereSesion(), async (req, res) => {
+    try {
+        const c = await servCargar(req, res, 'realizar'); if (!c) return;
+        if (!esAdmin(req.usuario) && !servEsTecnicoDe(req.usuario, c.s)) return res.status(403).json({ error: 'Solo el técnico o administración cambian el monto' });
+        let monto;
+        try { monto = servMonto(req.body?.monto_cobrar); } catch (e) { return res.status(400).json({ error: e.message }); }
+        const { data, error } = await supabase.from('servicios_mantenimiento')
+            .update({ monto_cobrar: monto, updated_at: new Date().toISOString() }).eq('id', c.s.id).select().single();
+        if (error) return res.status(500).json({ error: error.message });
+        res.json({ success: true, servicio: data });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST: marcar como realizado (administración o técnico asignado)
 app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
     try {
         const c = await servCargar(req, res, 'realizar'); if (!c) return;
+        if (!esAdmin(req.usuario) && !servEsTecnicoDe(req.usuario, c.s)) return res.status(403).json({ error: 'Solo el técnico asignado o administración marcan el servicio como realizado' });
         const b = req.body || {};
         const trabajo = String(b.trabajo_realizado || '').trim().slice(0, 4000);
         if (!trabajo) return res.status(400).json({ error: 'Describe el trabajo realizado' });
@@ -1373,6 +1440,7 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
                 unidad: data.unidad, tipo: data.tipo, descripcion: data.descripcion || '',
                 fecha_programada: sig.toISOString(), duracion_min: data.duracion_min,
                 tecnico_ids: data.tecnico_ids || [], estado: 'Pendiente',
+                ...(data.monto_cobrar != null ? { monto_cobrar: data.monto_cobrar } : {}),
                 creado_por: String(req.usuario.id), created_at: ahora, updated_at: ahora,
             };
             const { data: creado, error: e2 } = await supabase.from('servicios_mantenimiento').insert(nuevo).select().single();

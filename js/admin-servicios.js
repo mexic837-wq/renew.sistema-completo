@@ -8,7 +8,7 @@
 import {
     api, abrirDetalle, abrirFormulario, reiniciarOpciones,
     UNIDADES, VERDE, esc, fechaCorta, hora, claveDia,
-} from './screens/servicios.js?v=5';
+} from './screens/servicios.js?v=8';
 
 const estado = { filtro: 'Pendiente', unidad: 'todas', tecnico: 'todos', q: '', vista: 'tabla', datos: null };
 let calendario = null;

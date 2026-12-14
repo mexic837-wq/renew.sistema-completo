@@ -370,7 +370,7 @@ window.handleGlobalAdd = async () => {
     console.log("handleGlobalAdd for view:", curView);
 
     if (curView === 'servicios') {
-        const m = await import('./admin-servicios.js?v=4');
+        const m = await import('./admin-servicios.js?v=5');
         m.nuevoServicioAdmin(UI.canvas);
         return;
     }
@@ -3842,7 +3842,7 @@ window.renderView = async function renderView() {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-screwdriver-wrench text-tealAccent"></i> Servicios';
     if (UI.viewDesc) UI.viewDesc.textContent = 'Mantenimientos de Renew Water y Renew Solar, sincronizados con Google Calendar.';
     setGlobalButton(true, '<i class="fa-solid fa-plus"></i> Nuevo servicio');
-    const mServ = await import('./admin-servicios.js?v=4');
+    const mServ = await import('./admin-servicios.js?v=5');
     await mServ.renderServiciosAdmin(UI.canvas);
   } else if (state.activeView === 'mapa-admin') {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-map-location-dot text-tealAccent"></i> Mapa Clientes';
