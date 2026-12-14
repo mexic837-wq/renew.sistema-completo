@@ -134,6 +134,11 @@
             "node": "¿Tiene WhatsApp?",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Aviso a Administración",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -147,13 +152,7 @@
             "index": 0
           }
         ],
-        [
-          {
-            "node": "Aviso a Administración",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     }
   },
