@@ -9782,7 +9782,7 @@ async function showClientDetail(id) {
 
       const _meColors = { 'Prospecto': 'text-sky-400', 'En Proceso': 'text-amber-400', 'Cliente': 'text-tealAccent', 'Declinado': 'text-red-400' };
       detMacroEl.className = `text-sm font-black ${_meColors[_me] || 'text-gray-400'}`;
-      detMacroEl.textContent = _me;
+      detMacroEl.textContent = _me === 'En Proceso' ? 'Aplicado' : _me;
     }
     if(document.getElementById('det-cli-fecha-inicio')) document.getElementById('det-cli-fecha-inicio').textContent = cli.fecha_inicio || cli.created_at || 'No establecida';
     if(document.getElementById('det-cli-direccion')) document.getElementById('det-cli-direccion').textContent = cli.direccion || '-';

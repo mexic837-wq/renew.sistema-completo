@@ -274,7 +274,7 @@ export async function renderClients() {
         } else if (tabKey === 'declinados') {
           btn.textContent = 'Declinado';
         } else {
-          btn.textContent = { prospectos: 'Prospecto', clientes: 'Cliente', cerrados: 'Cerrado' }[tabKey] || btn.textContent;
+          btn.textContent = { prospectos: 'Prospecto', clientes: 'Aplicado', cerrados: 'Cliente' }[tabKey] || btn.textContent;
         }
       }
 
@@ -544,10 +544,10 @@ async function _renderList(user, container) {
   }
   if (btnCli) {
       if (isTecnico) btnCli.innerHTML = (t('clients_tab_clients_tech') || 'Citas Cerradas') + ` <span style="font-size:0.8em;opacity:0.8">(${countClientes})</span>`;
-      else btnCli.innerHTML = `Cliente <span style="font-size:0.8em;opacity:0.8">(${countClientes})</span>`;
+      else btnCli.innerHTML = `Aplicado <span style="font-size:0.8em;opacity:0.8">(${countClientes})</span>`;
   }
   const btnCer = document.querySelector('[data-clients-tab="cerrados"]');
-  if (btnCer) btnCer.innerHTML = `Cerrado <span style="font-size:0.8em;opacity:0.8">(${countCerrados})</span>`;
+  if (btnCer) btnCer.innerHTML = `Cliente <span style="font-size:0.8em;opacity:0.8">(${countCerrados})</span>`;
   if (btnDec) {
       btnDec.innerHTML = `Declinado <span style="font-size:0.8em;opacity:0.8">(${countDeclinados})</span>`;
   }
@@ -627,8 +627,8 @@ async function _renderList(user, container) {
     const etapa = currentClientsTab === 'prospectos' && !isTecnico ? 'prospecto' : etapaDe(c);
     let fecha = null, etiqueta = '';
     if (etapa === 'declinado') { fecha = adj.fecha_declinado; etiqueta = 'Declinado: '; }
-    else if (etapa === 'cerrado') { fecha = masReciente(ps.map(p => p.fecha_cierre)) || c.fecha_cierre; etiqueta = 'Cerrado: '; }
-    else if (etapa === 'cliente') { fecha = masReciente(ps.map(p => p.created_at || p.fecha)) || c.fecha_conversion; etiqueta = 'Cliente desde: '; }
+    else if (etapa === 'cerrado') { fecha = masReciente(ps.map(p => p.fecha_cierre)) || c.fecha_cierre; etiqueta = 'Cliente desde: '; }
+    else if (etapa === 'cliente') { fecha = masReciente(ps.map(p => p.created_at || p.fecha)) || c.fecha_conversion; etiqueta = 'Aplicado: '; }
     if (!fecha) { fecha = fechaAgregado(c); etiqueta = etapa === 'declinado' ? 'Declinado: ' : ''; }
     return { fecha, etiqueta };
   };
@@ -2428,7 +2428,7 @@ function _renderKanban(user, container, filteredClients, db) {
 
     const MACRO_COLS = [
         { key: 'Prospecto',  color: '#3b82f6', bg: 'rgba(59,130,246,0.12)', icon: 'fa-user-clock' },
-        { key: 'En Proceso', color: '#f59e0b', bg: 'rgba(245,158,11,0.12)',  icon: 'fa-spinner' },
+        { key: 'En Proceso', label: 'Aplicado', color: '#f59e0b', bg: 'rgba(245,158,11,0.12)',  icon: 'fa-spinner' },
         { key: 'Cliente',   color: '#00f5d4', bg: 'rgba(0,245,212,0.12)',   icon: 'fa-circle-check' },
         { key: 'Declinado', color: '#ef4444', bg: 'rgba(239,68,68,0.12)',   icon: 'fa-circle-xmark' },
     ];
@@ -2463,7 +2463,7 @@ function _renderKanban(user, container, filteredClients, db) {
             cursor:pointer;transition:all 0.2s;white-space:nowrap;flex-shrink:0;
         ">
             <i class="fa-solid ${col.icon}" style="font-size:0.62rem;"></i>
-            ${col.key}
+            ${col.label || col.key}
             <span style="background:${col.color}25;color:${col.color};padding:1px 6px;border-radius:99px;font-size:9px;font-weight:900;">${count}</span>
         </button>
         `;
@@ -2497,7 +2497,7 @@ function _renderKanban(user, container, filteredClients, db) {
                 ">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;gap:8px;">
                         <span style="font-weight:800;font-size:0.88rem;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.nombre || 'Sin nombre'}</span>
-                        <span style="background:${col.bg};color:${col.color};padding:2px 8px;border-radius:99px;font-size:0.58rem;font-weight:900;text-transform:uppercase;flex-shrink:0;">${col.key}</span>
+                        <span style="background:${col.bg};color:${col.color};padding:2px 8px;border-radius:99px;font-size:0.58rem;font-weight:900;text-transform:uppercase;flex-shrink:0;">${col.label || col.key}</span>
                     </div>
                     <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px;">
                         <i class="fa-solid fa-phone" style="color:var(--text-muted);font-size:0.65rem;flex-shrink:0;"></i>
