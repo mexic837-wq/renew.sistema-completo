@@ -67,10 +67,9 @@ export async function renderListaPrecios() {
     ${encabezado({
       titulo: 'Lista de Precios', subtitulo: 'Renew Water · Precios según tu rango',
       icono: 'fa-tags', color: '#0ea5e9', atras: 'menu',
-      debajo: pdfUrl ? `<div class="rs-barra"><div class="rs-barra-izq"></div><div class="rs-barra-der">
-        <a href="${pdfUrl}" target="_blank" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; max-width:420px; padding:10px; background:var(--primary); color:#000; border-radius:12px; text-decoration:none; font-size:0.75rem; font-weight:900; text-transform:uppercase; letter-spacing:1px; box-shadow:0 4px 15px var(--primary-glow);">
-          <i class="fa-solid fa-file-pdf"></i> VER LISTA DE PRECIOS COMPLETA (PDF)
-        </a></div></div>` : '',
+      derecha: pdfUrl ? `<a href="${pdfUrl}" target="_blank" rel="noopener" class="rs-head-btn" title="Ver lista de precios completa (PDF)">
+          <i class="fa-solid fa-file-pdf"></i><span>Lista completa (PDF)</span>
+        </a>` : '',
     })}
 
     <!-- Search + Filter -->
@@ -88,7 +87,7 @@ export async function renderListaPrecios() {
       <div id="rank-switcher-container" style="display:none; gap:8px; overflow-x:auto; scrollbar-width:none; margin-top:12px; padding-bottom:4px;"></div>
     </div>
 
-    <div id="precios-grid" style="padding:12px 16px 100px; display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px;">
+    <div id="precios-grid" class="rs-body" style="padding:12px 16px 100px; display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px;">
       ${[1,2,3,4].map(() => `
         <div class="skeleton" style="height:180px; border-radius:20px;"></div>
       `).join('')}

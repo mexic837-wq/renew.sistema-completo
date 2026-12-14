@@ -2682,3 +2682,17 @@ body.is-callcenter #nav-btn-nuevo-cliente {
   #screen-clients .clients-tabs-fix .dash-tabs-container { margin: 0 auto !important; }
   #lista-clientes-movil { max-width: 1200px; width: 100%; margin-left: auto; margin-right: auto; padding-left: 40px !important; padding-right: 40px !important; box-sizing: border-box; }
 }
+
+/* Botón de acción en el encabezado (p. ej. PDF de la Lista de Precios) */
+.rs-head-btn {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none; white-space: nowrap;
+  padding: 9px 14px; border-radius: 12px; font-size: 0.78rem; font-weight: 800;
+  color: var(--rs-c); border: 1.5px solid color-mix(in srgb, var(--rs-c) 40%, transparent);
+  background: color-mix(in srgb, var(--rs-c) 8%, transparent); transition: background .15s;
+}
+.rs-head-btn:hover { background: color-mix(in srgb, var(--rs-c) 16%, transparent); }
+.rs-head-btn i { font-size: 0.95rem; }
+@media (max-width: 767px) {
+  .rs-head-btn { width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .rs-head-btn span { display: none; }
+}

@@ -86,7 +86,7 @@ export async function renderCatalogo() {
       <div id="catalogo-rank-switcher-container" style="display:none; gap:8px; overflow-x:auto; scrollbar-width:none; margin-top:12px; padding-bottom:4px;"></div>
     </div>
 
-    <div id="catalogo-grid" style="padding:12px 16px 100px; display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px;">
+    <div id="catalogo-grid" class="rs-body" style="padding:12px 16px 100px; display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px;">
       ${[1,2,3,4].map(() => `
         <div class="skeleton" style="height:180px; border-radius:20px;"></div>
       `).join('')}
