@@ -2,7 +2,8 @@
    RENEW OS – screens/equipo.js
    Directorio "Mi Equipo" con filtrado por Ecosistema
    ============================================================ */
-import { getAdminWorkers } from '../api.js';
+import { getAdminWorkers, getDB } from '../api.js';
+import { computeUserRank } from './dashboard.js?v=16';
 import { getCurrentUser, navigate } from '../app.js';
 import { t } from '../i18n.js';
 import { encabezado } from '../components/encabezado.js';
@@ -330,6 +331,24 @@ function _renderTeamGrid() {
       return;
     }
 
+    // Rangos de Water y Solar: solo los ve administración / CEO
+    const verRangos = _isAdminOrCeo(getCurrentUser());
+    const dbR = verRangos ? getDB() : null;
+    const RANGO_SOLAR = { novato: 'Novato', iniciante: 'Iniciante', junior: 'Junior', vendedor: 'Vendedor', asesor: 'Asesor' };
+    const tieneRango = (w) => /vendedor|representante|supervis|manager|call center/.test(window.getUserRoles(w).join(' ').toLowerCase());
+    const chipRango = (icono, color, unidad, nombre) => `<span title="Rango ${unidad}" style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:${color}14;border:1px solid ${color}40;color:${color};font-size:0.62rem;font-weight:900;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;"><i class="fa-solid ${icono}"></i>${unidad}: ${nombre}</span>`;
+    const rangosHtml = (w) => {
+      if (!verRangos || !tieneRango(w)) return '';
+      const chips = [];
+      try {
+        const rw = computeUserRank(w.id, 'Renew Water', dbR);
+        if (rw && rw.cur && !rw.isNoAplica) chips.push(chipRango('fa-droplet', '#0ea5e9', 'Water', rw.cur.name));
+      } catch (e) { /* sin rango Water */ }
+      const rs = String(w.rango_solar || '').toLowerCase();
+      if (rs && rs !== 'no_aplica') chips.push(chipRango('fa-sun', '#f59e0b', 'Solar', RANGO_SOLAR[rs] || rs));
+      return chips.length ? `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:-6px 0 14px;">${chips.join('')}</div>` : '';
+    };
+
     grid.innerHTML = filtered.map((w, idx) => {
       const initials = (w.nombre?.[0] || '') + (w.apellido?.[0] || '');
       const photoUrl = w.foto || w.photo || null;
@@ -364,6 +383,7 @@ function _renderTeamGrid() {
             })()}
           </div>
           
+          ${rangosHtml(w)}
           <div class="team-contact">
             ${w.email ? `
               <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(w.email)}" target="_blank" rel="noopener noreferrer" class="contact-icon" title="Enviar correo a ${w.email}">

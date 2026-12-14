@@ -40,7 +40,7 @@ import { renderClients } from './screens/clients.js?v=28';
 import { renderCallCenter } from './screens/callCenter.js?v=3';
 import { renderMiCalendario } from './screens/calendar.js?v=9';
 import { renderMiMapa } from './screens/mapa.js?v=5';
-import { renderMiEquipo } from './screens/equipo.js?v=7';
+import { renderMiEquipo } from './screens/equipo.js?v=8';
 import { renderPartners } from './screens/partners.js';
 import { renderMisRecibos } from './screens/recibos.js?v=3';
 import { renderListaPrecios } from './screens/listadeprecios.js';
