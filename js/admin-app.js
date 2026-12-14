@@ -12,7 +12,7 @@ import {
   getCatalogos, saveCatalogo, deleteRecord,
   getInternalMessages, sendInternalMessage, markMessageAsRead, updateInternalMessage, deleteInternalMessage,
   getDeptArray, isProjectFinished
-} from './api.js?v=9';
+} from './api.js?v=10';
 window.getDB = getDB;
 window.saveDB = saveDB;
 import { showToast } from './components/toast.js';
@@ -1061,7 +1061,7 @@ window.adminCreateFolder = async () => {
     await saveDB(db);
     
     try {
-        const { saveGranular } = await import('./api.js?v=9');
+        const { saveGranular } = await import('./api.js?v=10');
         await saveGranular('academia_content', newFolder);
     } catch(err) {
         console.error('Error guardando carpeta granularmente', err);
@@ -4205,7 +4205,8 @@ window.renderView = async function renderView() {
     `).join('');
 
     const pFases = state.fases.filter(f => f.pipeline_id === state.activePipId).sort((a,b) => a.orden - b.orden);
-    const pDeals = (db.Proyectos_Dinamicos || []).filter(p => p.pipeline_id === state.activePipId);
+    // Las aplicaciones declinadas (estado 'Declinado') salen del Kanban; el cliente queda en Declinado
+    const pDeals = (db.Proyectos_Dinamicos || []).filter(p => p.pipeline_id === state.activePipId && p.estado !== 'Declinado');
 
     const columnsHtml = pFases.map(f => {
       const dealsInFase = pDeals.filter(d => d.fase_id === f.id);
@@ -8366,12 +8367,19 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
                     <i class="fa-solid fa-circle-exclamation text-red-500 mt-0.5"></i>
                     <div>
                         <h4 class="text-xs font-bold text-red-700 dark:text-red-400 leading-tight">Proyecto Declinado</h4>
-                        <p class="text-[11px] text-red-600 dark:text-red-300 mt-1 font-medium">Motivo: <span class="font-bold">${cli.motivo_declinacion || 'No especificado'}</span></p>
-                        <button id="btn-reactivate-prospect" class="mt-3 px-3.5 py-1.5 bg-white dark:bg-white/5 text-red-600 dark:text-red-400 text-[10px] font-bold uppercase tracking-wider rounded-lg shadow-sm border border-red-200 dark:border-red-500/20 hover:scale-[1.02] active:scale-95 transition-all">Reactivar a Prospecto</button>
+                        <p class="text-[11px] text-red-600 dark:text-red-300 mt-1 font-medium">Motivo: <span class="font-bold">${cli.motivo_declinado || cli.motivo_declinacion || 'No especificado'}</span></p>
+                        ${p.estado === 'Declinado' ? `<button id="btn-reactivar-aplicacion" class="mt-3 px-3.5 py-1.5 bg-white dark:bg-white/5 text-tealAccent text-[10px] font-bold uppercase tracking-wider rounded-lg shadow-sm border border-tealAccent/30 hover:scale-[1.02] active:scale-95 transition-all">Reactivar aplicación</button>` : `<button id="btn-reactivate-prospect" class="mt-3 px-3.5 py-1.5 bg-white dark:bg-white/5 text-red-600 dark:text-red-400 text-[10px] font-bold uppercase tracking-wider rounded-lg shadow-sm border border-red-200 dark:border-red-500/20 hover:scale-[1.02] active:scale-95 transition-all">Reactivar a Prospecto</button>`}
                     </div>
                 </div>
             </div>
             ` : ''}
+
+            ${fases.length && p.fase_id === fases[0].id && p.estado !== 'Declinado' && cli.macro_estado !== 'Declinado'
+              && (isAdmin || isResponsable || String(cli.vendedor_asignado_id || '').split(',').map(x => x.trim()).includes(String(currentUser?.id))) ? `
+            <div class="mx-5 mt-4 flex items-center justify-between gap-3 p-3 rounded-xl border border-red-200/80 dark:border-red-500/20 bg-red-50/60 dark:bg-red-500/5">
+                <p class="text-[11px] text-red-600 dark:text-red-300 font-medium leading-snug">¿La aplicación no procede? Solo se puede declinar en ${fases[0].nombre}.</p>
+                <button id="btn-declinar-aplicacion" class="flex-shrink-0 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all"><i class="fa-solid fa-ban"></i> Declinar aplicación</button>
+            </div>` : ''}
 
             <!-- Properties -->
             <div class="p-5 border-b border-gray-100 dark:border-white/5">
@@ -8815,6 +8823,20 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
         });
     }, 200);
   };
+  document.getElementById('btn-declinar-aplicacion')?.addEventListener('click', async () => {
+    const { declinarAplicacion } = await import('./components/declinar-aplicacion.js?v=1');
+    if (await declinarAplicacion({ proyectoId: p.id, nombreCliente: cli.nombre, db: getDB() })) {
+      document.getElementById('kanban-drawer-overlay')?.remove();
+      renderView();
+    }
+  });
+  document.getElementById('btn-reactivar-aplicacion')?.addEventListener('click', async () => {
+    const { reactivarAplicacion } = await import('./components/declinar-aplicacion.js?v=1');
+    if (await reactivarAplicacion({ proyectoId: p.id, db: getDB() })) {
+      document.getElementById('kanban-drawer-overlay')?.remove();
+      renderView();
+    }
+  });
   const reactivateBtn = document.getElementById('btn-reactivate-prospect');
   if (reactivateBtn) {
       reactivateBtn.addEventListener('click', async () => {

@@ -1727,6 +1727,9 @@ export function syncClientStatuses(db) {
        return;
     }
 
+    // Declinado a mano (prospecto o aplicación declinada en Aprobación): se respeta
+    if (cli.macro_estado === 'Declinado') return;
+
     if (projects.length > 0) {
       // Initialize array if missing
       if (!Array.isArray(cli.departamentos_activos)) cli.departamentos_activos = [];
@@ -1736,6 +1739,7 @@ export function syncClientStatuses(db) {
       let hasCompleted = false;
 
       projects.forEach(p => {
+        if (p.estado === 'Declinado') return; // aplicación declinada: no cuenta como activa
         const pipeline = (db.Admin_Pipelines || []).find(pip => pip.id === p.pipeline_id);
         if (!pipeline) return;
 

@@ -1553,6 +1553,73 @@ app.delete('/api/servicios/:id', requiereSesion(), async (req, res) => {
     }
 });
 
+// ══════════════════════════════════════════════════════════════════════════════
+// DECLINAR APLICACIÓN (proyecto en su primera fase, "Aprobación")
+// La aplicación de crédito crea el proyecto directo en Aplicado; aquí se puede declinar
+// mientras siga en la primera fase. Lo pueden hacer administración/CEO o el representante.
+// El proyecto NO se borra: queda con estado 'Declinado' (sale del Kanban) y el cliente
+// pasa a Declinado con el motivo. "Reactivar" lo devuelve a Aplicado en la misma fase.
+// ══════════════════════════════════════════════════════════════════════════════
+async function cargarAplicacion(req, res) {
+    const { data: p } = await supabase.from('proyectos_dinamicos').select('*').eq('id', String(req.params.id)).maybeSingle();
+    if (!p) { res.status(404).json({ error: 'Proyecto no encontrado' }); return null; }
+    const { data: cli } = await supabase.from('clientes_maestro').select('*').eq('id', String(p.cliente_id)).maybeSingle();
+    if (!cli) { res.status(404).json({ error: 'Cliente no encontrado' }); return null; }
+    const uid = String(req.usuario.id);
+    const esRep = idsVendedor(cli).includes(uid) || [p.responsable_id, p.asignado_a, p.vendedor_id].map(x => String(x || '')).includes(uid);
+    if (!esAdmin(req.usuario) && !esRep) { res.status(403).json({ error: 'Solo administración o el representante del cliente pueden hacer esto' }); return null; }
+    const { data: fases } = await supabase.from('admin_fases').select('id, orden').eq('pipeline_id', p.pipeline_id);
+    const primera = (fases || []).sort((a, b) => (a.orden || 0) - (b.orden || 0))[0];
+    return { p, cli, enPrimeraFase: !!primera && String(primera.id) === String(p.fase_id) };
+}
+
+app.post('/api/proyectos/:id/declinar', requiereSesion(), async (req, res) => {
+    try {
+        const c = await cargarAplicacion(req, res); if (!c) return;
+        if (c.p.estado === 'Declinado') return res.status(400).json({ error: 'Esta aplicación ya está declinada' });
+        if (!c.enPrimeraFase) return res.status(400).json({ error: 'Solo se puede declinar mientras el proyecto está en la primera fase (Aprobación)' });
+        const motivo = String(req.body?.motivo || '').trim().slice(0, 1000);
+        if (!motivo) return res.status(400).json({ error: 'Escribe el motivo' });
+        const ahora = new Date().toISOString();
+        const adj = (c.cli.adjuntos_oficina && typeof c.cli.adjuntos_oficina === 'object' && !Array.isArray(c.cli.adjuntos_oficina)) ? c.cli.adjuntos_oficina : {};
+        const { error: e1 } = await supabase.from('proyectos_dinamicos').update({ estado: 'Declinado' }).eq('id', c.p.id);
+        if (e1) return res.status(500).json({ error: e1.message });
+        const cambiosCli = {
+            macro_estado: 'Declinado',
+            motivo_declinado: motivo,
+            adjuntos_oficina: { ...adj, fecha_declinado: ahora, aplicacion_declinada: c.p.id, declinado_por: nombreUsr(req.usuario) },
+        };
+        const { error: e2 } = await supabase.from('clientes_maestro').update(cambiosCli).eq('id', c.cli.id);
+        if (e2) {
+            await supabase.from('proyectos_dinamicos').update({ estado: c.p.estado || 'Activo' }).eq('id', c.p.id);
+            return res.status(500).json({ error: e2.message });
+        }
+        console.log(`[APLICACION] Declinada ${c.p.id} (cliente ${c.cli.id}) por ${req.usuario.id}`);
+        res.json({ success: true, proyecto: { id: c.p.id, estado: 'Declinado' }, cliente: { id: c.cli.id, ...cambiosCli } });
+    } catch (e) {
+        console.error('[APLICACION] declinar:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.post('/api/proyectos/:id/reactivar', requiereSesion(), async (req, res) => {
+    try {
+        const c = await cargarAplicacion(req, res); if (!c) return;
+        if (c.p.estado !== 'Declinado') return res.status(400).json({ error: 'Esta aplicación no está declinada' });
+        const adj = (c.cli.adjuntos_oficina && typeof c.cli.adjuntos_oficina === 'object' && !Array.isArray(c.cli.adjuntos_oficina)) ? { ...c.cli.adjuntos_oficina } : {};
+        delete adj.fecha_declinado; delete adj.aplicacion_declinada; delete adj.declinado_por;
+        const { error: e1 } = await supabase.from('proyectos_dinamicos').update({ estado: 'Activo' }).eq('id', c.p.id);
+        if (e1) return res.status(500).json({ error: e1.message });
+        const cambiosCli = { macro_estado: 'En Proceso', estado: 'En Proceso', motivo_declinado: null, adjuntos_oficina: adj };
+        const { error: e2 } = await supabase.from('clientes_maestro').update(cambiosCli).eq('id', c.cli.id);
+        if (e2) return res.status(500).json({ error: e2.message });
+        res.json({ success: true, proyecto: { id: c.p.id, estado: 'Activo' }, cliente: { id: c.cli.id, ...cambiosCli } });
+    } catch (e) {
+        console.error('[APLICACION] reactivar:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // POST: Sincronización manual de la Lista de Precios desde Google Sheets
 app.post('/api/sync-google-sheets', requiereSesion(), async (req, res) => {
     try {

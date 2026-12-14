@@ -181,6 +181,10 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   const isWater = (pipeline.nombre || '').toLowerCase().includes('water');
   const hideUndo = isWater && (curFidx >= 4 || curFidx === -1);
   const showUndoBtn = (isAdmin || (isResponsable && curFidx === 0)) && !hideUndo;
+  // Declinar aplicación: solo en la primera fase (Aprobación), administración o el representante
+  const esRepCliente = String(linkedCliente?.vendedor_asignado_id || '').split(',').map(x => x.trim()).includes(String(currentUser?.id));
+  const showDeclinarBtn = curFidx === 0 && deal.estado !== 'Declinado' && (isAdmin || isResponsable || esRepCliente);
+  const showReactivarBtn = deal.estado === 'Declinado' && (isAdmin || isResponsable || esRepCliente);
 
   let globalFilesHtml = '';
   let allGlobalFiles = [];
@@ -284,7 +288,17 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
             <i class="fas fa-undo"></i> <span class="hide-mobile">Descartar</span>
          </button>
         ` : ''}
-        <span class="badge" style="background:white; color:${pipeline.color}; font-weight:800; box-shadow: 0 2px 8px rgba(0,0,0,0.1)">${isCompleted ? 'Completado' : currentFaseObj.nombre}</span>
+        ${showReactivarBtn ? `
+         <button id="pd-reactivar-btn" style="background:#fff; color:#0d9488; border:none; padding:4px 10px; border-radius:8px; font-size:0.75rem; font-weight:bold; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.12); display:flex; align-items:center; gap:6px;" title="Reactivar aplicación">
+            <i class="fa-solid fa-rotate-left"></i> <span class="hide-mobile">Reactivar aplicación</span>
+         </button>
+        ` : ''}
+        ${showDeclinarBtn ? `
+         <button id="pd-declinar-btn" style="background:#ef4444; color:#fff; border:1px solid rgba(255,255,255,0.35); padding:4px 10px; border-radius:8px; font-size:0.75rem; font-weight:bold; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.12); display:flex; align-items:center; gap:6px;" title="Declinar aplicación">
+            <i class="fa-solid fa-ban"></i> <span class="hide-mobile">Declinar</span>
+         </button>
+        ` : ''}
+        <span class="badge" style="background:white; color:${pipeline.color}; font-weight:800; box-shadow: 0 2px 8px rgba(0,0,0,0.1)">${deal.estado === 'Declinado' ? 'Declinado' : isCompleted ? 'Completado' : currentFaseObj.nombre}</span>
       </div>
     </div>
 
@@ -562,6 +576,16 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
   const backBtn2 = document.getElementById('pd-back-btn2');
   if (backBtn2) backBtn2.addEventListener('click', () => (window.returnFromDetail ? window.returnFromDetail() : navigate('dashboard')));
+
+  document.getElementById('pd-declinar-btn')?.addEventListener('click', async () => {
+    const { declinarAplicacion } = await import('../components/declinar-aplicacion.js?v=1');
+    const ok = await declinarAplicacion({ proyectoId: deal.id, nombreCliente: deal.nombre_cliente || linkedCliente?.nombre, db: getDB() });
+    if (ok) navigate('clients');
+  });
+  document.getElementById('pd-reactivar-btn')?.addEventListener('click', async () => {
+    const { reactivarAplicacion } = await import('../components/declinar-aplicacion.js?v=1');
+    if (await reactivarAplicacion({ proyectoId: deal.id, db: getDB() })) renderDetail(deal.id);
+  });
 
   const undoBtn = document.getElementById('pd-undo-project-btn');
   if (undoBtn) {
