@@ -202,7 +202,6 @@ function renderGestion(screen) {
             <div style="display:flex;gap:8px;">
                 ${chip('pendientes', 'Pendientes', pendientes.length)}
                 ${chip('pagados', 'Pagados', todos.length - pendientes.length)}
-                ${chip('todos', 'Todos', todos.length)}
             </div>
               </div>
               <div class="rs-barra-der">

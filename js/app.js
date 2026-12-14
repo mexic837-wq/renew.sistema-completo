@@ -49,7 +49,7 @@ import { renderPlantillas }  from './screens/plantillas.js?v=3';
 import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=5';
 import { renderPlantillaPozo } from './screens/plantillaPozo.js';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
-import { renderMisAdelantos } from './screens/adelantos.js'; // RRHH Adelantos
+import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
 import { renderServicios } from './screens/servicios.js?v=8'; // Mantenimientos
 import { _renderToolsForPipeline } from './screens/dashboard.js?v=16';
 import { t, getLang } from './i18n.js';
