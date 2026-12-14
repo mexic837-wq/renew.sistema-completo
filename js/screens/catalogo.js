@@ -3,6 +3,7 @@
    Pantalla "Catálogo" (Presentación a clientes)
    ============================================================ */
 import { getListaPrecios, getCatalogos, getDB } from '../api.js';
+import { encabezado } from '../components/encabezado.js';
 import { getCurrentUser, navigate } from '../app.js';
 import { computeUserRank, RANK_CONFIG } from './dashboard.js';
 
@@ -29,16 +30,7 @@ export async function renderCatalogo() {
     const rankInfo = computeUserRank(user.id, activeUnit, db);
     if (!window.puedeVerCatalogo(user)) {
       screen.innerHTML = `
-        <div class="dash-header" style="padding-bottom:12px;">
-          <div class="dash-header-top" style="display:flex; align-items:center; justify-content:center; position:relative; min-height:60px;">
-            <button id="btn-catalogo-back" style="position:absolute; left:0; background:none; border:none; color:var(--text); padding:8px; cursor:pointer; display:flex; align-items:center; justify-content:center;">
-              <i class="fa-solid fa-arrow-left text-xl"></i>
-            </button>
-            <div class="dash-greeting" style="text-align:center;">
-              <h1 style="margin:0; font-size:1.3rem;">Catálogo</h1>
-            </div>
-          </div>
-        </div>
+        ${encabezado({ titulo: 'Catálogo', subtitulo: 'Renew Water', icono: 'fa-book-open', color: '#0ea5e9', atras: 'menu' })}
         <div style="padding: 60px 20px; text-align: center; color: var(--text-muted);">
           <i class="fas fa-lock" style="font-size: 3.5rem; opacity: 0.2; margin-bottom: 16px;"></i>
           <p style="font-weight: 700; font-size: 1.1rem; color: var(--text-primary);">Acceso Restringido</p>
@@ -74,21 +66,13 @@ export async function renderCatalogo() {
   const pdfUrl = catalogRec?.pdf_url;
 
   screen.innerHTML = `
-    <div class="dash-header" style="padding-bottom:12px;">
-      <div class="dash-header-top" style="display:flex; align-items:center; justify-content:center; position:relative; min-height:60px;">
-        <button id="btn-catalogo-back" style="position:absolute; left:0; background:none; border:none; color:var(--text); padding:8px; cursor:pointer; display:flex; align-items:center; justify-content:center;">
-          <i class="fa-solid fa-arrow-left text-xl"></i>
-        </button>
-        <div class="dash-greeting" style="text-align:center;">
-          <div class="greeting-time" style="font-size:0.7rem; text-transform:uppercase; letter-spacing:1px; color:var(--primary); font-weight:800;">💧 Renew Water</div>
-          <h1 style="margin:0; font-size:1.3rem;">Catálogo</h1>
-          <p style="font-size:0.75rem; color:var(--text-muted); margin:4px 0 0;">Usa esto para presentar opciones a tus clientes</p>
-        </div>
-      </div>
-    </div>
+    ${encabezado({
+      titulo: 'Catálogo', subtitulo: 'Renew Water · Opciones para presentar a tus clientes',
+      icono: 'fa-book-open', color: '#0ea5e9', atras: 'menu',
+    })}
 
     <!-- Search + Filter -->
-    <div style="padding:12px 16px 0;">
+    <div class="rs-body" style="padding:12px 16px 0;">
       <div style="position:relative; margin-bottom:12px;">
         <i class="fas fa-search" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:0.9rem;"></i>
         <input type="text" id="catalogo-search" placeholder="Buscar producto o código..."

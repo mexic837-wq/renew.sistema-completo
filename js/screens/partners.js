@@ -5,6 +5,7 @@
 import { getAdminPartners } from '../api.js';
 import { getCurrentUser, navigate } from '../app.js';
 import { t } from '../i18n.js';
+import { encabezado } from '../components/encabezado.js';
 
 export async function renderPartners() {
   const screen = document.getElementById('screen-partners');
@@ -14,19 +15,12 @@ export async function renderPartners() {
   
   // UI Initial Skeleton
   screen.innerHTML = `
-    <div class="dash-header" style="padding-bottom: 16px; position: sticky; top: 0; z-index: 50;">
-      <div class="dash-header-top" style="display: flex; align-items: center; justify-content: center; position: relative; min-height: 40px; margin-bottom: 0;">
-        <button id="btn-partners-back" style="position: absolute; left: 0; background: none; border: none; color: var(--text-primary); padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
-          <i class="fa-solid fa-arrow-left text-xl"></i>
-        </button>
-        <div class="dash-greeting" style="text-align: center;">
-          <div class="greeting-time" style="margin-bottom: 2px;">Directorio de</div>
-          <h1 style="margin: 0; font-size: 1.25rem;">Partners</h1>
-        </div>
-      </div>
-    </div>
+    ${encabezado({
+      titulo: 'Partners', subtitulo: 'Directorio de proveedores y aliados',
+      icono: 'fa-handshake', color: '#6366f1',
+    })}
 
-    <div class="partners-search-container" style="padding: 0 24px; margin-top: 16px;">
+    <div class="partners-search-container rs-body" style="padding: 0 16px; margin-top: 16px;">
         <div class="relative group">
             <div class="absolute inset-0 bg-gradient-to-r from-tealAccent/20 to-blue-500/20 rounded-2xl blur-md opacity-0 group-focus-within:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
             <div class="relative bg-white dark:bg-[#0B0F1A] border border-gray-200 dark:border-white/10 rounded-2xl shadow-sm focus-within:border-tealAccent focus-within:ring-1 focus-within:ring-tealAccent transition-all overflow-hidden">

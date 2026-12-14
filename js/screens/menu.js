@@ -3,6 +3,7 @@
    Full-screen Main Menu Section
    ============================================================ */
 import { getCurrentUser, logout, uploadFile, saveGranular, getDB } from '../api.js';
+import { encabezado } from '../components/encabezado.js';
 // getUserRoles is a global helper defined in api.js (window.getUserRoles)
 // Removed import from ../app.js to break circular dependency
 import { t, getLang, setLang, langSwitcherHTML } from '../i18n.js';
@@ -55,14 +56,7 @@ export async function renderMenu() {
   const isDark = document.body.classList.contains('dark-theme');
 
   screen.innerHTML = `
-    <div class="dash-header">
-      <div class="dash-header-top">
-        <div class="dash-greeting">
-          <h1>${t('menu_title')} ⚙️</h1>
-          <p style="color:var(--text-muted); font-size:0.8rem; margin-top:4px;">${t('menu_subtitle')}</p>
-        </div>
-      </div>
-    </div>
+    ${encabezado({ titulo: t('menu_title'), subtitulo: t('menu_subtitle'), icono: 'fa-gear', color: '#8b5cf6', atras: null })}
 
     <div class="menu-body" style="padding: 0 24px 100px;">
 

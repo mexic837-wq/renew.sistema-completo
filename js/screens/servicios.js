@@ -7,6 +7,7 @@
      sincroniza Google Calendar y avisa a los técnicos por WhatsApp).
    ============================================================ */
 import { uploadFile } from '../api.js';
+import { encabezado, chipHead } from '../components/encabezado.js';
 
 const UNIDADES = {
     'Renew Water': { corto: 'Water', color: '#0ea5e9', icono: 'fa-droplet' },
@@ -87,22 +88,15 @@ export async function renderServicios() {
     }
 }
 
-function cabecera(n, animar = true) {
-    return `
-        <div class="screen-header${animar ? ' slide-in-left' : ''}" style="background:linear-gradient(135deg,#14b8a6,#0f766e);border:none;">
-            <button class="back-btn" id="srv-back" style="color:#fff;background:rgba(255,255,255,0.15);">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-            </button>
-            <h2 style="color:#fff;">Servicios</h2>
-            <span style="background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.3);padding:4px 10px;border-radius:10px;font-size:0.7rem;font-weight:800;">
-                ${n} pendiente${n !== 1 ? 's' : ''}
-            </span>
-        </div>`;
+function cabecera(n) {
+    return encabezado({
+        titulo: 'Servicios', subtitulo: 'Mantenimientos de Renew Water y Renew Solar',
+        icono: 'fa-screwdriver-wrench', color: '#0d9488',
+        derecha: chipHead(`${n} pendiente${n !== 1 ? 's' : ''}`, n > 0),
+    });
 }
 
-function enlazarAtras() {
-    document.getElementById('srv-back')?.addEventListener('click', () => window.appNavigate('dashboard'));
-}
+function enlazarAtras() { /* la flecha la maneja components/encabezado.js */ }
 
 function filtrados() {
     const todos = estado.datos?.servicios || [];
@@ -146,8 +140,8 @@ function pintar(screen, transicion = false) {
         </div>`;
 
     screen.innerHTML = `
-        ${cabecera(pendientes.length, !transicion)}
-        <div style="padding:16px 16px 110px;width:100%;max-width:980px;margin:0 auto;box-sizing:border-box;" class="${transicion ? '' : 'animate-fadeIn'}">
+        ${cabecera(pendientes.length)}
+        <div class="rs-body ${transicion ? '' : 'animate-fadeIn'}" style="padding:16px 16px 110px;width:100%;box-sizing:border-box;">
             <div style="display:flex;gap:8px;margin-bottom:14px;">
                 ${stat('Hoy', deHoy, '#0d9488')}
                 ${stat('Atrasados', atrasados, atrasados ? '#ef4444' : 'var(--text-muted)')}

@@ -5,6 +5,7 @@
 import { getAdminWorkers } from '../api.js';
 import { getCurrentUser, navigate } from '../app.js';
 import { t } from '../i18n.js';
+import { encabezado } from '../components/encabezado.js';
 
 let activeTeamDept = 'Todos';
 let activeTeamSede = null; // clave de sede, 'todas' (admin/CEO) o 'general'
@@ -62,25 +63,18 @@ export async function renderMiEquipo() {
 
   // UI Initial Skeleton
   screen.innerHTML = `
-    <div class="dash-header" style="padding-bottom: 16px; position: sticky; top: 0; z-index: 50; background: var(--bg-main);">
-      <div class="dash-header-top" style="display: flex; align-items: center; justify-content: center; position: relative; min-height: 40px; margin-bottom: 0;">
-        <button id="btn-team-back" style="position: absolute; left: 0; background: none; border: none; color: var(--text-primary); padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
-          <i class="fa-solid fa-arrow-left text-xl"></i>
-        </button>
-        <div class="dash-greeting" style="text-align: center;">
-          <h1 style="margin: 0; font-size: 1.25rem;">Mi Equipo</h1>
-        </div>
-      </div>
-      
-      <!-- Fila 0: Mi equipo / Todos (Manager de Venta) -->
-      <div id="team-scope-filter" style="display:none; justify-content:center; padding:12px 20px 0;"></div>
+    ${encabezado({
+      titulo: 'Mi Equipo', subtitulo: 'Compañeros de Renew Group',
+      icono: 'fa-users', color: '#f59e0b',
+      debajo: `      <!-- Fila 0: Mi equipo / Todos (Manager de Venta) -->
+      <div id="team-scope-filter" style="display:none; justify-content:flex-start; padding:0 0 8px;"></div>
 
       <!-- Fila 1: Filtro de departamento -->
-      <div id="team-dept-filter" style="display:flex; justify-content: center; overflow-x:auto; gap:8px; padding:16px 20px 8px; margin-top:4px; scrollbar-width:none;">
+      <div id="team-dept-filter" style="display:flex; justify-content:flex-start; overflow-x:auto; gap:8px; padding:0 0 8px; scrollbar-width:none;">
       </div>
       
       <!-- Fila 2: Buscador y Filtro de Sede -->
-      <div style="padding:0 20px; margin-top:8px;">
+      <div style="margin-top:4px;">
           <div style="display:flex; gap:8px; width:100%;">
             <div class="relative flex-1 group">
               <div class="absolute inset-0 bg-gradient-to-r from-tealAccent/20 to-blue-500/20 rounded-2xl blur-md opacity-0 group-focus-within:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
@@ -95,7 +89,8 @@ export async function renderMiEquipo() {
             </select>
           </div>
       </div>
-    </div>
+`,
+    })}
 
     <div class="team-container" style="padding: 24px; padding-bottom: 100px; width: 100%; max-width: 1600px; margin: 0 auto;">
       <div id="team-grid" class="team-grid">

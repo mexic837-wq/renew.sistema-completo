@@ -6,6 +6,7 @@
    - Resto de trabajadores: solo ven SUS adelantos, en solo lectura.
    ============================================================ */
 import { getDB, getCurrentUser, saveGranular, deleteRecord, uploadFile } from '../api.js';
+import { encabezado, chipHead } from '../components/encabezado.js';
 
 // Solo estos rangos administran adelantos
 const ROLES_GESTION = ['admin', 'administrador', 'ceo']; // igual que ROLES_ADMIN en server.js
@@ -41,19 +42,11 @@ export function renderMisAdelantos() {
 /* ------------------------------------------------------------
    Cabecera común
    ------------------------------------------------------------ */
-function header(titulo, contador) {
-    return `
-        <div class="screen-header slide-in-left" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);border:none;">
-            <button class="back-btn" id="adelantos-back-btn" style="color:#fff;background:rgba(255,255,255,0.15);">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <polyline points="15 18 9 12 15 6"/>
-                </svg>
-            </button>
-            <h2 style="color:#fff;">${titulo}</h2>
-            <span style="background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.3);padding:4px 10px;border-radius:10px;font-size:0.7rem;font-weight:800;">
-                ${contador} registro${contador !== 1 ? 's' : ''}
-            </span>
-        </div>`;
+function header(titulo, contador, subtitulo) {
+    return encabezado({
+        titulo, subtitulo, icono: 'fa-hand-holding-dollar', color: '#0ea5e9',
+        derecha: chipHead(`${contador} registro${contador !== 1 ? 's' : ''}`),
+    });
 }
 
 function badgeEstado(a) {
@@ -74,8 +67,8 @@ function renderTrabajador(screen, user) {
     const pagado = mios.filter(esPagado).reduce((s, a) => s + (Number(a.monto) || 0), 0);
 
     screen.innerHTML = `
-        ${header('Mis Adelantos', mios.length)}
-        <div style="padding:16px 16px 100px;" class="animate-fadeIn">
+        ${header('Mis Adelantos', mios.length, 'Tus préstamos y adelantos')}
+        <div class="rs-body animate-fadeIn" style="padding:16px 16px 100px;">
             <div style="background:linear-gradient(135deg,rgba(14,165,233,0.1),rgba(37,99,235,0.05));border:1.5px solid rgba(14,165,233,0.2);border-radius:24px;padding:22px;margin-bottom:14px;display:flex;align-items:center;gap:12px;position:relative;overflow:hidden;">
                 <div style="flex:1;min-width:0;">
                     <span style="font-size:0.65rem;font-weight:900;color:#0ea5e9;text-transform:uppercase;letter-spacing:1.5px;display:block;margin-bottom:4px;">Saldo Total Adeudado</span>
@@ -99,7 +92,6 @@ function renderTrabajador(screen, user) {
             </div>
         </div>`;
 
-    document.getElementById('adelantos-back-btn')?.addEventListener('click', () => window.appNavigate('dashboard'));
 }
 
 /* ------------------------------------------------------------
@@ -181,8 +173,8 @@ function renderGestion(screen) {
         </div>`;
 
     screen.innerHTML = `
-        ${header('Adelantos', todos.length)}
-        <div style="padding:16px 16px 100px;" class="animate-fadeIn">
+        ${header('Adelantos', todos.length, 'Préstamos y adelantos del personal')}
+        <div class="rs-body animate-fadeIn" style="padding:16px 16px 100px;">
             <div style="background:linear-gradient(135deg,rgba(14,165,233,0.1),rgba(37,99,235,0.05));border:1.5px solid rgba(14,165,233,0.2);border-radius:24px;padding:20px;margin-bottom:12px;display:flex;align-items:center;gap:12px;">
                 <div style="flex:1;min-width:0;">
                     <span style="font-size:0.62rem;font-weight:900;color:#0ea5e9;text-transform:uppercase;letter-spacing:1.5px;display:block;margin-bottom:4px;">Total por cobrar al personal</span>
@@ -224,7 +216,6 @@ function renderGestion(screen) {
 
 
 
-    document.getElementById('adelantos-back-btn')?.addEventListener('click', () => window.appNavigate('dashboard'));
 
     const search = document.getElementById('adel-search');
     search?.addEventListener('input', () => {

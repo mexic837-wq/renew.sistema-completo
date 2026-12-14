@@ -4,6 +4,7 @@
    ============================================================ */
 
 import { getCurrentUser } from '../app.js';
+import { encabezado } from '../components/encabezado.js';
 
 export function renderPlantillas() {
     const user = getCurrentUser();
@@ -124,23 +125,7 @@ export function renderPlantillas() {
         }
     </style>
 
-    <!-- Header -->
-    <div class="tpl-header">
-        <button class="tpl-back" onclick="window.appNavigate('dashboard')" title="Volver al inicio">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-        </button>
-        <div>
-            <h2 class="tpl-title">Plantillas</h2>
-            <p class="tpl-sub">Documentos oficiales</p>
-        </div>
-    </div>
-
-    <!-- Hero -->
-    <div class="plant-hero">
-        <div class="plant-hero-icon"><i class="fa-solid fa-clipboard"></i></div>
-        <h1>Plantillas</h1>
-        <p>Selecciona el documento</p>
-    </div>
+    ${encabezado({ titulo: 'Plantillas', subtitulo: 'Documentos oficiales · selecciona el documento', icono: 'fa-clipboard', color: '#06b6d4' })}
 
     <!-- Category Filters -->
     <div class="plant-cats">

@@ -66,7 +66,7 @@
   </style>
 
   <!-- Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=12" />
+  <link rel="stylesheet" href="css/styles.css?v=13" />
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCFoQ242PO7RbV_EVjrT7Qt1uDDxuMqLE4&libraries=places"
     defer></script>
   <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js'></script>
@@ -349,21 +349,25 @@
           }
         </style>
 
-        <!-- Header compacto con saludo -->
-        <div class="dash-header" style="padding-bottom: 0;">
-          <div class="dash-header-top" id="clients-header-top">
-            <div class="dash-greeting">
-              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                <div class="greeting-time" id="clients-greeting-time" style="margin-bottom:0;">Cargando...</div>
+        <!-- Encabezado único (mismo diseño que el resto de secciones) -->
+        <header class="rs-head" style="--rs-c:#3b82f6;">
+          <div class="rs-head-in">
+            <div class="rs-head-fila">
+              <button type="button" class="rs-head-atras" data-rs-atras="dashboard" aria-label="Volver">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <div class="rs-head-icono"><i class="fa-solid fa-address-book"></i></div>
+              <div class="rs-head-textos">
+                <h1 class="rs-head-titulo" id="clients-greeting-name">Clientes</h1>
+                <p class="rs-head-sub">Tu cartera de prospectos y clientes</p>
+                <span id="clients-greeting-time" style="display:none;"></span>
               </div>
-              <h1 id="clients-greeting-name" style="font-size:1.3rem;">...</h1>
             </div>
-            <!-- Botones de chat y perfil eliminados de Clientes por petición del usuario -->
-            
-            <!-- Filtro de Departamento (Desktop: Right, Mobile: Centered) -->
-            <div id="clients-dept-filter" class="dept-filter-responsive"></div>
+            <div class="rs-head-debajo">
+              <div id="clients-dept-filter" class="dept-filter-responsive"></div>
+            </div>
           </div>
-        </div>
+        </header>
 
         <!-- Tabs: Prospecto / Cliente / Cerrado / Declinado / Kanban -->
         <div class="dash-tabs-wrapper clients-tabs-fix">
@@ -1201,7 +1205,7 @@
 
   <!-- ── Archivos principales de la aplicación ── -->
   <script type="module" src="./js/api.js?v=67"></script>
-  <script type="module" src="./js/app.js?v=1067"></script>
+  <script type="module" src="./js/app.js?v=1068"></script>
 
   <!-- Zadarma WebRTC -->
   <script src="https://my.zadarma.com/webphoneWebRTCWidget/v9/js/loader-phone-lib.js?sub_v=1"></script>

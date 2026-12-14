@@ -5,6 +5,7 @@
    Fase 2: Datos Extras → Ecosistema + Notas → Lead en CRM
    ============================================================ */
 import { getDB, saveGranular, getAdminWorkers, createDynamicDeal } from '../api.js';
+import { encabezado, chipHead } from '../components/encabezado.js';
 import { showToast } from '../components/toast.js';
 import { getCurrentUser } from '../app.js';
 
@@ -168,32 +169,18 @@ function renderFase1(screen, user) {
     <div style="background:var(--bg);min-height:100vh;padding-bottom:100px;">
 
       <!-- HEADER FASE 1 -->
-      <div style="background:var(--surface);padding:20px 20px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div style="width:36px;height:36px;border-radius:50%;background:rgba(0,245,212,0.12);display:flex;align-items:center;justify-content:center;font-size:18px;"><i class="fa-solid fa-headphones"></i></div>
-            <div>
-              <p style="font-size:9px;color:var(--primary);font-weight:800;text-transform:uppercase;letter-spacing:0.14em;margin:0;">FASE 1 · RECOLECCIÓN</p>
-              <h1 style="font-size:17px;font-weight:900;color:var(--text);margin:0;line-height:1.2;">Prospectos del Día</h1>
-            </div>
-          </div>
-          <!-- Counter badge -->
-          <div style="background:rgba(0,245,212,0.08);border:1px solid rgba(0,245,212,0.2);border-radius:14px;padding:8px 14px;text-align:center;">
-            <p style="font-size:20px;font-weight:900;color:var(--primary);margin:0;line-height:1;">${total}</p>
-            <p style="font-size:7px;color:var(--text-secondary);font-weight:800;text-transform:uppercase;margin:0;">Pendientes</p>
-          </div>
-        </div>
-
-        <p style="font-size:10px;color:var(--text-secondary);margin:8px 0 0;text-transform:capitalize;">${fecha} · Hola, ${user.nombre} <i class="fa-solid fa-handshake"></i></p>
-
-        <!-- BUSCADOR -->
-        <div style="position:relative;margin-top:12px;">
+      ${encabezado({
+        titulo: 'Prospectos del Día',
+        subtitulo: `Fase 1 · Recolección · ${fecha} · Hola, ${user.nombre}`,
+        icono: 'fa-headphones', color: '#00b8a0',
+        derecha: chipHead(`${total} pendientes`, total > 0),
+        debajo: `<div style="position:relative;width:100%;">
           <i class="fa-solid fa-magnifying-glass" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--text-secondary);pointer-events:none;"></i>
           <input id="cc-buscar" type="search" autocomplete="off" placeholder="Buscar lead por nombre..." value="${escHtml(_ccState.busqueda)}"
-            style="width:100%;box-sizing:border-box;padding:11px 14px 11px 38px;border-radius:14px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-weight:600;outline:none;"
+            style="width:100%;box-sizing:border-box;padding:11px 14px 11px 38px;border-radius:14px;border:1.5px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;font-weight:600;outline:none;"
             onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='var(--border)'">
-        </div>
-      </div>
+        </div>`,
+      })}
 
       <!-- CARDS -->
       <div id="cc-phase1-list" class="cc-grid"></div>
@@ -575,26 +562,11 @@ function renderFase2(screen, user, prospecto) {
     <div style="background:var(--bg);min-height:100vh;display:flex;flex-direction:column;">
 
       <!-- HEADER FASE 2 -->
-      <div style="background:var(--surface);padding:20px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <button id="btn-cc-back" title="Volver a la lista de prospectos" style="width:38px;height:38px;border-radius:50%;background:rgba(0,245,212,0.12);border:1.5px solid rgba(0,245,212,0.35);color:var(--primary);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;flex-shrink:0;transition:all 0.2s;" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform='scale(1)'">
-            <i class="fa-solid fa-arrow-left"></i>
-          </button>
-          <div>
-            <p style="font-size:9px;color:var(--primary);font-weight:800;text-transform:uppercase;letter-spacing:0.14em;margin:0;">FASE 2 · DATOS EXTRAS</p>
-            <h1 style="font-size:17px;font-weight:900;color:var(--text);margin:0;line-height:1.2;">Aceptado – Completar Info</h1>
-          </div>
-        </div>
-
-        <!-- Progress indicator -->
-        <div style="display:flex;gap:6px;margin-top:14px;">
-          <div style="flex:1;height:3px;background:var(--primary);border-radius:2px;"></div>
-          <div style="flex:1;height:3px;background:var(--primary);border-radius:2px;"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;margin-top:4px;">
-          <span style="font-size:8px;font-weight:800;color:var(--primary);">Paso 2 de 2</span>
-        </div>
-      </div>
+      ${encabezado({
+        titulo: 'Aceptado – Completar Info',
+        subtitulo: 'Fase 2 · Datos extras · Paso 2 de 2',
+        icono: 'fa-headphones', color: '#00b8a0', idAtras: 'btn-cc-back',
+      })}
 
       <!-- CONTENT -->
       <div style="flex:1;padding:16px;overflow-y:auto;padding-bottom:40px;">

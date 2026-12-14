@@ -3,6 +3,7 @@
    Pantalla "Mi Lista de Precios" (Mobile App View)
    ============================================================ */
 import { getListaPrecios, getCatalogos, getDB } from '../api.js';
+import { encabezado } from '../components/encabezado.js';
 import { getCurrentUser, navigate } from '../app.js';
 import { computeUserRank, RANK_CONFIG } from './dashboard.js';
 
@@ -28,16 +29,7 @@ export async function renderListaPrecios() {
   
   if (!isAdmin && (!window.puedeVerListaPrecios(user) || (rankInfo && rankInfo.isNoAplica))) {
     screen.innerHTML = `
-      <div class="dash-header" style="padding-bottom:12px;">
-        <div class="dash-header-top" style="display:flex; align-items:center; justify-content:center; position:relative; min-height:60px;">
-          <button id="btn-precios-back" style="position:absolute; left:0; background:none; border:none; color:var(--text); padding:8px; cursor:pointer; display:flex; align-items:center; justify-content:center;">
-            <i class="fa-solid fa-arrow-left text-xl"></i>
-          </button>
-          <div class="dash-greeting" style="text-align:center;">
-            <h1 style="margin:0; font-size:1.3rem;">Lista de Precios</h1>
-          </div>
-        </div>
-      </div>
+      ${encabezado({ titulo: 'Lista de Precios', subtitulo: 'Renew Water', icono: 'fa-tags', color: '#0ea5e9', atras: 'menu' })}
       <div style="padding: 60px 20px; text-align: center; color: var(--text-muted);">
         <i class="fas fa-lock" style="font-size: 3.5rem; opacity: 0.2; margin-bottom: 16px;"></i>
         <p style="font-weight: 700; font-size: 1.1rem; color: var(--text-primary);">Acceso Restringido</p>
@@ -72,28 +64,17 @@ export async function renderListaPrecios() {
   const pdfUrl = catalogRec?.pdf_url;
 
   screen.innerHTML = `
-    <div class="dash-header" style="padding-bottom:12px;">
-      <div class="dash-header-top" style="display:flex; align-items:center; justify-content:center; position:relative; min-height:60px;">
-        <button id="btn-precios-back" style="position:absolute; left:0; background:none; border:none; color:var(--text); padding:8px; cursor:pointer; display:flex; align-items:center; justify-content:center;">
-          <i class="fa-solid fa-arrow-left text-xl"></i>
-        </button>
-        <div class="dash-greeting" style="text-align:center;">
-          <div class="greeting-time" style="font-size:0.7rem; text-transform:uppercase; letter-spacing:1px; color:var(--primary); font-weight:800;">💧 Renew Water</div>
-          <h1 style="margin:0; font-size:1.3rem;">Lista de Precios</h1>
-        </div>
-      </div>
-      
-      ${pdfUrl ? `
-      <div style="padding:0 16px; margin-top:8px;">
-        <a href="${pdfUrl}" target="_blank" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:10px; background:var(--primary); color:#000; border-radius:12px; text-decoration:none; font-size:0.75rem; font-weight:900; text-transform:uppercase; letter-spacing:1px; box-shadow:0 4px 15px var(--primary-glow);">
+    ${encabezado({
+      titulo: 'Lista de Precios', subtitulo: 'Renew Water · Precios según tu rango',
+      icono: 'fa-tags', color: '#0ea5e9', atras: 'menu',
+      debajo: pdfUrl ? `
+        <a href="${pdfUrl}" target="_blank" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; max-width:420px; padding:10px; background:var(--primary); color:#000; border-radius:12px; text-decoration:none; font-size:0.75rem; font-weight:900; text-transform:uppercase; letter-spacing:1px; box-shadow:0 4px 15px var(--primary-glow);">
           <i class="fa-solid fa-file-pdf"></i> VER LISTA DE PRECIOS COMPLETA (PDF)
-        </a>
-      </div>
-      ` : ''}
-    </div>
+        </a>` : '',
+    })}
 
     <!-- Search + Filter -->
-    <div style="padding:12px 16px 0;">
+    <div class="rs-body" style="padding:12px 16px 0;">
       <div style="position:relative; margin-bottom:12px;">
         <i class="fas fa-search" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:0.9rem;"></i>
         <input type="text" id="precios-search" placeholder="Buscar producto o código..."

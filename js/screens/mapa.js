@@ -2,6 +2,7 @@
    RENEW SOLAR – screens/mapa.js
    ============================================================ */
 import { getCurrentUser, navigate } from '../app.js';
+import { encabezado } from '../components/encabezado.js';
 import { getDB, getDeptArray, saveGranular } from '../api.js';
 import { geocodeCached } from '../geocache.js?v=2';
 
@@ -11,18 +12,11 @@ export async function renderMiMapa() {
   if (!screen) return;
 
   screen.innerHTML = `
-    <div class="dash-header" style="padding-bottom: 0;">
-      <div class="dash-header-top" style="display: flex; align-items: center; justify-content: center; position: relative; min-height: 60px;">
-        <button id="btn-mapa-back" style="position: absolute; left: 0; background: none; border: none; color: var(--text); padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
-          <i class="fa-solid fa-arrow-left text-xl"></i>
-        </button>
-        <div class="dash-greeting" style="text-align: center;">
-          <h1 style="margin: 0; font-size: 1.2rem;">Mi Mapa</h1>
-          <p style="color:var(--text-muted); font-size:0.75rem; margin-top:2px;">Ubicación de tus clientes y leads asignados</p>
-        </div>
-      </div>
-    </div>
-    <div style="padding: 24px; padding-bottom: 100px; position:relative;">
+    ${encabezado({
+      titulo: 'Mi Mapa', subtitulo: 'Ubicación de tus clientes y leads asignados',
+      icono: 'fa-map-location-dot', color: '#0ea5e9',
+    })}
+    <div class="rs-body" style="padding: 16px; padding-bottom: 100px; position:relative;">
       <div id="mi-mapa-container" style="background: var(--surface); border-radius: 24px; padding: 16px; box-shadow: var(--shadow-sm); min-height: 500px; width: 100%; position: relative;">
           <div class="flex items-center justify-center w-full h-full text-gray-500">
               <i class="fa-solid fa-spinner fa-spin text-2xl"></i> <span class="ml-3">Cargando mapa...</span>

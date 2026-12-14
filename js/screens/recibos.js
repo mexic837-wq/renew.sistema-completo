@@ -4,6 +4,7 @@
    ============================================================ */
 import { getCurrentUser } from '../app.js';
 import { getRecibos } from '../api.js';
+import { encabezado, chipHead } from '../components/encabezado.js';
 
 export function renderMisRecibos() {
   const user    = getCurrentUser();
@@ -31,19 +32,13 @@ export function renderMisRecibos() {
   });
 
   screen.innerHTML = `
-    <div class="screen-header slide-in-left" style="background:linear-gradient(135deg,#0f172a,#1e293b);border:none;">
-      <button class="back-btn" id="recibos-back-btn" style="color:#fff;background:rgba(255,255,255,0.15);">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <polyline points="15 18 9 12 15 6"/>
-        </svg>
-      </button>
-      <h2 style="color:#fff;">Mis Recibos de Pago</h2>
-      <span style="background:rgba(16,185,129,0.2);color:#10b981;border:1px solid rgba(16,185,129,0.3);padding:4px 10px;border-radius:10px;font-size:0.7rem;font-weight:800;">
-        ${allRecibos.length} recibo${allRecibos.length !== 1 ? 's' : ''}
-      </span>
-    </div>
+    ${encabezado({
+      titulo: 'Mis Recibos de Pago', subtitulo: 'Comisiones y pagos registrados',
+      icono: 'fa-file-invoice-dollar', color: '#10b981',
+      derecha: chipHead(`${allRecibos.length} recibo${allRecibos.length !== 1 ? 's' : ''}`, true),
+    })}
 
-    <div style="padding:16px 16px 100px;">
+    <div class="rs-body" style="padding:16px 16px 100px;">
       <!-- Search bar (Admins Only) -->
       ${isAdmin ? `
       <div style="position:relative;margin-bottom:14px;">
@@ -105,8 +100,6 @@ export function renderMisRecibos() {
     </div>
   `;
 
-  // Back button
-  document.getElementById('recibos-back-btn')?.addEventListener('click', () => window.appNavigate('dashboard'));
 
   // Todos / Míos / Mi equipo (Manager de Venta)
   document.querySelectorAll('#recibos-scope-filter .rscope-btn').forEach(btn => {

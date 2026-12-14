@@ -3,6 +3,7 @@
    Drill-down Inventory Form for Techs
    ============================================================ */
 import { getInventario, inventarioWaterDeSede, moverStock, saveInventario, getHistorialInventario, saveHistorialInventario, getDB, saveDB, saveGranular, syncKanbanActivity } from '../api.js';
+import { encabezado } from '../components/encabezado.js';
 import { showToast } from '../components/toast.js';
 import { navigate, getCurrentUser } from '../app.js';
 
@@ -85,14 +86,8 @@ export function renderInventoryTech(dealId = null) {
       </button>`).join('');
 
   screen.innerHTML = `
+    ${encabezado({ titulo: 'Inventario', subtitulo: 'Registro de uso técnico', icono: 'fa-box', color: '#f97316', idAtras: 'btn-inventory-back' })}
     <div class="inv-wrap">
-      <div class="inv-header">
-        <button id="btn-inventory-back" class="inv-back" aria-label="Volver"><i class="fa-solid fa-arrow-left"></i></button>
-        <div class="inv-header-text">
-          <h1>Inventario <i class="fa-solid fa-box"></i></h1>
-          <p>Registro de uso técnico</p>
-        </div>
-      </div>
 
       <div class="inv-crumbs" id="inv-crumbs">
         <span class="inv-crumb active" data-crumb="1"><b>1</b> Sede</span>

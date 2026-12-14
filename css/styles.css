@@ -2158,7 +2158,7 @@ body.no-nav #bottom-nav {
   .menu-body {
     max-width: 1200px !important;
     margin: 0 auto !important;
-    padding: 20px 64px 100px !important;
+    padding: 0 40px 100px !important;
   }
   .menu-grid {
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
@@ -2587,3 +2587,65 @@ body.is-callcenter #nav-btn-nuevo-cliente {
 .inv-vista { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
 .inv-vista-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); font-size: .82rem; font-weight: 700; cursor: pointer; font-family: inherit; transition: all .15s; }
 .inv-vista-btn.active { background: var(--primary); border-color: var(--primary); color: #04201c; }
+
+/* ══════════════════════════════════════════════
+   ENCABEZADO ÚNICO DE SECCIONES (js/components/encabezado.js)
+   ══════════════════════════════════════════════ */
+.rs-head {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  position: sticky; top: 0; z-index: 50;
+  width: 100%;
+  box-sizing: border-box;
+}
+.rs-head-in { padding: 14px 16px 12px; box-sizing: border-box; }
+.rs-head-fila { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rs-head-atras {
+  width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+  border: 1px solid var(--border); background: var(--surface-alt, transparent);
+  color: var(--text-primary); display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.rs-head-icono {
+  width: 42px; height: 42px; border-radius: 13px; flex-shrink: 0;
+  background: color-mix(in srgb, var(--rs-c) 14%, transparent);
+  color: var(--rs-c);
+  display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
+}
+.rs-head-textos { flex: 1; min-width: 0; }
+.rs-head-titulo {
+  margin: 0; font-size: 1.2rem; font-weight: 900; letter-spacing: -0.3px; line-height: 1.15;
+  color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rs-head-sub {
+  margin: 2px 0 0; font-size: 0.75rem; font-weight: 600; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rs-head-der { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.rs-head-debajo { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rs-head-chip {
+  font-size: 0.7rem; font-weight: 800; padding: 5px 10px; border-radius: 99px; white-space: nowrap;
+  color: var(--text-muted); background: var(--surface-alt, rgba(148,163,184,0.12)); border: 1px solid var(--border);
+}
+.rs-head-chip.on {
+  color: var(--rs-c); border-color: color-mix(in srgb, var(--rs-c) 35%, transparent);
+  background: color-mix(in srgb, var(--rs-c) 10%, transparent);
+}
+@media (min-width: 768px) {
+  .rs-head { box-shadow: none; background: var(--bg); border-bottom: none; }
+  .rs-head-in { max-width: 1200px; margin: 0 auto; padding: 32px 40px 16px; }
+  .rs-head-atras { display: none; } /* en escritorio está la barra lateral */
+  .rs-head-icono { width: 54px; height: 54px; border-radius: 16px; font-size: 1.4rem; }
+  .rs-head-titulo { font-size: 2rem; }
+  .rs-head-sub { font-size: 0.88rem; margin-top: 4px; }
+  .rs-head-fila { gap: 16px; }
+  .rs-head-debajo { margin-top: 18px; }
+}
+/* Cuerpo de sección alineado con el encabezado en escritorio */
+@media (min-width: 768px) {
+  .rs-body { max-width: 1200px; margin-left: auto !important; margin-right: auto !important; padding-left: 40px !important; padding-right: 40px !important; }
+}
+
+/* Encabezado único: filtros de departamento en Clientes */
+.rs-head-debajo .dept-filter-responsive { justify-content: flex-start !important; width: 100% !important; }
+.rs-head-debajo:has(> .dept-filter-responsive:empty) { display: none; }

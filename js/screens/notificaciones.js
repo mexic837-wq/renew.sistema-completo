@@ -1,4 +1,5 @@
 import { initDB, getDB, saveDB, saveGranular, getCurrentUser } from '../api.js';
+import { encabezado, chipHead } from '../components/encabezado.js';
 
 export async function renderNotificaciones() {
   const user = getCurrentUser();
@@ -220,17 +221,12 @@ export async function renderNotificaciones() {
 
   screen.innerHTML = `
     <div id="notif-list-view" style="width: 100%;">
+      ${encabezado({
+        titulo: 'Anuncios', subtitulo: 'Mantente al día con el equipo',
+        icono: 'fa-bullhorn', color: '#14b8a6', atras: null,
+        derecha: chipHead(`${allItems.length} total`) + chipHead(`${allItems.filter(i => !i.isRead).length} sin leer`, allItems.some(i => !i.isRead)),
+      })}
       <div class="notif-wrap">
-        <div class="notif-hero">
-          <div>
-            <p class="notif-eyebrow">Mantente al día con el equipo</p>
-            <h1 class="notif-h1">Anuncios <i class="fa-solid fa-bullhorn"></i></h1>
-          </div>
-          <div class="notif-stats">
-            <div class="notif-stat"><b>${allItems.length}</b><span>Total</span></div>
-            <div class="notif-stat accent"><b>${allItems.filter(i => !i.isRead).length}</b><span>Sin leer</span></div>
-          </div>
-        </div>
         ${allItems.length ? `
         <div class="notif-filters">
           <button class="notif-chip active" data-filter="all">Todos</button>

@@ -2,6 +2,7 @@
    RENEW SOLAR – screens/calendar.js
    ============================================================ */
 import { getCurrentUser, navigate } from '../app.js';
+import { encabezado } from '../components/encabezado.js';
 import { getDB, saveGranular, deleteRecord, getAdminWorkers, genId } from '../api.js';
 import { t } from '../i18n.js';
 
@@ -11,19 +12,11 @@ export async function renderMiCalendario() {
   if (!screen) return;
 
   screen.innerHTML = `
-    <div class="dash-header" style="padding-bottom: 12px;">
-      <div style="display: flex; align-items: center; justify-content: space-between; min-height: 44px;">
-        <button id="btn-calendar-back" style="background: none; border: none; color: var(--text-primary); padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;">
-          <i class="fa-solid fa-arrow-left text-xl"></i>
-        </button>
-        <div style="text-align: center; flex: 1;">
-          <h1 style="margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary);">Mi Calendario</h1>
-          <p style="color:var(--text-muted); font-size:0.7rem; margin: 0; font-weight: 500;">Eventos asignados</p>
-        </div>
-        <div style="width: 44px;"></div> <!-- Placeholder -->
-      </div>
-    </div>
-    <div style="padding: 16px; padding-bottom: 100px;">
+    ${encabezado({
+      titulo: 'Mi Calendario', subtitulo: 'Eventos asignados',
+      icono: 'fa-calendar-days', color: '#22c55e',
+    })}
+    <div class="rs-body" style="padding: 16px; padding-bottom: 100px;">
       <style>
         /* FullCalendar Mobile Tweaks */
         @media (max-width: 600px) {
