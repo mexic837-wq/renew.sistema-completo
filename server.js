@@ -104,6 +104,29 @@ function usuarioPublico(u) {
     };
 }
 
+// Datos personales y de pago de cada trabajador: solo los ven Admin/CEO/RRHH y la propia persona.
+// A los demás les llegan sin esos campos (y del cumpleaños solo el mes y el día).
+const CAMPOS_PRIVADOS_USUARIO = ['direccion', 'tel_emergencia', 'contacto_emergencia_nombre', 'zelle_nombre', 'zelle_cuenta', 'zelle_tel',
+    'banco_nombre', 'banco_cuenta', 'banco_ruta', 'w9_url', 'w9Url', 'carnet_url', 'carnetUrl', 'contrato_url', 'contratoUrl'];
+// Lo que el trabajador llena una sola vez desde el portal (después solo Admin/CEO lo cambian)
+const CAMPOS_PAGO_USUARIO = ['direccion', 'tel_emergencia', 'contacto_emergencia_nombre', 'zelle_nombre', 'zelle_cuenta', 'zelle_tel',
+    'banco_nombre', 'banco_cuenta', 'banco_ruta', 'w9_url', 'carnet_url', 'datos_pago_enviado_at'];
+const ROLES_VEN_PRIVADOS = /\b(admin|administrador|ceo|rrhh)\b/;
+function veDatosPrivados(sesion, u) {
+    return !!sesion && (ROLES_VEN_PRIVADOS.test(rolesTexto(sesion)) || String(sesion.id) === String(u && u.id));
+}
+function usuarioParaSesion(u, sesion) {
+    const pub = usuarioPublico(u);
+    if (veDatosPrivados(sesion, u)) return pub;
+    CAMPOS_PRIVADOS_USUARIO.forEach(k => { delete pub[k]; });
+    if (pub.dob) {
+        const d = String(pub.dob);
+        const m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/) || d.match(/^()(\d{1,2})\/(\d{1,2})/);
+        pub.dob = m ? `${m[2].padStart(2, '0')}/${m[3].padStart(2, '0')}` : null;
+    }
+    return pub;
+}
+
 // Al guardar usuarios el navegador ya no conoce las contraseñas: si un registro llega sin
 // contraseña se conserva la que ya está en la base (si no, el guardado la borraría).
 async function conservarPasswords(registros) {
@@ -184,6 +207,80 @@ const esAdmin = (u) => ROLES_ADMIN.test(rolesTexto(u));
 // requiereSesion responde 401 + "x-sesion: invalida" y js/auth-fetch.js cierra la sesión en ese dispositivo.
 app.get('/api/sesion', requiereSesion(), (req, res) => res.json({ ok: true }));
 
+// ── Información de pago del trabajador (la llena una sola vez desde el portal) ──
+// GET: ¿le falta enviarla? (Admin/CEO no la llenan por aquí)
+app.get('/api/mi-perfil/pago', requiereSesion(), async (req, res) => {
+    try {
+        const { data: u, error } = await supabase.from('usuarios').select('*').eq('id', req.usuario.id).maybeSingle();
+        if (error || !u) return res.status(500).json({ error: 'No se pudo leer tu perfil' });
+        const preparada = 'datos_pago_enviado_at' in u;
+        res.json({
+            pendiente: preparada && !u.datos_pago_enviado_at && !esAdmin(req.usuario),
+            enviado_at: u.datos_pago_enviado_at || null,
+            nombre: u.nombre || '',
+        });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST: guarda la información una sola vez; después solo Admin/CEO la cambian
+app.post('/api/mi-perfil/pago', requiereSesion(), async (req, res) => {
+    try {
+        const { data: u, error } = await supabase.from('usuarios').select('*').eq('id', req.usuario.id).maybeSingle();
+        if (error || !u) return res.status(500).json({ error: 'No se pudo leer tu perfil' });
+        if (!('datos_pago_enviado_at' in u)) return res.status(500).json({ error: 'Falta preparar la base de datos. Avisa a administración.' });
+        if (u.datos_pago_enviado_at) return res.status(409).json({ error: 'Ya enviaste tu información. Para cambiarla contacta a administración.' });
+
+        const b = req.body || {};
+        const t = (k, max = 200) => String(b[k] == null ? '' : b[k]).trim().slice(0, max);
+        const url = (k) => { const v = t(k, 1000); return /^(https?:\/\/|\/)/.test(v) ? v : ''; };
+        const datos = {
+            direccion: t('direccion', 300),
+            tel_emergencia: t('tel_emergencia', 40),
+            contacto_emergencia_nombre: t('contacto_emergencia_nombre', 120),
+            zelle_nombre: t('zelle_nombre', 120),
+            zelle_cuenta: t('zelle_cuenta', 120),
+            zelle_tel: t('zelle_tel', 40),
+            banco_nombre: t('banco_nombre', 120),
+            banco_cuenta: t('banco_cuenta', 40),
+            banco_ruta: t('banco_ruta', 40),
+            w9_url: url('w9_url'),
+            carnet_url: url('carnet_url'),
+        };
+        const faltan = [];
+        if (!datos.direccion) faltan.push('dirección');
+        if (!datos.contacto_emergencia_nombre || !datos.tel_emergencia) faltan.push('contacto de emergencia');
+        const conZelle = datos.zelle_nombre && (datos.zelle_cuenta || datos.zelle_tel);
+        const conBanco = datos.banco_nombre && datos.banco_cuenta && datos.banco_ruta;
+        if (!conZelle && !conBanco) faltan.push('Zelle o cuenta bancaria');
+        if (!datos.w9_url) faltan.push('W-9');
+        if (!datos.carnet_url) faltan.push('carnet / ID');
+        if (faltan.length) return res.status(400).json({ error: 'Falta: ' + faltan.join(', ') });
+
+        const cambios = { ...datos, datos_pago_enviado_at: new Date().toISOString() };
+        // Con W-9, carnet y contrato completos pasa a Capacitación (igual que al subirlos en Renew OS)
+        if ((u.contrato_url || '').length > 5 && ['Inscrito', 'Faltan Documentos', null, ''].includes(u.estatus_rrhh || '')) cambios.estatus_rrhh = 'Capacitacion';
+
+        // Solo se guarda si nadie la envió entretanto (evita dos envíos a la vez)
+        const { data: upd, error: uErr } = await supabase.from('usuarios').update(cambios)
+            .eq('id', u.id).is('datos_pago_enviado_at', null).select('id');
+        if (uErr) return res.status(500).json({ error: 'No se pudo guardar: ' + uErr.message });
+        if (!upd || !upd.length) return res.status(409).json({ error: 'Ya enviaste tu información. Para cambiarla contacta a administración.' });
+        console.log(`[PERFIL-PAGO] ${u.nombre || ''} ${u.apellido || ''} (${u.id}) envió su información de pago.`);
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Admin/CEO: permitir que el trabajador vuelva a llenar su información de pago
+app.post('/api/usuarios/:id/permitir-corregir-pago', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    const { error } = await supabase.from('usuarios').update({ datos_pago_enviado_at: null }).eq('id', req.params.id);
+    if (error) return res.status(500).json({ error: error.message });
+    res.json({ success: true });
+});
+
 // Sesión opcional: devuelve el usuario activo del pase (si lo hay y es válido) o null.
 // Se usa en lecturas que no deben romperse sin sesión, pero que filtran datos privados.
 async function usuarioOpcional(req) {
@@ -229,7 +326,7 @@ async function limitarCambiosUsuarios(registros, sesion) {
         const resultado = {};
         for (const k of Object.keys(u)) resultado[k] = k in actual ? actual[k] : u[k];
         if (String(u.id) === String(sesion.id)) {
-            for (const k of Object.keys(u)) if (!CAMPOS_PROTEGIDOS.includes(k)) resultado[k] = u[k];
+            for (const k of Object.keys(u)) if (!CAMPOS_PROTEGIDOS.includes(k) && !CAMPOS_PAGO_USUARIO.includes(k)) resultado[k] = u[k];
         } else if ('rango' in u) {
             resultado.rango = u.rango;
         }
@@ -378,7 +475,7 @@ app.get('/api/db', async (req, res) => {
             }),
             Proyectos_Dinamicos:     results[4].data || [],
             Respuestas_Dinamicas:    results[5].data || [],
-            Usuarios:                (results[6].data || []).map(usuarioPublico),
+            Usuarios:                (results[6].data || []).map(u => usuarioParaSesion(u, sesion)),
             academiaContent:         (results[7].data || []).map(item => ({
                 id:             item.id,
                 titulo:         item.titulo         || null,
@@ -2257,7 +2354,7 @@ app.post('/api/upsert', requiereSesion(), async (req, res) => {
             return res.status(500).json({ error: error.message, details: error });
         }
         
-        res.json({ success: true, count: records.length, data });
+        res.json({ success: true, count: records.length, data: table === 'usuarios' && Array.isArray(data) ? data.map(u => usuarioParaSesion(u, req.usuario)) : data });
     } catch (error) {
         console.error('[CRITICAL ERROR] api/upsert:', error);
         res.status(500).json({ error: 'Fallo crítico en upsert granular' });
