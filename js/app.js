@@ -29,7 +29,7 @@ export { getCurrentUser, logout }; // Re-export for compatibility
 
 import { renderLogin }    from './screens/login.js';
 import { renderHub }       from './screens/hub.js';
-import { renderDashboard } from './screens/dashboard.js?v=19';
+import { renderDashboard } from './screens/dashboard.js?v=20';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
 import { renderDetail }     from './screens/projectDetail.js?v=7';
@@ -40,7 +40,7 @@ import { renderClients } from './screens/clients.js?v=28';
 import { renderCallCenter } from './screens/callCenter.js?v=3';
 import { renderMiCalendario } from './screens/calendar.js?v=9';
 import { renderMiMapa } from './screens/mapa.js?v=5';
-import { renderMiEquipo } from './screens/equipo.js?v=11';
+import { renderMiEquipo } from './screens/equipo.js?v=12';
 import { renderPartners } from './screens/partners.js';
 import { renderMisRecibos } from './screens/recibos.js?v=3';
 import { renderListaPrecios } from './screens/listadeprecios.js';
@@ -51,7 +51,7 @@ import { renderPlantillaPozo } from './screens/plantillaPozo.js';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
 import { renderServicios } from './screens/servicios.js?v=8'; // Mantenimientos
-import { _renderToolsForPipeline } from './screens/dashboard.js?v=19';
+import { _renderToolsForPipeline } from './screens/dashboard.js?v=20';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';
 
