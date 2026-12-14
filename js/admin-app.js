@@ -10,7 +10,8 @@ import {
   getInventario, inventarioWaterDeSede, moverStock, saveInventario, deleteInventarioItem, getHistorialInventario, saveHistorialInventario, 
   syncClientStatuses, deleteAdminProject, advanceDealPhase, syncKanbanActivity, getCurrentUser,
   getCatalogos, saveCatalogo, deleteRecord,
-  getInternalMessages, sendInternalMessage, markMessageAsRead, updateInternalMessage, deleteInternalMessage
+  getInternalMessages, sendInternalMessage, markMessageAsRead, updateInternalMessage, deleteInternalMessage,
+  getDeptArray, isProjectFinished
 } from './api.js?v=9';
 window.getDB = getDB;
 window.saveDB = saveDB;
@@ -3847,443 +3848,53 @@ window.renderView = async function renderView() {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-map-location-dot text-tealAccent"></i> Mapa Clientes';
     if (UI.viewDesc) UI.viewDesc.textContent = 'Ubicaci\u00f3n global de todos los clientes en Renew OS.';
     setGlobalButton(false, '');
-    
-    UI.canvas.innerHTML = `
-      <div class="mt-6 bg-white dark:bg-darkCard border border-gray-100 dark:border-white/5 rounded-3xl p-6 shadow-premium transition-all animate-fadeIn">
-        
-        <!-- Vendor Search Bar -->
-        <div id="rep-search-wrap" style="margin-bottom: 16px; position: relative;">
-          <div style="display: flex; align-items: center; gap: 12px; background: var(--surface-alt, #f1f5f9); border-radius: 14px; padding: 10px 16px; border: 1.5px solid transparent; transition: border-color 0.2s;" id="rep-search-box">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="flex-shrink:0;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            <input 
-              id="rep-search-input" 
-              type="text" 
-              placeholder="Buscar representante de ventas..." 
-              autocomplete="off"
-              style="border:none; background:transparent; outline:none; font-size:14px; color: var(--text-primary, #1e293b); width:100%; font-family:'Inter',sans-serif;"
-            />
-            <button id="rep-search-clear" style="display:none; background:none; border:none; cursor:pointer; color:#94a3b8; padding:0; line-height:1;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-            </button>
-          </div>
-          <div id="rep-search-dropdown" style="display:none; position:absolute; top:calc(100% + 6px); left:0; right:0; background:white; border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,0.15); border:1px solid #e2e8f0; z-index:9999; max-height:220px; overflow-y:auto;"></div>
-        </div>
+    // Mismo mapa que "Mi Mapa" del portal de ventas (js/screens/mapa-core.js)
+    UI.canvas.innerHTML = '<div class="mm-tema-admin mt-6 animate-fadeIn" id="mapa-admin-raiz"></div>';
+    const raiz = document.getElementById('mapa-admin-raiz');
+    let workers = [];
+    try { workers = await getAdminWorkers(); } catch (e) { /* sin lista de trabajadores */ }
+    const currentUser = JSON.parse(localStorage.getItem('rs_user') || '{}');
+    const allRoles = window.getUserRoles(currentUser);
+    const isAdminRole = allRoles.some(r => ['ceo', 'admin', 'administrador'].includes(r));
+    const isRestrictedRole = allRoles.some(r => ['manager', 'manager de ventas', 'account manager', 'supervisión', 'supervisor'].includes(r));
+    // Managers, account managers y supervisores solo ven su parte (mismas reglas que antes)
+    const filtrarClientes = (clientesTodos) => {
+      let clientes = clientesTodos;
+      if (!isAdminRole && isRestrictedRole) {
+          const hasAccessToUnit = (c) => {
+              const depts = Array.isArray(c.departamentos_activos) && c.departamentos_activos.length > 0 
+                            ? c.departamentos_activos.join(' ').toLowerCase() 
+                            : (c.departamento || '').toLowerCase();
+              return currentUser.unidades && currentUser.unidades.length > 0
+                  ? currentUser.unidades.some(u => depts.includes(u.replace('Renew ', '').toLowerCase()))
+                  : true;
+          };
 
-        <div id="admin-map" style="width: 100%; height: 700px; border-radius: 12px;"></div>
-      </div>
-    `;
-
-    setTimeout(async () => {
-      const mapEl = document.getElementById('admin-map');
-      if (mapEl && window.google && window.google.maps) {
-        const map = new google.maps.Map(mapEl, {
-          center: { lat: 39.8283, lng: -98.5795 }, // USA center
-          zoom: 4,
-          mapTypeControl: false,
-          streetViewControl: false,
-          styles: [
-            { "featureType": "administrative", "elementType": "geometry", "stylers": [{ "visibility": "off" }] },
-            { "featureType": "poi", "stylers": [{ "visibility": "off" }] },
-            { "featureType": "road", "elementType": "labels.icon", "stylers": [{ "visibility": "off" }] },
-            { "featureType": "transit", "stylers": [{ "visibility": "off" }] }
-          ]
-        });
-
-        const deptConfig = {
-          'all':   { label: 'Todos', color: '#00f5d4' },
-          'solar': { label: 'Solar', color: '#22c55e', icon: 'http://maps.google.com/mapfiles/ms/icons/green-dot.png' },
-          'water': { label: 'Water', color: '#3b82f6', icon: 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png' },
-          'home':  { label: 'Home',  color: '#eab308', icon: 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png' }
-        };
-
-        const statusConfig = {
-          'todos':    { label: 'Todos',     color: '#64748b' },
-          'prospecto':{ label: 'Prospecto', color: '#f59e0b' },
-          'cliente':  { label: 'Cliente',   color: '#10b981' },
-          'declinado':{ label: 'Declinados',color: '#ef4444' }
-        };
-
-        let activeDept = 'all';
-        let activeStatus = 'prospecto';
-        let activeRepId = null;
-        const allMarkerMeta = [];
-
-        const applyFilters = () => {
-          allMarkerMeta.forEach(({ marker, deptKey, statusKey, repId }) => {
-            const matchDept = (activeDept === 'all' || activeDept === deptKey);
-            const matchStatus = (activeStatus === 'all' || activeStatus === statusKey);
-            const matchRep = (activeRepId === null || activeRepId === repId);
-            marker.setVisible(matchDept && matchStatus && matchRep);
-          });
-        };
-
-        const legend = document.createElement('div');
-        legend.style.margin = '10px';
-        legend.innerHTML = `
-          <div style="background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); width: 180px; font-family: 'Inter', sans-serif;">
-            <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;">Departamento</div>
-            <div id="admin-legend-depts" style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 15px;">
-              ${Object.entries(deptConfig).map(([key, cfg]) => `
-                <div class="leg-item dept-item ${key === 'all' ? 'active' : ''}" data-val="${key}" style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:8px; cursor:pointer; font-size:12px; transition:all 0.2s; border: 1px solid transparent; user-select:none; -webkit-user-select:none; ${key === 'all' ? 'background:#00f5d415; border-color:#00f5d450; font-weight:bold;' : ''}">
-                  ${key === 'all' 
-                    ? `<div style="width:14px; height:14px; border-radius:50%; background:conic-gradient(#22c55e, #3b82f6, #eab308, #ef4444); border: 1px solid #fff; box-shadow:0 0 2px rgba(0,0,0,0.2);"></div>`
-                    : `<img src="${cfg.icon}" style="width:16px; height:16px;">`
-                  }
-                  <span>${cfg.label}</span>
-                </div>
-              `).join('')}
-            </div>
-            <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;">Tipo de Registro</div>
-            <div id="admin-legend-status" style="display: flex; flex-direction: column; gap: 4px;">
-              ${Object.entries(statusConfig).map(([key, cfg]) => `
-                <div class="leg-item status-item ${key === 'prospecto' ? 'active' : ''}" data-val="${key}" style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:8px; cursor:pointer; font-size:12px; transition:all 0.2s; border: 1px solid transparent; user-select:none; -webkit-user-select:none; ${key === 'prospecto' ? 'background:#f1f5f9; border-color:#cbd5e1; font-weight:bold;' : ''}">
-                  <div style="width:8px; height:8px; border-radius:50%; background:${cfg.color};"></div>
-                  <span>${cfg.label}</span>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          <style>
-            .leg-item:hover { background: #f8fafc; }
-            .leg-item.active { font-weight: 800 !important; }
-          </style>
-        `;
-
-        legend.querySelectorAll('.dept-item').forEach(el => {
-          google.maps.event.addDomListener(el, 'click', () => {
-            legend.querySelectorAll('.dept-item').forEach(x => {
-              x.style.background = 'transparent';
-              x.style.borderColor = 'transparent';
-              x.style.fontWeight = 'normal';
-              x.classList.remove('active');
-            });
-            activeDept = el.dataset.val;
-            el.classList.add('active');
-            el.style.background = deptConfig[activeDept].color + '15';
-            el.style.borderColor = deptConfig[activeDept].color + '50';
-            el.style.fontWeight = 'bold';
-            applyFilters();
-          });
-        });
-
-        legend.querySelectorAll('.status-item').forEach(el => {
-          google.maps.event.addDomListener(el, 'click', () => {
-            legend.querySelectorAll('.status-item').forEach(x => {
-              x.style.background = 'transparent';
-              x.style.borderColor = 'transparent';
-              x.style.fontWeight = 'normal';
-              x.classList.remove('active');
-            });
-            activeStatus = el.dataset.val;
-            el.classList.add('active');
-            el.style.background = '#f1f5f9';
-            el.style.borderColor = '#cbd5e1';
-            el.style.fontWeight = 'bold';
-            applyFilters();
-          });
-        });
-
-        map.controls[google.maps.ControlPosition.RIGHT_TOP].push(legend);
-
-        const geocoder = new google.maps.Geocoder();
-        const bounds = new google.maps.LatLngBounds();
-        let validMarkers = 0;
-        let workers = [];
-        try { workers = await getAdminWorkers(); } catch(e){}
-
-        const db = getDB();
-        let clientes = db.Clientes_Maestro || [];
-        let proyectos = db.Proyectos_Dinamicos || [];
-        const pipelines = db.Admin_Pipelines || [];
-
-        // --- ROLE-BASED FILTERING FOR MAP ---
-        const currentUser = JSON.parse(localStorage.getItem('rs_user') || '{}');
-        const allRoles = window.getUserRoles(currentUser);
-        const isAdminRole = allRoles.some(r => ['ceo', 'admin', 'administrador'].includes(r));
-        const isRestrictedRole = allRoles.some(r => ['manager', 'manager de ventas', 'account manager', 'supervisión', 'supervisor'].includes(r));
-
-        if (!isAdminRole && isRestrictedRole) {
-            const hasAccessToUnit = (c) => {
-                const depts = Array.isArray(c.departamentos_activos) && c.departamentos_activos.length > 0 
-                              ? c.departamentos_activos.join(' ').toLowerCase() 
-                              : (c.departamento || '').toLowerCase();
-                return currentUser.unidades && currentUser.unidades.length > 0
-                    ? currentUser.unidades.some(u => depts.includes(u.replace('Renew ', '').toLowerCase()))
-                    : true;
-            };
-
-            clientes = clientes.filter(c => {
-                const hasUnit = hasAccessToUnit(c);
-                if (allRoles.includes('Manager de Ventas') || allRoles.includes('Manager')) {
-                    return hasUnit;
-                } else if (allRoles.includes('Account Manager')) {
-                    return hasUnit && c.account_manager_id === currentUser.id;
-                } else if (allRoles.includes('Supervisión') || allRoles.includes('Supervisor')) {
-                    const vendorId = c.vendedor_asignado_id || c.creador_id || '';
-                    const vendorUser = workers.find(w => w.id === vendorId);
-                    return vendorUser && vendorUser.supervisor_id === currentUser.id;
-                }
-                
-                return true;
-            });
-            const allowedClientIds = new Set(clientes.map(c => c.id));
-            proyectos = proyectos.filter(p => allowedClientIds.has(p.cliente_id));
-        }
-        // ------------------------------------
-
-        // Helper: get dept key from a project using pipeline lookup
-        const getDeptFromProject = (p) => {
-          const pip = pipelines.find(pl => pl.id === p.pipeline_id);
-          const name = (pip ? pip.nombre : '').toLowerCase();
-          if (name.includes('solar')) return 'solar';
-          if (name.includes('water')) return 'water';
-          if (name.includes('home'))  return 'home';
-          return 'otro';
-        };
-
-        // Build repId lookup per (client, dept)
-        const repByClientDept = {};
-        proyectos.forEach(p => {
-          const dk = getDeptFromProject(p);
-          const key = `${p.cliente_id}::${dk}`;
-          if (!repByClientDept[key]) repByClientDept[key] = p.responsable_id;
-        });
-
-        // Build unique (client, dept) combos
-        const adminCombos = [];
-        const seenAdminCombo = new Set();
-        const coreDepts = ['solar', 'water', 'home'];
-
-        // Helper for default address if missing
-        const getAddressAdmin = (c) => {
-          let addr = c.direccion || '';
-          if (addr.includes('@')) addr = '';
-          if (!addr && c.ciudad) addr = c.ciudad;
-          return addr;
-        };
-
-        // Pass 1: projects (clientes)
-        proyectos.forEach(p => {
-          const c = clientes.find(cl => cl.id === p.cliente_id);
-          if (!c) return;
-          const addr = getAddressAdmin(c);
-          if (!addr) return;
-          
-          const deptKey = getDeptFromProject(p);
-          const stKey = c.macro_estado === 'Declinado' ? 'declinado' : 'cliente';
-          const combo = `${c.id}::${deptKey}::${stKey}`;
-          if (!seenAdminCombo.has(combo)) {
-            seenAdminCombo.add(combo);
-            adminCombos.push({ c, addr, deptKey, statusKey: stKey });
-          }
-        });
-
-        // Helper to extract all departments for a client
-        const getClientDepts = (c) => {
-          const depts = new Set();
-          
-          if (Array.isArray(c.departamentos_activos) && c.departamentos_activos.length > 0) {
-            c.departamentos_activos.forEach(d => { if (d) depts.add(d); });
-          }
-          
-          if (Array.isArray(c.departamento)) c.departamento.forEach(d => { if (d) depts.add(d); });
-          else if (typeof c.departamento === 'string') {
-            const dStr = c.departamento.toLowerCase();
-            if (dStr.includes('water')) depts.add('Water');
-            if (dStr.includes('solar')) depts.add('Solar');
-            if (dStr.includes('home')) depts.add('Home');
-            if (depts.size === 0 && c.departamento) depts.add(c.departamento);
-          } else if (c.empresa && typeof c.empresa === 'string') {
-            depts.add(c.empresa);
-          }
-          if (c.unidades && Array.isArray(c.unidades)) {
-             c.unidades.forEach(u => depts.add(u));
-          }
-          
-          let parsed = [];
-          Array.from(depts).forEach(d => {
-             const lower = d.toLowerCase();
-             if (lower.includes('solar')) parsed.push('solar');
-             else if (lower.includes('water')) parsed.push('water');
-             else if (lower.includes('home')) parsed.push('home');
-             else parsed.push('otro');
-          });
-          return parsed.length ? parsed : ['otro'];
-        };
-
-        // Pass 2: prospectos (only for departments they actually have in their record)
-        clientes.forEach(c => {
-          const addr = getAddressAdmin(c);
-          if (!addr) return;
-          
-          const assignedDepts = getClientDepts(c);
-          assignedDepts.forEach(deptKey => {
-            // If they are not already a cliente or declinado in this dept, they are a prospecto (or declinado)
-            if (!seenAdminCombo.has(`${c.id}::${deptKey}::cliente`) && !seenAdminCombo.has(`${c.id}::${deptKey}::declinado`)) {
-              const stKey = c.macro_estado === 'Declinado' ? 'declinado' : 'prospecto';
-              const combo = `${c.id}::${deptKey}::${stKey}`;
-              if (!seenAdminCombo.has(combo)) {
-                seenAdminCombo.add(combo);
-                adminCombos.push({ c, addr, deptKey, statusKey: stKey });
+          clientes = clientes.filter(c => {
+              const hasUnit = hasAccessToUnit(c);
+              if (allRoles.includes('Manager de Ventas') || allRoles.includes('Manager')) {
+                  return hasUnit;
+              } else if (allRoles.includes('Account Manager')) {
+                  return hasUnit && c.account_manager_id === currentUser.id;
+              } else if (allRoles.includes('Supervisión') || allRoles.includes('Supervisor')) {
+                  const vendorId = c.vendedor_asignado_id || c.creador_id || '';
+                  const vendorUser = workers.find(w => w.id === vendorId);
+                  return vendorUser && vendorUser.supervisor_id === currentUser.id;
               }
-            }
-          });
-        });
-
-        // Pre-compute all depts per client (for showing all badges in InfoWindow)
-        const allClientDepts = {};
-        proyectos.forEach(p => {
-          const dk = getDeptFromProject(p);
-          if (!allClientDepts[p.cliente_id]) allClientDepts[p.cliente_id] = new Set();
-          allClientDepts[p.cliente_id].add(dk);
-        });
-
-        const latLngOffsets = {};
-
-        adminCombos.forEach(({ c, addr, deptKey, statusKey }) => {
-          const statusCfg = statusConfig[statusKey];
-          const repId = c.vendedor_asignado_id || repByClientDept[`${c.id}::${deptKey}`];
-          let repName = 'Sin asignar';
-          if (repId) {
-            const worker = workers.find(w => w.id === repId);
-            if (worker) repName = `${worker.nombre} ${worker.apellido || ''}`.trim();
-          }
-
-          // All depts this client has (for badges)
-          const clientDepts = [...(allClientDepts[c.id] || new Set([deptKey]))];
-          // Force all 3 core depts into the badge array for consistency if they are a cross-sell prospect
-          coreDepts.forEach(d => {
-             if (!clientDepts.includes(d)) clientDepts.push(d);
-          });
-          const deptBadgesHtml = clientDepts.map(dk => {
-            const cfg = deptConfig[dk] || deptConfig['otro'];
-            return `<span style="font-size: 10px; background:${cfg.color}20; color:${cfg.color}; padding:2px 8px; border-radius:10px; font-weight:700; text-transform:uppercase; border:1px solid ${cfg.color}40;">${cfg.label}</span>`;
-          }).join('');
-
-          geocodeCached(geocoder, { address: addr }, (results, status) => {
-            if (status === 'OK' && results[0]) {
-              const baseLat = results[0].geometry.location.lat();
-              const baseLng = results[0].geometry.location.lng();
-              const latLngKey = `${baseLat.toFixed(4)},${baseLng.toFixed(4)}`;
-              if (!latLngOffsets[latLngKey]) latLngOffsets[latLngKey] = 0;
               
-              const count = latLngOffsets[latLngKey]++;
-              const radius = count * 0.015;
-              const angle = count * Math.PI / 3;
-              const latOffset = Math.sin(angle) * radius;
-              const lngOffset = Math.cos(angle) * radius;
-              const position = new google.maps.LatLng(baseLat + latOffset, baseLng + lngOffset);
-
-              const marker = new google.maps.Marker({
-                map: map,
-                position: position,
-                title: `${c.nombre || 'Cliente'} (${deptConfig[deptKey].label})`,
-                icon: deptConfig[deptKey].icon
-              });
-              const infoWindow = new google.maps.InfoWindow({
-                content: `<div style="color:black; padding:6px; font-family: 'Inter', sans-serif; min-width:210px;">
-                            <strong style="font-size: 14px; display:block; margin-bottom:6px;">${c.nombre} ${c.apellido || ''}</strong>
-                            <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
-                              ${deptBadgesHtml}
-                              <span style="font-size: 10px; background:${statusCfg.color}20; color:${statusCfg.color}; padding:2px 8px; border-radius:10px; font-weight:700; text-transform:uppercase; border:1px solid ${statusCfg.color}40;">${statusCfg.label}</span>
-                            </div>
-                            <div style="margin-top:8px; font-size:12px; color:#555; display:flex; flex-direction:column; gap:4px;">
-                              <span style="color:#00dfbf; font-weight:700;"><i class="fa-solid fa-user-tie"></i> Rep: ${repName}</span>
-                              <span><i class="fa-solid fa-phone"></i> ${c.telefono || 'Sin teléfono'}</span>
-                              <span style="font-size:11px; color:#0f8b78; background:#00f5d420; border:1px solid #00f5d450; border-radius:4px; padding:3px 6px; display:inline-block;"><i class="fa-solid fa-location-dot"></i> ${c.direccion}</span>
-                              ${c.nota_mapa ? `<div style="margin-top:6px; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; border-left:3px solid #00dfbf;">
-                                <div style="font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:#94a3b8; margin-bottom:3px;"><i class="fa-solid fa-file-pen"></i> Nota del vendedor</div>
-                                <div style="font-size:12px; color:#374151;">${c.nota_mapa}</div>
-                              </div>` : ''}
-                            </div>
-                            <button onclick="window.mapaAbrirProyecto('${c.id}')" style="margin-top:10px; width:100%; background:#0ea5e9; color:#fff; border:none; border-radius:8px; padding:8px 10px; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-                              <i class="fa-solid fa-folder-open"></i> Abrir proyecto
-                            </button>
-                          </div>`
-              });
-              marker.addListener('click', () => { infoWindow.open(map, marker); });
-              allMarkerMeta.push({ marker, deptKey, statusKey, repId });
-              bounds.extend(results[0].geometry.location);
-              validMarkers++;
-              if (validMarkers > 0) map.fitBounds(bounds);
-            }
+              return true;
           });
-        });
-
-        // ââ‚¬ââ‚¬ Vendor Search Bar Logic ââ‚¬ââ‚¬
-        const searchInput = document.getElementById('rep-search-input');
-        const searchDropdown = document.getElementById('rep-search-dropdown');
-        const searchClear = document.getElementById('rep-search-clear');
-        const searchBox = document.getElementById('rep-search-box');
-
-        if (searchInput && workers.length > 0) {
-          searchInput.addEventListener('focus', () => {
-            searchBox.style.borderColor = '#00f5d4';
-          });
-          searchInput.addEventListener('blur', () => {
-            searchBox.style.borderColor = 'transparent';
-            setTimeout(() => { searchDropdown.style.display = 'none'; }, 200);
-          });
-
-          searchInput.addEventListener('input', () => {
-            const q = searchInput.value.toLowerCase().trim();
-            searchClear.style.display = q ? 'block' : 'none';
-            if (!q) {
-              searchDropdown.style.display = 'none';
-              return;
-            }
-            const matches = workers.filter(w => {
-              const fullName = `${w.nombre || ''} ${w.apellido || ''}`.toLowerCase();
-              return fullName.includes(q);
-            }).slice(0, 8);
-
-            if (matches.length === 0) {
-              searchDropdown.innerHTML = `<div style="padding:14px 16px; color:#94a3b8; font-size:13px; font-family:'Inter',sans-serif;">Sin resultados</div>`;
-            } else {
-              searchDropdown.innerHTML = matches.map(w => {
-                const fullName = `${w.nombre || ''} ${w.apellido || ''}`.trim();
-                const initials = ((w.nombre || '?')[0] + (w.apellido || '?')[0]).toUpperCase();
-                const dept = w.department || w.departamento || '';
-                const clientCount = allMarkerMeta.filter(m => m.repId === w.id).length;
-                return `<div class="rep-drop-item" data-id="${w.id}" data-name="${fullName}" style="display:flex; align-items:center; gap:12px; padding:10px 14px; cursor:pointer; transition:background 0.15s; border-bottom:1px solid #f1f5f9; font-family:'Inter',sans-serif;">
-                  <div style="width:34px; height:34px; border-radius:50%; background:linear-gradient(135deg,#00dfbf,#0ea5e9); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; color:white; flex-shrink:0;">${initials}</div>
-                  <div style="flex:1; min-width:0;">
-                    <div style="font-size:13px; font-weight:700; color:#1e293b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${fullName}</div>
-                    <div style="font-size:11px; color:#94a3b8;">${dept} Â· ${clientCount} en mapa</div>
-                  </div>
-                </div>`;
-              }).join('');
-            }
-            searchDropdown.style.display = 'block';
-          });
-
-          searchDropdown.addEventListener('mousedown', e => {
-            const item = e.target.closest('.rep-drop-item');
-            if (!item) return;
-            const id = item.dataset.id;
-            const name = item.dataset.name;
-            activeRepId = id;
-            searchInput.value = name;
-            searchClear.style.display = 'block';
-            searchDropdown.style.display = 'none';
-            // Highlight search box in teal to indicate filter is active
-            searchBox.style.borderColor = '#00f5d4';
-            searchBox.style.background = '#00f5d408';
-            applyFilters();
-          });
-
-          searchClear.addEventListener('click', () => {
-            activeRepId = null;
-            searchInput.value = '';
-            searchClear.style.display = 'none';
-            searchDropdown.style.display = 'none';
-            searchBox.style.borderColor = 'transparent';
-            searchBox.style.background = 'var(--surface-alt, #f1f5f9)';
-            applyFilters();
-          });
-        }
       }
-    }, 300);
+      return clientes;
+    };
+    const mCore = await import('./screens/mapa-core.js?v=1');
+    const db = { ...getDB(), Usuarios: workers.length ? workers : (getDB().Usuarios || []) };
+    await mCore.renderMapa(raiz, {
+      user: currentUser, db, getDeptArray, saveGranular, isProjectFinished,
+      esAdmin: true, esSupervisor: false, filtrarClientes,
+      encabezado: null, conRuta: false,
+      abrirCliente: (c) => window.mapaAbrirProyecto(c.id),
+    });
   } else if (state.activeView === 'calendario') {
     UI.viewTitle.innerHTML = '<i class="fa-solid fa-calendar-days text-tealAccent"></i> Calendario Maestro';
     UI.viewDesc.textContent = 'Gestión y sincronización en tiempo real con Google Calendar.';
