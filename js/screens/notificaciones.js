@@ -19,6 +19,13 @@ export async function renderNotificaciones() {
     const anuncios = db.anuncios_corporativos || [];
     const meetings = db.admin_meetings || [];
     const meetingReads = db.admin_meetings_reads || [];
+    // Solo Admin y CEO ven quién ha abierto cada anuncio (como en Renew OS)
+    const verLecturas = (window.getUserRoles ? window.getUserRoles(user) : []).some(r => ['admin', 'administrador', 'ceo'].includes(String(r).toLowerCase()));
+    const lecturasDe = (an, yoLeo = false) => {
+      const ls = (an && an.estado_lecturas) || [];
+      const leyo = (l) => l.leido || (yoLeo && l.vendedor_id === user.id);
+      return { ls, leyo, leidos: ls.filter(leyo).length, total: ls.length };
+    };
 
     // localStorage is the reliable source of truth for meeting reads
     // (Supabase rejects custom string IDs in UUID columns silently)
@@ -207,6 +214,7 @@ export async function renderNotificaciones() {
             <div class="notif-top">
               <span class="notif-tag">${tipoLabel}</span>
               ${esNuevo ? '<span class="notif-new">Nuevo</span>' : ''}
+              ${verLecturas && item.type === 'anuncio' ? (() => { const r = lecturasDe(item.originalData); return `<span title="Personas que lo han abierto" style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary);font-size:.68rem;font-weight:800;"><i class="fa-solid fa-eye"></i> ${r.leidos}/${r.total}</span>`; })() : ''}
               <span class="notif-date">${dateStr}</span>
             </div>
             <h4 class="notif-title">${item.title}</h4>
@@ -301,7 +309,7 @@ export async function renderNotificaciones() {
                   <i class="fa-regular fa-clock" style="margin-right: 8px; font-size: 0.95rem;"></i> ${item.date.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}
               </div>
               
-              <div style="font-size: 1.1rem; line-height: 1.7; color: #cbd5e1; white-space: pre-wrap; margin-bottom: 32px; font-weight: 400; letter-spacing: 0.2px;">${item.message}</div>
+              <div style="font-size: 1.1rem; line-height: 1.7; color: var(--text-primary); white-space: pre-wrap; margin-bottom: 32px; font-weight: 400; letter-spacing: 0.2px;">${item.message}</div>
               
               ${item.foto_url ? `
                 <div style="width: 100%; border-radius: 20px; overflow: hidden; margin-bottom: 32px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.05);">
@@ -309,6 +317,37 @@ export async function renderNotificaciones() {
                 </div>
               ` : ''}
           `;
+
+          if (verLecturas && item.type === 'anuncio') {
+              const r = lecturasDe(item.originalData, true);
+              const pct = r.total ? Math.round(r.leidos / r.total * 100) : 0;
+              const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+              const fechaL = (l) => l.fecha_lectura ? new Date(l.fecha_lectura).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+              const fila = (l) => {
+                  const ok = r.leyo(l);
+                  return `<div style="display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border);">
+                      <span style="flex:1;min-width:0;font-size:.88rem;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(l.vendedor_nombre || 'Usuario')}</span>
+                      ${ok && fechaL(l) ? `<span style="font-size:.72rem;color:var(--text-muted);font-weight:600;">${fechaL(l)}</span>` : ''}
+                      <span style="font-size:.68rem;font-weight:900;text-transform:uppercase;letter-spacing:.5px;color:${ok ? 'var(--primary)' : 'var(--text-muted)'};"><i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-clock'}"></i> ${ok ? 'Leído' : 'Pendiente'}</span>
+                  </div>`;
+              };
+              const orden = [...r.ls].sort((a, b) => (r.leyo(b) - r.leyo(a)) || String(a.vendedor_nombre || '').localeCompare(String(b.vendedor_nombre || '')));
+              html += `
+                <div style="border:1px solid var(--border);background:var(--surface);border-radius:20px;padding:20px;margin:8px 0 32px;">
+                  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px;">
+                    <div>
+                      <p style="margin:0;font-size:.68rem;font-weight:900;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);"><i class="fa-solid fa-eye"></i> Quién lo ha abierto</p>
+                      <p style="margin:4px 0 0;font-size:1.9rem;font-weight:900;color:var(--primary);line-height:1;">${pct}%</p>
+                    </div>
+                    <div style="text-align:right;">
+                      <p style="margin:0;font-size:1rem;font-weight:900;color:var(--text-primary);">${r.leidos} / ${r.total}</p>
+                      <p style="margin:2px 0 0;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);">Usuarios</p>
+                    </div>
+                  </div>
+                  <div style="height:8px;border-radius:99px;background:var(--surface-alt);overflow:hidden;margin-bottom:10px;"><div style="height:100%;width:${pct}%;background:var(--primary);"></div></div>
+                  <div style="max-height:360px;overflow-y:auto;">${orden.map(fila).join('') || '<p style="color:var(--text-muted);font-size:.85rem;">Sin destinatarios.</p>'}</div>
+                </div>`;
+          }
 
           if (item.type === 'meeting' && item.enlace) {
               html += `

@@ -30,7 +30,7 @@ export { getCurrentUser, logout }; // Re-export for compatibility
 import { renderLogin }    from './screens/login.js';
 import { renderHub }       from './screens/hub.js';
 import { renderDashboard } from './screens/dashboard.js?v=16';
-import { renderNotificaciones } from './screens/notificaciones.js';
+import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
 import { renderDetail }     from './screens/projectDetail.js?v=7';
 import { renderAcademy }    from './screens/academy.js?v=4';
