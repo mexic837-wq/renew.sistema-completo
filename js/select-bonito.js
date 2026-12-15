@@ -9,6 +9,8 @@
    formulario tiene que cambiar.
    - En celulares sale como una hoja desde abajo, con opciones grandes.
    - Para dejar un select con la lista del navegador: data-nativo.
+   - z-index máximo: algunos modales de Renew OS usan 2147483647; como el menú
+     se agrega al final del body, con el mismo valor queda encima.
    ============================================================ */
 (function () {
     if (window.__rsSelectBonito) return;
@@ -16,7 +18,7 @@
 
     var CSS = '' +
         '.rs-sel{--sb-bg:var(--surface,#fff);--sb-alt:var(--surface-alt,#f1f5f9);--sb-bd:var(--border,#e2e8f0);--sb-tx:var(--text-primary,#0f172a);--sb-mu:var(--text-muted,#94a3b8);--sb-pr:var(--primary,#00dfbf);' +
-        'position:fixed;z-index:2147483000;background:var(--sb-bg);color:var(--sb-tx);border:1px solid var(--sb-bd);border-radius:14px;box-shadow:0 18px 44px rgba(2,6,23,.18),0 2px 8px rgba(2,6,23,.06);padding:6px;display:flex;flex-direction:column;font-family:inherit;font-size:.9rem;animation:rsSelIn .14s ease both;box-sizing:border-box;}' +
+        'position:fixed;z-index:2147483647;background:var(--sb-bg);color:var(--sb-tx);border:1px solid var(--sb-bd);border-radius:14px;box-shadow:0 18px 44px rgba(2,6,23,.18),0 2px 8px rgba(2,6,23,.06);padding:6px;display:flex;flex-direction:column;font-family:inherit;font-size:.9rem;animation:rsSelIn .14s ease both;box-sizing:border-box;}' +
         'html.dark .rs-sel,body.dark-theme .rs-sel,.dark .rs-sel{--sb-bg:#121a2b;--sb-alt:#1b2438;--sb-bd:rgba(255,255,255,.09);--sb-tx:#f1f5f9;--sb-mu:#7c8aa5;box-shadow:0 18px 44px rgba(0,0,0,.55);}' +
         'body.dark-theme .rs-sel{--sb-bg:var(--surface,#121212);--sb-alt:var(--surface-alt,#1e1e1e);--sb-bd:var(--border,#2a2a2a);}' +
         '.rs-sel.arriba{animation-name:rsSelUp;}' +
@@ -39,7 +41,7 @@
         '.rs-sel-grupo{padding:10px 12px 4px;font-size:.66rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--sb-mu);}' +
         '.rs-sel-nada{padding:14px 12px;text-align:center;color:var(--sb-mu);font-size:.82rem;}' +
         /* Celular: hoja desde abajo */
-        '.rs-sel-fondo{position:fixed;inset:0;z-index:2147482999;background:rgba(2,6,23,.45);animation:rsSelFondo .18s ease both;}' +
+        '.rs-sel-fondo{position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,.45);animation:rsSelFondo .18s ease both;}' +
         '@keyframes rsSelFondo{from{opacity:0;}to{opacity:1;}}' +
         '.rs-sel.hoja{left:0 !important;right:0;bottom:0 !important;top:auto !important;width:auto !important;border-radius:22px 22px 0 0;border-bottom:0;padding:8px 10px calc(14px + env(safe-area-inset-bottom,0px));font-size:1rem;animation:rsSelHoja .22s cubic-bezier(.2,.8,.2,1) both;box-shadow:0 -12px 40px rgba(2,6,23,.25);}' +
         '@keyframes rsSelHoja{from{transform:translateY(100%);}to{transform:none;}}' +

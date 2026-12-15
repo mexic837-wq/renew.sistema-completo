@@ -10,7 +10,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#000000">
     <script src="/js/auth-fetch.js?v=2"></script>
-    <script src="/js/select-bonito.js?v=2" defer></script>
+    <script src="/js/select-bonito.js?v=3" defer></script>
     <script src="/js/skeleton-loader.js?v=4"></script>
     <script src="js/security-guard.js"></script>
     <script src="js/zadarma.js"></script>
@@ -1615,194 +1615,222 @@
         </div>
     </div>
     <!-- MODAL: AÑADIR USUARIO / TRABAJADOR -->
-    <div id="modal-nuclear-usr" class="fixed inset-0 bg-black/60 backdrop-blur-sm nuclear-hidden flex items-center justify-center z-[100] p-6">
-        <div class="bg-white dark:bg-[#121212] border border-gray-100 dark:border-white/5 w-full max-w-[600px] rounded-[3rem] shadow-2xl p-12 max-h-[95vh] overflow-y-auto hide-scrollbar animate-scaleIn">
-            <h3 id="modal-usr-title" class="text-xl text-gray-800 dark:text-white font-bold mb-4">Añadir Trabajador</h3>
+    <style>
+      /* ── Formulario "Añadir colaborador" ── */
+      #modal-nuclear-usr .rw-caja{--rw-bg:#fff;--rw-alt:#f6f8fb;--rw-bd:#e5e9f0;--rw-tx:#0f172a;--rw-mu:#64748b;--rw-pr:#00dfbf;--rw-prd:#0d9488;
+        width:100%;max-width:760px;max-height:92vh;display:flex;flex-direction:column;background:var(--rw-bg);color:var(--rw-tx);border:1px solid var(--rw-bd);border-radius:28px;box-shadow:0 30px 80px rgba(2,6,23,.35);overflow:hidden}
+      html.dark #modal-nuclear-usr .rw-caja{--rw-bg:#10151f;--rw-alt:#171e2b;--rw-bd:rgba(255,255,255,.08);--rw-tx:#f1f5f9;--rw-mu:#8b98ad;--rw-prd:#2dd4bf}
+      #modal-nuclear-usr .rw-cab{position:relative;display:flex;align-items:center;gap:14px;padding:22px 64px 22px 26px;border-bottom:1px solid var(--rw-bd);
+        background:linear-gradient(120deg,color-mix(in srgb,var(--rw-pr) 12%,transparent),transparent 60%)}
+      #modal-nuclear-usr .rw-ico{width:46px;height:46px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;
+        background:linear-gradient(135deg,#00dfbf,#0d9488);box-shadow:0 8px 20px rgba(13,148,136,.35)}
+      #modal-nuclear-usr .rw-cab h3{margin:0;font-size:19px;font-weight:800;color:var(--rw-tx)}
+      #modal-nuclear-usr .rw-cab p{margin:2px 0 0;font-size:12.5px;color:var(--rw-mu)}
+      #modal-nuclear-usr .rw-x{position:absolute;top:18px;right:18px;width:36px;height:36px;border-radius:12px;border:1px solid var(--rw-bd);background:var(--rw-bg);color:var(--rw-mu);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.2s}
+      #modal-nuclear-usr .rw-x:hover{color:var(--rw-tx);border-color:var(--rw-pr)}
+      #modal-nuclear-usr .rw-cuerpo{flex:1;overflow-y:auto;padding:20px 26px 8px;scrollbar-width:thin}
+      #modal-nuclear-usr .rw-sec{border:1px solid var(--rw-bd);border-radius:20px;padding:18px;margin-bottom:16px;background:var(--rw-bg)}
+      #modal-nuclear-usr .rw-sec-t{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+      #modal-nuclear-usr .rw-sec-t i{width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:13px}
+      #modal-nuclear-usr .rw-sec-t b{font-size:14px;font-weight:800;color:var(--rw-tx)}
+      #modal-nuclear-usr .rw-sec-t small{display:block;font-size:11.5px;color:var(--rw-mu);font-weight:500}
+      #modal-nuclear-usr .rw-g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      #modal-nuclear-usr .rw-g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+      @media(max-width:640px){#modal-nuclear-usr .rw-g2,#modal-nuclear-usr .rw-g3{grid-template-columns:1fr}#modal-nuclear-usr .rw-top{flex-direction:column}}
+      #modal-nuclear-usr .rw-l{display:block;font-size:11px;font-weight:700;color:var(--rw-mu);margin:0 0 6px 2px;letter-spacing:.02em}
+      #modal-nuclear-usr .rw-in{width:100%;box-sizing:border-box;height:44px;background:var(--rw-alt);border:1.5px solid var(--rw-bd);border-radius:12px;padding:0 14px;font-size:14px;color:var(--rw-tx);outline:none;transition:border-color .2s,box-shadow .2s}
+      #modal-nuclear-usr select.rw-in{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:36px;
+        background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+      #modal-nuclear-usr .rw-in::placeholder{color:var(--rw-mu);opacity:.7}
+      #modal-nuclear-usr .rw-in:focus{border-color:var(--rw-pr);box-shadow:0 0 0 4px color-mix(in srgb,var(--rw-pr) 18%,transparent)}
+      #modal-nuclear-usr .rw-tel{display:flex}
+      #modal-nuclear-usr .rw-tel select{width:104px;flex:none;border-radius:12px 0 0 12px;border-right:0}
+      #modal-nuclear-usr .rw-tel input{border-radius:0 12px 12px 0}
+      #modal-nuclear-usr .rw-top{display:flex;gap:18px;align-items:stretch}
+      #modal-nuclear-usr .rw-foto{width:132px;min-height:132px;flex:none;border:2px dashed var(--rw-bd);border-radius:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden;transition:.2s;background:var(--rw-alt)}
+      #modal-nuclear-usr .rw-foto:hover{border-color:var(--rw-pr)}
+      #modal-nuclear-usr .rw-foto i{font-size:22px;color:var(--rw-pr)}
+      #modal-nuclear-usr .rw-foto p{margin:6px 0 0;font-size:10.5px;font-weight:800;color:var(--rw-mu);text-transform:uppercase;letter-spacing:.06em}
+      /* Roles como fichas */
+      #modal-nuclear-usr #inp-usr-rol{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+      #modal-nuclear-usr #inp-usr-rol label{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1.5px solid var(--rw-bd);border-radius:12px;background:var(--rw-alt);cursor:pointer;margin:0;transition:.15s}
+      #modal-nuclear-usr #inp-usr-rol label:hover{border-color:color-mix(in srgb,var(--rw-pr) 60%,var(--rw-bd))}
+      #modal-nuclear-usr #inp-usr-rol label:has(input:checked){border-color:var(--rw-pr);background:color-mix(in srgb,var(--rw-pr) 12%,var(--rw-bg))}
+      #modal-nuclear-usr #inp-usr-rol label span{color:var(--rw-tx) !important;font-size:13px;font-weight:600}
+      #modal-nuclear-usr #inp-usr-rol input{accent-color:var(--rw-prd);width:16px;height:16px}
+      #modal-nuclear-usr .rw-caja-chk{border:1.5px solid var(--rw-bd);border-radius:14px;padding:12px;background:var(--rw-alt)}
+      #modal-nuclear-usr .rw-caja-chk label, #modal-nuclear-usr .rw-caja-chk span{color:var(--rw-tx)}
+      #modal-nuclear-usr .rw-doc{border:2px dashed var(--rw-bd);border-radius:16px;min-height:84px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.2s;padding:14px;background:var(--rw-alt)}
+      #modal-nuclear-usr .rw-doc:hover{border-color:#f59e0b}
+      #modal-nuclear-usr .rw-pie{display:flex;justify-content:flex-end;gap:10px;padding:16px 26px;border-top:1px solid var(--rw-bd);background:var(--rw-bg)}
+      #modal-nuclear-usr .rw-btn{height:44px;padding:0 20px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;border:0;transition:.2s}
+      #modal-nuclear-usr .rw-btn-2{background:var(--rw-alt);color:var(--rw-mu);border:1px solid var(--rw-bd)}
+      #modal-nuclear-usr .rw-btn-2:hover{color:var(--rw-tx)}
+      #modal-nuclear-usr .rw-btn-1{color:#04211d;background:linear-gradient(135deg,#00dfbf,#2dd4bf);box-shadow:0 10px 24px rgba(0,223,191,.35)}
+      #modal-nuclear-usr .rw-btn-1:hover{transform:translateY(-1px);box-shadow:0 14px 28px rgba(0,223,191,.45)}
+    </style>
+    <div id="modal-nuclear-usr" class="fixed inset-0 bg-black/60 backdrop-blur-sm nuclear-hidden flex items-center justify-center z-[100] p-4">
+        <div class="rw-caja animate-scaleIn">
+            <!-- Encabezado -->
+            <div class="rw-cab">
+                <div class="rw-ico"><i class="fa-solid fa-user-plus"></i></div>
+                <div>
+                    <h3 id="modal-usr-title">Añadir Trabajador</h3>
+                    <p>Crea el perfil y define su rol, sede y permisos.</p>
+                </div>
+                <button type="button" class="btn-cancel rw-x" title="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            </div>
             <input type="hidden" id="inp-usr-id">
-            
-            <div class="grid grid-cols-2 gap-4">
-                <div>
-                    <label class="aqua-label">Nombre(s)</label>
-                    <input type="text" id="inp-usr-nombre" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white mb-4 focus:border-tealAccent focus:outline-none" placeholder="Carlos">
-                </div>
-                <div>
-                    <label class="aqua-label">Apellido(s)</label>
-                    <input type="text" id="inp-usr-apellido" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white mb-4 focus:border-tealAccent focus:outline-none" placeholder="Rodríguez">
-                </div>
-            </div>
 
-            <div class="mb-4">
-                <label class="aqua-label">Correo Electrónico *</label>
-                <input type="email" id="inp-usr-email" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white mb-2 focus:border-tealAccent focus:outline-none" placeholder="ejemplo@renewsolar.com">
-            </div>
-
-            <div class="mb-4">
-                <label class="aqua-label">Foto de Perfil</label>
-                <div id="drop-usr-foto" class="w-full h-32 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-tealAccent transition-all relative overflow-hidden group">
-                    <div id="usr-foto-placeholder" class="text-center">
-                        <i class="fa-solid fa-cloud-arrow-up text-2xl text-gray-400"></i>
-                        <p class="text-[10px] text-gray-400 mt-1 uppercase font-bold px-4">Subir Foto o Arrastrar</p>
+            <div class="rw-cuerpo">
+                <!-- Datos personales -->
+                <div class="rw-sec">
+                    <div class="rw-sec-t"><i class="fa-solid fa-id-badge" style="background:rgba(0,223,191,.12);color:#0d9488"></i><div><b>Datos personales</b><small>Nombre, contacto y foto de perfil</small></div></div>
+                    <div class="rw-top">
+                        <div id="drop-usr-foto" class="rw-foto group">
+                            <div id="usr-foto-placeholder" class="text-center">
+                                <i class="fa-solid fa-camera"></i>
+                                <p>Subir foto</p>
+                            </div>
+                            <div id="preview-usr-foto" class="absolute inset-0 bg-cover bg-center hidden"></div>
+                            <input type="file" id="inp-usr-foto-file" class="hidden" accept="image/*">
+                        </div>
+                        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px">
+                            <div class="rw-g2">
+                                <div><label class="rw-l" for="inp-usr-nombre">Nombre(s) *</label><input type="text" id="inp-usr-nombre" class="rw-in" placeholder="Carlos"></div>
+                                <div><label class="rw-l" for="inp-usr-apellido">Apellido(s) *</label><input type="text" id="inp-usr-apellido" class="rw-in" placeholder="Rodríguez"></div>
+                            </div>
+                            <div><label class="rw-l" for="inp-usr-email">Correo electrónico *</label><input type="email" id="inp-usr-email" class="rw-in" placeholder="ejemplo@renewgroup.site"></div>
+                        </div>
                     </div>
-                    <div id="preview-usr-foto" class="absolute inset-0 bg-cover bg-center hidden"></div>
-                    <input type="file" id="inp-usr-foto-file" class="hidden" accept="image/*">
-                </div>
-            </div>
-            
-            <div class="grid grid-cols-2 gap-4">
-                <div>
-                    <label class="aqua-label">Teléfono</label>
-                    <div class="flex">
-                        <select id="sel-usr-cc" class="w-24 bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded-l p-3 text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none border-r-0">
-                            <option value="+1">US (+1)</option>
-                            <option value="+58">VE (+58)</option>
-                            <option value="+51">PE (+51)</option>
-                            <option value="+57">CO (+57)</option>
-                        </select>
-                        <input type="tel" id="inp-usr-tel" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded-r p-3 text-gray-800 dark:text-white mb-4 focus:border-tealAccent focus:outline-none" placeholder="555-1234">
+                    <div class="rw-g2" style="margin-top:12px">
+                        <div>
+                            <label class="rw-l" for="inp-usr-tel">Teléfono</label>
+                            <div class="rw-tel">
+                                <select id="sel-usr-cc" class="rw-in" aria-label="Código de país">
+                                    <option value="+1">US (+1)</option>
+                                    <option value="+58">VE (+58)</option>
+                                    <option value="+51">PE (+51)</option>
+                                    <option value="+57">CO (+57)</option>
+                                </select>
+                                <input type="tel" id="inp-usr-tel" class="rw-in" placeholder="555-1234">
+                            </div>
+                        </div>
+                        <div><label class="rw-l" for="inp-usr-dob">Fecha de nacimiento</label><input type="date" id="inp-usr-dob" class="rw-in" onclick="this.showPicker ? this.showPicker() : ''"></div>
                     </div>
                 </div>
-                <div>
-                    <label class="aqua-label">Fecha Nacimiento</label>
-                    <input type="date" id="inp-usr-dob" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white mb-4 focus:border-tealAccent focus:outline-none" onclick="this.showPicker ? this.showPicker() : ''">
-                </div>
-            </div>
 
-            <div class="grid grid-cols-2 gap-4">
-                <div class="mb-4">
-                    <label class="aqua-label">Contraseña Temporal</label>
-                    <input type="text" id="inp-usr-pass" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white mb-4 focus:border-tealAccent focus:outline-none" value="renew123">
+                <!-- Acceso y ubicación -->
+                <div class="rw-sec">
+                    <div class="rw-sec-t"><i class="fa-solid fa-key" style="background:rgba(59,130,246,.12);color:#3b82f6"></i><div><b>Acceso y ubicación</b><small>Contraseña inicial, unidad y oficina</small></div></div>
+                    <div class="rw-g3">
+                        <div><label class="rw-l" for="inp-usr-pass">Contraseña temporal</label><input type="text" id="inp-usr-pass" class="rw-in" value="renew123"></div>
+                        <div><label class="rw-l" for="inp-usr-dept">Departamento / Unidad</label><input type="text" id="inp-usr-dept" class="rw-in" placeholder="Ej: Grupo Renew"></div>
+                        <div>
+                            <label class="rw-l" for="inp-usr-sede">Sede (oficina)</label>
+                            <select id="inp-usr-sede" class="rw-in">
+                                <option value="orlando">Orlando</option>
+                                <option value="miami">Miami</option>
+                                <option value="dallas">Dallas</option>
+                                <option value="houston">Houston</option>
+                                <option value="austin">Austin</option>
+                                <option value="north_carolina">North Carolina</option>
+                                <option value="new_york">Nueva York</option>
+                                <option value="tampa">Tampa</option>
+                                <option value="venezuela">Venezuela</option>
+                                <option value="brasil">Brasil</option>
+                                <option value="colombia">Colombia</option>
+                                <option value="remoto">Remoto (Sin sede fija)</option>
+                            </select>
+                        </div>
+                    </div>
                 </div>
-                <div class="mb-4">
-                    <label class="aqua-label">Departamento / Unidad</label>
-                    <input type="text" id="inp-usr-dept" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white mb-4 focus:border-tealAccent focus:outline-none" placeholder="Ej: Grupo Renew">
-                </div>
-            </div>
 
-            <div class="mb-4">
-                <label class="aqua-label">Sede (Oficina)</label>
-                <select id="inp-usr-sede" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none">
-                    <option value="orlando">Orlando</option>
-                    <option value="miami">Miami</option>
-                    <option value="dallas">Dallas</option>
-                    <option value="houston">Houston</option>
-                    <option value="austin">Austin</option>
-                    <option value="north_carolina">North Carolina</option>
-                    <option value="new_york">Nueva York</option>
-                    <option value="tampa">Tampa</option>
-                    <option value="venezuela">Venezuela</option>
-                    <option value="brasil">Brasil</option>
-                    <option value="colombia">Colombia</option>
-                    <option value="remoto">Remoto (Sin sede fija)</option>
-                </select>
-            </div>
-
-            <div class="grid grid-cols-2 gap-4 mb-4">
-                <div class="col-span-2">
-                    <label class="aqua-label">Roles / Cargos</label>
-                    <div id="inp-usr-rol" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 flex flex-col gap-2 max-h-40 overflow-y-auto">
+                <!-- Rol y permisos -->
+                <div class="rw-sec">
+                    <div class="rw-sec-t"><i class="fa-solid fa-user-shield" style="background:rgba(139,92,246,.12);color:#8b5cf6"></i><div><b>Rol y permisos</b><small>Marca uno o varios roles</small></div></div>
+                    <div id="inp-usr-rol">
                         <!-- Se llena dinámicamente desde Admin_Roles -->
                     </div>
+                    <div class="rw-g2" style="margin-top:12px">
+                        <div id="container-usr-rank" class="hidden">
+                            <label class="rw-l" for="inp-usr-rank">Rango (Water)</label>
+                            <select id="inp-usr-rank" class="rw-in">
+                                <option value="no_aplica" disabled hidden>Sin rango</option>
+                                <option value="oficina">Oficina</option>
+                                <option value="novato">Novato</option>
+                                <option value="iniciante">Iniciante</option>
+                                <option value="junior">Junior</option>
+                                <option value="vendedor">Vendedor</option>
+                                <option value="analista">Analista</option>
+                                <option value="dealer">Dealer</option>
+                            </select>
+                        </div>
+                        <div id="container-usr-rank-solar" class="hidden">
+                            <label class="rw-l" for="inp-usr-rank-solar">Rango (Solar)</label>
+                            <select id="inp-usr-rank-solar" class="rw-in">
+                                <option value="no_aplica">No Aplica</option>
+                                <option value="novato">NOVATO 2.50</option>
+                                <option value="iniciante">INICIANTE 2.45</option>
+                                <option value="junior">JUNIOR 2.40</option>
+                                <option value="vendedor">VENDEDOR 2.30</option>
+                                <option value="asesor">ASESOR 2.20</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Pipelines Permitidos -->
+                    <div id="container-usr-pipelines" class="hidden" style="margin-top:12px">
+                        <label class="rw-l">Pipelines permitidos</label>
+                        <div id="usr-pipeline-perms" class="rw-caja-chk flex flex-col gap-2">
+                            <p class="text-xs text-gray-400 italic">Cargando pipelines...</p>
+                        </div>
+                    </div>
+
+                    <!-- Equipo Asignado (Supervisor) -->
+                    <div id="container-usr-equipo" class="hidden" style="margin-top:12px">
+                        <label class="rw-l">Equipo (representantes asignados)</label>
+                        <div id="usr-equipo-checkboxes" class="rw-caja-chk flex flex-col gap-2 max-h-40 overflow-y-auto">
+                            <!-- Se llena dinámicamente -->
+                        </div>
+                    </div>
                 </div>
-                <div id="container-usr-rank" class="hidden">
-                    <label class="aqua-label">Rango (Water)</label>
-                    <select id="inp-usr-rank" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none">
-                        <option value="no_aplica" disabled hidden>Sin rango</option>
-                        <option value="oficina">Oficina</option>
-                        <option value="novato">Novato</option>
-                        <option value="iniciante">Iniciante</option>
-                        <option value="junior">Junior</option>
-                        <option value="vendedor">Vendedor</option>
-                        <option value="analista">Analista</option>
-                        <option value="dealer">Dealer</option>
-                    </select>
+
+                <!-- Documentos y pago -->
+                <div class="rw-sec">
+                    <div class="rw-sec-t"><i class="fa-solid fa-wallet" style="background:rgba(245,158,11,.14);color:#d97706"></i><div><b>Documentos y pago</b><small>Opcional · el trabajador también puede completarlo desde su portal</small></div></div>
+                    <label class="rw-l">Formulario W-9</label>
+                    <div id="drop-usr-w9" class="rw-doc relative" onclick="if(event.target.tagName !== 'INPUT') document.getElementById('inp-usr-w9-file').click()">
+                        <input type="file" id="inp-usr-w9-file" class="hidden" accept=".pdf,image/*">
+                        <div id="w9-upload-placeholder" class="text-center">
+                            <i class="fa-solid fa-file-arrow-up text-xl text-amber-500 mb-1"></i>
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wide" style="color:var(--rw-mu)">Subir W-9 (PDF o imagen)</p>
+                        </div>
+                        <div id="w9-upload-success" class="hidden flex-col items-center gap-1 text-center">
+                            <i class="fa-solid fa-circle-check text-2xl text-emerald-500"></i>
+                            <p id="w9-file-name" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold truncate max-w-[220px]"></p>
+                            <button type="button" id="btn-remove-w9" class="text-[10px] text-red-400 hover:text-red-600 font-bold uppercase mt-1" onclick="event.stopPropagation(); window.clearW9Upload();">Eliminar</button>
+                        </div>
+                    </div>
+                    <div class="rw-g3" style="margin-top:14px">
+                        <div><label class="rw-l" for="inp-usr-banco-nombre">Banco</label><input id="inp-usr-banco-nombre" type="text" class="rw-in" placeholder="Bank of America"></div>
+                        <div><label class="rw-l" for="inp-usr-banco-cuenta">Nº de cuenta</label><input id="inp-usr-banco-cuenta" type="text" class="rw-in" placeholder="XXXXXXXXXX" autocomplete="off"></div>
+                        <div><label class="rw-l" for="inp-usr-banco-ruta">Nº de ruta</label><input id="inp-usr-banco-ruta" type="text" class="rw-in" placeholder="XXXXXXXXX" autocomplete="off"></div>
+                    </div>
                 </div>
-                <div id="container-usr-rank-solar" class="hidden">
-                    <label class="aqua-label">Rango (Solar)</label>
-                    <select id="inp-usr-rank-solar" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none">
-                        <option value="no_aplica">No Aplica</option>
-                        <option value="novato">NOVATO 2.50</option>
-                        <option value="iniciante">INICIANTE 2.45</option>
-                        <option value="junior">JUNIOR 2.40</option>
-                        <option value="vendedor">VENDEDOR 2.30</option>
-                        <option value="asesor">ASESOR 2.20</option>
-                    </select>
+
+                <!-- Integraciones -->
+                <div class="rw-sec">
+                    <div class="rw-sec-t"><i class="fa-solid fa-headset" style="background:rgba(14,165,233,.12);color:#0ea5e9"></i><div><b>Telefonía</b><small>Opcional · para llamar desde la plataforma</small></div></div>
+                    <label class="rw-l" for="inp-usr-sip-id">Zadarma SIP ID</label>
+                    <input type="text" id="inp-usr-sip-id" placeholder="Ej. 12345-101" class="rw-in">
                 </div>
             </div>
 
-            <!-- Pipelines Permitidos -->
-            <div id="container-usr-pipelines" class="hidden mb-4 p-4 rounded-lg border border-teal-100 bg-teal-50/50 dark:bg-teal-900/10 dark:border-teal-800/30">
-                <label class="block text-[10px] text-teal-600 dark:text-teal-400 font-bold uppercase tracking-widest mb-2">Pipelines Permitidos</label>
-                <div id="usr-pipeline-perms" class="flex flex-col gap-2">
-                    <p class="text-xs text-gray-400 italic">Cargando pipelines...</p>
-                </div>
-            </div>
-
-            <!-- Equipo Asignado (Supervisor) -->
-            <div id="container-usr-equipo" class="hidden mb-4 p-4 rounded-lg border border-blue-100 bg-blue-50/50 dark:bg-blue-900/10 dark:border-blue-800/30">
-                <label class="block text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest mb-2">Equipo (Representantes Asignados)</label>
-                <div id="usr-equipo-checkboxes" class="flex flex-col gap-2 max-h-40 overflow-y-auto bg-white dark:bg-white/5 p-2 border border-gray-200 dark:border-white/10 rounded">
-                    <!-- Se llena dinámicamente -->
-                </div>
-            </div>
-
-            <div class="mb-6">
-                <label class="aqua-label">Zadarma SIP ID (Opcional)</label>
-                <input type="text" id="inp-usr-sip-id" placeholder="Ej. 12345-101" class="w-full bg-bgLight dark:bg-bgDark transition-colors duration-300 border border-gray-300 dark:border-gray-600 rounded p-3 text-sm text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none placeholder-gray-400">
-            </div>
-
-            <!-- W-9 Upload -->
-            <div class="border-t border-gray-100 dark:border-white/5 pt-5 mb-5">
-                <div class="flex items-center gap-2 mb-3">
-                    <div class="w-6 h-6 rounded-lg bg-amber-400/10 flex items-center justify-center">
-                        <i class="fa-solid fa-file-invoice text-amber-500 text-[10px]"></i>
-                    </div>
-                    <label class="aqua-label mb-0">Formulario W-9</label>
-                    <span class="text-[9px] text-gray-400">(Opcional - PDF o imagen)</span>
-                </div>
-                <div id="drop-usr-w9" class="w-full border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:border-amber-400/60 hover:bg-amber-400/5 transition-all relative min-h-[80px] p-4" onclick="if(event.target.tagName !== 'INPUT') document.getElementById('inp-usr-w9-file').click()">
-                    <input type="file" id="inp-usr-w9-file" class="hidden" accept=".pdf,image/*">
-                    <div id="w9-upload-placeholder" class="text-center">
-                        <i class="fa-solid fa-file-arrow-up text-xl text-amber-400 mb-1"></i>
-                        <p class="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Subir W-9</p>
-                    </div>
-                    <div id="w9-upload-success" class="hidden flex-col items-center gap-1 text-center">
-                        <i class="fa-solid fa-circle-check text-2xl text-emerald-500"></i>
-                        <p id="w9-file-name" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold truncate max-w-[200px]"></p>
-                        <button type="button" id="btn-remove-w9" class="text-[9px] text-red-400 hover:text-red-600 font-bold uppercase mt-1" onclick="event.stopPropagation(); window.clearW9Upload();">Eliminar</button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Información Bancaria -->
-            <div class="border-t border-gray-100 dark:border-white/5 pt-5 mb-5">
-                <div class="flex items-center gap-2 mb-3">
-                    <div class="w-6 h-6 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                        <i class="fa-solid fa-building-columns text-emerald-500 text-[10px]"></i>
-                    </div>
-                    <label class="aqua-label mb-0">Información Bancaria</label>
-                    <span class="text-[9px] text-gray-400">(Opcional - requerido para avanzar a Capacitación)</span>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div>
-                        <label class="block text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">Nombre del Banco</label>
-                        <input id="inp-usr-banco-nombre" type="text" class="w-full bg-bgLight dark:bg-bgDark border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none" placeholder="Ej: Bank of America">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">Número de Cuenta</label>
-                        <input id="inp-usr-banco-cuenta" type="text" class="w-full bg-bgLight dark:bg-bgDark border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none" placeholder="XXXXXXXXXX">
-                    </div>
-                    <div>
-                        <label class="block text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">Número de Ruta</label>
-                        <input id="inp-usr-banco-ruta" type="text" class="w-full bg-bgLight dark:bg-bgDark border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none" placeholder="XXXXXXXXX">
-                    </div>
-                </div>
-            </div>
-
-
-
-            <div class="flex gap-3 justify-end mt-2 border-t border-gray-200 dark:border-gray-700 pt-4">
-                <button class="btn-cancel text-gray-500 dark:text-gray-400 dark:text-white px-4 py-2">Cancelar</button>
-                <button id="btn-save-usuario" class="bg-tealAccent text-gray-800 dark:text-white px-6 py-2 rounded font-medium hover:bg-teal-500 shadow-lg shadow-tealAccent/20">Crear Perfil</button>
+            <!-- Pie -->
+            <div class="rw-pie">
+                <button type="button" class="btn-cancel rw-btn rw-btn-2">Cancelar</button>
+                <button type="button" id="btn-save-usuario" class="rw-btn rw-btn-1"><i class="fa-solid fa-check mr-1"></i> Crear Perfil</button>
             </div>
         </div>
     </div>
@@ -3346,7 +3374,7 @@
     </div>
 
     <!-- Module script -->
-    <script type="module" src="./js/admin-app.js?v=66"></script>
+    <script type="module" src="./js/admin-app.js?v=67"></script>
 
     <!-- Zadarma WebRTC -->
     <script src="https://my.zadarma.com/webphoneWebRTCWidget/v9/js/loader-phone-lib.js?sub_v=1"></script>

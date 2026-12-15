@@ -487,7 +487,7 @@ window.handleGlobalAdd = async () => {
       if(document.getElementById('sel-usr-cc')) document.getElementById('sel-usr-cc').value = '+1';
       UI.inpUsrDob.value = '';
       UI.inpUsrPass.value = 'renew123';
-      UI.inpUsrRol.value = 'novato';
+      UI.inpUsrRol.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = false; });
       
       state.currentUsrFoto = null;
       if(UI.previewUsrFoto) UI.previewUsrFoto.classList.add('hidden');
@@ -1556,8 +1556,9 @@ function bindGlobalEvents() {
         const phonePartsUsr = (usr.telefono || '').split(' ');
         const roles = window.getUserRoles(usr);
         if (roles.length === 0) roles.push('novato');
-        Array.from(UI.inpUsrRol.options).forEach(opt => {
-            opt.selected = roles.includes(opt.value);
+        const rolesNorm = roles.map(r => String(r).toLowerCase());
+        UI.inpUsrRol.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+            cb.checked = rolesNorm.includes(String(cb.value).toLowerCase());
         });
         if(UI.inpUsrDept) UI.inpUsrDept.value = usr.department || '';
         if(UI.inpUsrSede) {
@@ -1800,7 +1801,9 @@ function bindGlobalEvents() {
       const workers = await getAdminWorkers();
       const existing = id ? workers.find(w => w.id === id) : null;
 
-        const selectedRoles = Array.from(UI.inpUsrRol.selectedOptions || []).map(o => o.value);
+        // Los roles son casillas (checkbox) dentro de #inp-usr-rol
+        const selectedRoles = Array.from(UI.inpUsrRol.querySelectorAll('input[type="checkbox"]:checked')).map(o => o.value);
+        if (!selectedRoles.length) return showToast('Elige al menos un rol para el colaborador', 'error');
         
         const newUsr = {
         id: id || crypto.randomUUID(),
