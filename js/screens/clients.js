@@ -824,7 +824,7 @@ async function _renderListaTurno(user, container, vigente) {
       const cityName = getClientCity(c);
       const repHtml = `
         <div class="deal-meta-row">
-          <span class="deal-meta-item"><i class="fa-solid fa-user-tie"></i> Rep: <strong>${repName}</strong></span>
+          <span class="deal-meta-item"><i class="fa-solid fa-user-tie"></i> Rep: <strong data-rep-nombre>${repName}</strong>${isDeletableRole && !repUser && !(c.vendedor_asignado_nombre || c.origen_nombre) ? ` <button type="button" class="btn-asignar-rep" data-client-id="${c.id}" title="Asignar un vendedor"><i class="fa-solid fa-user-plus"></i> Asignar</button>` : ''}</span>
           ${cityName ? `<span class="deal-meta-item"><i class="fa-solid fa-location-dot" style="color:var(--primary);"></i> <strong style="color:var(--text-secondary);">${cityName}</strong></span>` : ''}
         </div>
       `;
@@ -915,6 +915,16 @@ async function _renderListaTurno(user, container, vigente) {
 
       // All data complete → show prospecto details modal
       _showProspectoModal(client, user, db);
+    });
+  });
+
+  // ── Asignar vendedor a un cliente sin representante (solo Admin/CEO) ──
+  if (container.querySelector('.btn-asignar-rep')) _estilosAsignarRep();
+  container.querySelectorAll('.btn-asignar-rep').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const client = misClientes.find(c => String(c.id) === String(btn.dataset.clientId));
+      if (client) _abrirAsignarVendedor(client, btn);
     });
   });
 
@@ -2706,3 +2716,105 @@ window.openClientOrProspectModal = async (clientId, projectId) => {
 window._showProspectoModal = _showProspectoModal;
 
 
+
+
+// ── Selector para asignar un vendedor (Admin/CEO) ─────────────────
+const _escRep = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+function _estilosAsignarRep() {
+  if (document.getElementById('asig-rep-estilos')) return;
+  const st = document.createElement('style');
+  st.id = 'asig-rep-estilos';
+  st.textContent = `
+  .btn-asignar-rep{margin-left:6px;border:1px dashed var(--primary);background:transparent;color:var(--primary-dark);font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;cursor:pointer;transition:var(--transition);vertical-align:middle}
+  .btn-asignar-rep:hover{background:var(--primary-glow);border-style:solid}
+  body.dark-theme .btn-asignar-rep{color:var(--primary)}
+  #asig-rep-fondo{position:fixed;inset:0;z-index:9990;background:rgba(2,6,23,.5);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px}
+  #asig-rep-caja{width:100%;max-width:420px;max-height:80vh;display:flex;flex-direction:column;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);overflow:hidden}
+  #asig-rep-caja .ar-cab{padding:18px 20px 12px}
+  #asig-rep-caja h3{margin:0;font-size:16px;font-weight:800}
+  #asig-rep-caja p{margin:3px 0 0;font-size:12.5px;color:var(--text-secondary)}
+  #asig-rep-caja input{margin-top:12px;width:100%;box-sizing:border-box;background:var(--surface-alt);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;font-size:14px;color:var(--text-primary);outline:none}
+  #asig-rep-caja input:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-glow)}
+  #asig-rep-caja .ar-lista{overflow:auto;padding:4px 10px 12px;border-top:1px solid var(--border)}
+  #asig-rep-caja .ar-item{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border:0;background:transparent;border-radius:12px;cursor:pointer;text-align:left;color:var(--text-primary);font:inherit}
+  #asig-rep-caja .ar-item:hover{background:var(--surface-alt)}
+  #asig-rep-caja .ar-av{width:34px;height:34px;flex:none;border-radius:10px;background:var(--primary-glow);color:var(--primary-dark);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background-size:cover;background-position:center}
+  #asig-rep-caja .ar-n{font-size:14px;font-weight:700}
+  #asig-rep-caja .ar-r{font-size:11.5px;color:var(--text-muted)}
+  #asig-rep-caja .ar-vacio{padding:16px;text-align:center;font-size:13px;color:var(--text-muted)}
+  `;
+  document.head.appendChild(st);
+}
+
+function _abrirAsignarVendedor(client, btn) {
+  _estilosAsignarRep();
+  const db = getDB();
+  const roles = (u) => (window.getUserRoles ? window.getUserRoles(u) : [].concat(u.rol || [])).join(' ').toLowerCase();
+  const esVentas = (u) => /vendedor|representante|supervisor|manager/.test(roles(u)) || /ventas/i.test(u.department || '');
+  const activos = (db.Usuarios || []).filter(u => !u.is_suspended && (u.nombre || u.apellido));
+  const lista = (activos.some(esVentas) ? activos.filter(esVentas) : activos)
+    .map(u => ({ u, nombre: `${u.nombre || ''} ${u.apellido || ''}`.trim() }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+
+  const fondo = document.createElement('div');
+  fondo.id = 'asig-rep-fondo';
+  fondo.innerHTML = `
+    <div id="asig-rep-caja" role="dialog" aria-modal="true">
+      <div class="ar-cab">
+        <h3>Asignar vendedor</h3>
+        <p>Cliente: <b>${_escRep(client.nombre)}</b></p>
+        <input type="text" placeholder="Buscar vendedor..." autocomplete="off">
+      </div>
+      <div class="ar-lista"></div>
+    </div>`;
+  document.body.appendChild(fondo);
+  const cerrar = () => fondo.remove();
+  fondo.addEventListener('click', (e) => { if (e.target === fondo) cerrar(); });
+  document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { cerrar(); document.removeEventListener('keydown', esc); } });
+
+  const cont = fondo.querySelector('.ar-lista');
+  const buscar = fondo.querySelector('input');
+  const pintar = () => {
+    const q = buscar.value.trim().toLowerCase();
+    const vis = lista.filter(x => !q || x.nombre.toLowerCase().includes(q));
+    cont.innerHTML = vis.length ? vis.map(({ u, nombre }) => {
+      const ini = ((u.nombre || '')[0] || '') + ((u.apellido || '')[0] || '');
+      const rol = (window.getUserRoles ? window.getUserRoles(u) : [].concat(u.rol || [])).join(', ');
+      return `<button type="button" class="ar-item" data-id="${_escRep(u.id)}">
+        <span class="ar-av" ${u.foto ? `style="background-image:url('${_escRep(u.foto)}')"` : ''}>${u.foto ? '' : _escRep(ini.toUpperCase())}</span>
+        <span><span class="ar-n">${_escRep(nombre)}</span><br><span class="ar-r">${_escRep(rol || 'Vendedor')}${u.sede ? ' · ' + _escRep(u.sede) : ''}</span></span>
+      </button>`;
+    }).join('') : '<div class="ar-vacio">Sin resultados</div>';
+  };
+  buscar.addEventListener('input', pintar);
+  pintar();
+  setTimeout(() => buscar.focus(), 50);
+
+  cont.addEventListener('click', async (e) => {
+    const item = e.target.closest('.ar-item');
+    if (!item) return;
+    const elegido = lista.find(x => String(x.u.id) === String(item.dataset.id));
+    if (!elegido) return;
+    if (!confirm(`¿Asignar a ${elegido.nombre} como representante de ${client.nombre}?`)) return;
+    cont.style.pointerEvents = 'none';
+    cont.style.opacity = '.6';
+    try {
+      await updateClientMaestro(client.id, { vendedor_asignado_id: String(elegido.u.id), vendedor_asignado_nombre: elegido.nombre });
+      client.vendedor_asignado_id = String(elegido.u.id);
+      client.vendedor_asignado_nombre = elegido.nombre;
+      // Actualizar la tarjeta sin recargar la lista
+      const meta = btn.closest('.deal-meta-item');
+      const strong = meta?.querySelector('[data-rep-nombre]');
+      if (strong) strong.textContent = elegido.nombre;
+      btn.remove();
+      cerrar();
+      showToast(`${elegido.nombre} ahora es el representante de ${client.nombre}`, 'success');
+    } catch (err) {
+      console.error('[Asignar vendedor]', err);
+      cont.style.pointerEvents = '';
+      cont.style.opacity = '';
+      showToast('No se pudo asignar: ' + (err.message || 'intenta de nuevo'), 'error');
+    }
+  });
+}
