@@ -9,6 +9,7 @@
    formulario tiene que cambiar.
    - En celulares sale como una hoja desde abajo, con opciones grandes.
    - Para dejar un select con la lista del navegador: data-nativo.
+   - Ícono en una opción: <option data-icono="fa-solid fa-bolt" data-icono-color="#f59e0b">.
    - z-index máximo: algunos modales de Renew OS usan 2147483647; como el menú
      se agrega al final del body, con el mismo valor queda encima.
    ============================================================ */
@@ -37,6 +38,7 @@
         '.rs-sel-op.vacio{color:var(--sb-mu);}' +
         '.rs-sel-op.off{opacity:.4;cursor:not-allowed;}' +
         '.rs-sel-op svg{flex-shrink:0;visibility:hidden;}' +
+        '.rs-sel-ico{width:16px;text-align:center;flex-shrink:0;font-size:.85rem;}' +
         '.rs-sel-op.sel svg{visibility:visible;}' +
         '.rs-sel-grupo{padding:10px 12px 4px;font-size:.66rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--sb-mu);}' +
         '.rs-sel-nada{padding:14px 12px;text-align:center;color:var(--sb-mu);font-size:.82rem;}' +
@@ -111,7 +113,10 @@
             var g = op.parentElement && op.parentElement.tagName === 'OPTGROUP' ? op.parentElement : null;
             if (g !== grupo) { grupo = g; if (g) html += '<div class="rs-sel-grupo">' + esc(g.label) + '</div>'; }
             var cls = 'rs-sel-op' + (i === sel.selectedIndex ? ' sel' : '') + (op.disabled || (g && g.disabled) ? ' off' : '') + (op.value === '' ? ' vacio' : '');
-            html += '<div class="' + cls + '" data-i="' + i + '" role="option">' + CHECK + '<span>' + esc(txt || ' ') + '</span></div>';
+            // Ícono opcional: <option data-icono="fa-solid fa-bolt" data-icono-color="#f59e0b">
+            var ico = op.getAttribute('data-icono'), icoCol = op.getAttribute('data-icono-color');
+            var icoHtml = ico ? '<i class="rs-sel-ico ' + esc(ico) + '"' + (icoCol ? ' style="color:' + esc(icoCol) + '"' : '') + '></i>' : '';
+            html += '<div class="' + cls + '" data-i="' + i + '" role="option">' + CHECK + icoHtml + '<span>' + esc(txt || ' ') + '</span></div>';
             n++;
         }
         a.lista.innerHTML = n ? html : '<div class="rs-sel-nada">Sin resultados</div>';
