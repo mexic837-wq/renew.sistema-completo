@@ -25,7 +25,7 @@
         caja.style.cssText = 'display:none;margin-top:10px;';
         caja.innerHTML =
             '<div class="rw-mapa" style="height:220px;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;"></div>' +
-            '<p style="margin:6px 2px 0;font-size:12px;color:#64748b;">📍 Si el pin no está justo en la casa, arrástralo al lugar exacto.</p>';
+            '<p class="rf-ayuda"><i class="fa-solid fa-location-dot"></i> Si el pin no está justo en la casa, arrástralo al lugar exacto.</p>';
         input.parentNode.appendChild(caja);
         var mapa = null, pin = null;
         return function mostrar(pos) {
@@ -51,7 +51,7 @@
         if (!input || input._rwDir) return;
         input._rwDir = true;
         var ayuda = document.createElement('small');
-        ayuda.style.cssText = 'display:block;margin-top:5px;font-size:12px;color:#64748b;';
+        ayuda.className = 'rf-ayuda';
         ayuda.textContent = 'Escribe y elige la dirección de la lista de Google para que quede exacta.';
         input.parentNode.appendChild(ayuda);
         var mostrarMapa = CON_MAPA[id] ? crearMapa(input) : null;
@@ -65,15 +65,15 @@
             if (!loc) return;
             var lat = typeof loc.lat === 'function' ? loc.lat() : loc.lat;
             var lng = typeof loc.lng === 'function' ? loc.lng() : loc.lng;
-            ayuda.textContent = '✅ Dirección verificada en Google Maps.';
-            ayuda.style.color = '#059669';
+            ayuda.innerHTML = '<i class="fa-solid fa-circle-check"></i> Dirección verificada en Google Maps.';
+            ayuda.classList.add('ok');
             if (mostrarMapa) mostrarMapa({ lat: lat, lng: lng });
             guardarUbicacion(input.value, lat, lng);
         });
         // Si se vuelve a escribir a mano, deja de estar verificada
         input.addEventListener('input', function () {
             ayuda.textContent = 'Escribe y elige la dirección de la lista de Google para que quede exacta.';
-            ayuda.style.color = '#64748b';
+            ayuda.classList.remove('ok');
         });
     }
 

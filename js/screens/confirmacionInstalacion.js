@@ -197,7 +197,7 @@ export function renderConfirmacionInstalacion(param = null) {
     <!-- Equipos Instalados -->
     <div class="ci-section">
       <div class="ci-section-hdr">
-        <div class="ci-section-icon" style="background:rgba(14,165,233,.1);">💧</div>
+        <div class="ci-section-icon" style="background:rgba(14,165,233,.1);"><i class="fa-solid fa-droplet"></i></div>
         <div>
           <div style="font-size:.95rem;font-weight:900;color:var(--text-primary);">Equipos Instalados</div>
           <div style="font-size:.65rem;color:var(--text-muted);font-weight:600;">Selecciona los equipos instalados</div>
@@ -223,7 +223,7 @@ export function renderConfirmacionInstalacion(param = null) {
     <!-- Firma -->
     <div class="ci-section">
       <div class="ci-section-hdr">
-        <div class="ci-section-icon" style="background:rgba(239,68,68,.1);"><i class="fa-solid fa-pen-nib"></i>️</div>
+        <div class="ci-section-icon" style="background:rgba(239,68,68,.1);"><i class="fa-solid fa-pen-nib"></i></div>
         <div>
           <div style="font-size:.95rem;font-weight:900;color:var(--text-primary);">Firma del Cliente</div>
           <div style="font-size:.65rem;color:var(--text-muted);font-weight:600;">Firme dentro del recuadro</div>

@@ -216,11 +216,11 @@ async function handleFileSelect(input, previewId) {
   if (file) {
     try {
       // Mostrar estado de "procesando"
-      preview.innerHTML = '<p style="font-size: 0.8rem; color: #666; margin-top: 5px;"><i class="fa-solid fa-fire text-orange-500"></i> Comprimiendo imagen...</p>';
+      preview.innerHTML = '<p class="rf-nota info"><i class="fa-solid fa-spinner fa-spin"></i> Comprimiendo imagen...</p>';
       
       const compressedBase64 = await compressImage(file);
       
-      preview.innerHTML = `<img src="${compressedBase64}" style="max-width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid #ddd;" />`;
+      preview.innerHTML = `<img src="${compressedBase64}" style="max-width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid var(--rf-border, #ddd);" />`;
       preview.dataset.base64 = compressedBase64;
     } catch (error) {
       console.error("Error al procesar imagen:", error);
@@ -249,10 +249,10 @@ function togglePassword(id) {
   const btn = input.nextElementSibling;
   if (input.type === 'password') {
     input.type = 'text';
-    btn.textContent = '<i class="fa-solid fa-lock"></i>';
+    btn.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
   } else {
     input.type = 'password';
-    btn.textContent = '<i class="fa-solid fa-eye"></i>️';
+    btn.innerHTML = '<i class="fa-solid fa-eye"></i>';
   }
 }
 

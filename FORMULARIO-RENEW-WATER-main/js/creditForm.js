@@ -247,7 +247,7 @@ async function handleCreditFormSubmit(e) {
   btn.classList.add('loading');
   btn.disabled = true;
   span.textContent = 'Procesando...';
-  showToast('Procesando Aplicación de Crédito… ⏳', 'success', 10000);
+  showToast('Procesando Aplicación de Crédito…', 'success', 10000);
 
   const payload = collectCreditFormData(form);
 
@@ -306,7 +306,7 @@ async function handleCreditFormSubmit(e) {
         if (response.headers.get('X-Foto-Id') === 'error') {
           showToast('La aplicación se guardó, pero la foto del ID NO se pudo guardar. Súbela en la ficha del cliente.', 'error', 10000);
         } else {
-          showToast('¡Aplicación de Crédito enviada y generada exitosamente! ✅', 'success');
+          showToast('¡Aplicación de Crédito enviada y generada exitosamente!', 'success');
         }
         resetCreditForm(form);
         
@@ -642,13 +642,13 @@ function renderCreditClientSearchResults(results) {
     return;
   }
   
+  const _e = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   results.forEach(client => {
     const div = document.createElement('div');
-    div.className = 'client-search-item hover:bg-gray-50';
-    div.style.cssText = 'padding: 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; flex-direction: column;';
+    div.className = 'client-search-item rf-result';
     div.innerHTML = `
-      <span style="font-size: 14px; font-weight: 600; color: #0f172a;">${client.nombre}</span>
-      <span style="font-size: 11px; color: #64748b;">${client.telefono || 'Sin teléfono'} - ${client.email || 'Sin email'}</span>
+      <b>${_e(client.nombre)}</b>
+      <span>${_e(client.telefono || 'Sin teléfono')} · ${_e(client.email || 'Sin email')}</span>
     `;
     div.onclick = () => {
       setCreditClient(client);

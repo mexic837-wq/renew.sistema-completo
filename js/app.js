@@ -47,7 +47,7 @@ import { renderMisRecibos } from './screens/recibos.js?v=3';
 import { renderListaPrecios } from './screens/listadeprecios.js';
 import { renderCatalogo } from './screens/catalogo.js';
 import { renderPlantillas }  from './screens/plantillas.js?v=3';
-import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=5';
+import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=6';
 import { renderPlantillaPozo } from './screens/plantillaPozo.js';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos

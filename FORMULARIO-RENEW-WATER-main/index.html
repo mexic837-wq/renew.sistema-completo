@@ -7,9 +7,12 @@
   <meta name="description" content="Portal digital de contratos y formularios para el equipo de ventas de Renew Water." />
 
   <!-- ── Stylesheet único ── -->
-  <link rel="stylesheet" href="./css/styles.css?v=2" />
+  <link rel="stylesheet" href="./css/styles.css?v=3" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="/js/formularios-tema.js?v=1"></script>
+  <link rel="stylesheet" href="/css/formularios.css?v=1" />
 </head>
-<body>
+<body class="rw-form">
 
 <!-- ============================================================
      HEADER
@@ -66,28 +69,31 @@
     </div>
 
     <!-- ── SELECTOR DE CLIENTE OBLIGATORIO ── -->
-    <div id="credit-client-selector" class="client-selector-box mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4" style="margin-bottom: 20px; background-color: #f0f7ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 15px;">
-      <h3 style="margin-top: 0; color: #1e3a8a; font-size: 14px; margin-bottom: 10px;">👤 Vincular Cliente</h3>
-      <p style="font-size: 12px; color: #475569; margin-bottom: 10px;">Busque y seleccione el cliente para esta aplicación de crédito.</p>
-      
-      <div id="credit-client-search-area" style="position: relative;">
-        <input type="text" id="credit-client-search-input" placeholder="Buscar por nombre o teléfono..." autocomplete="off" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px;" oninput="window.parent.postMessage({ type: 'SEARCH_CLIENTS', query: this.value }, '*')">
-        <button type="button" onclick="setNewCreditClient()" style="margin-top: 10px; width: 100%; padding: 8px; background: #e0e7ff; color: #3730a3; border: 1px dashed #a5b4fc; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='#c7d2fe'" onmouseout="this.style.background='#e0e7ff'">
-          ¿No está en el sistema? Crear uno nuevo
-        </button>
-        <div id="credit-client-search-results" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); z-index: 50; max-height: 200px; overflow-y: auto;">
+    <div id="credit-client-selector" class="client-selector-box rf-link">
+      <div class="rf-link-head">
+        <div class="rf-link-ico"><i class="fa-solid fa-user"></i></div>
+        <div>
+          <h3>Vincular Cliente</h3>
+          <p>Busque y seleccione el cliente para esta aplicación de crédito.</p>
+        </div>
+      </div>
+
+      <div id="credit-client-search-area" class="rf-link-search">
+        <i class="fa-solid fa-magnifying-glass rf-search-ico"></i>
+        <input type="text" id="credit-client-search-input" placeholder="Buscar por nombre o teléfono..." autocomplete="off" oninput="window.parent.postMessage({ type: 'SEARCH_CLIENTS', query: this.value }, '*')">
+        <button type="button" class="rf-link-new" onclick="setNewCreditClient()"><i class="fa-solid fa-user-plus"></i> ¿No está en el sistema? Crear uno nuevo</button>
+        <div id="credit-client-search-results" class="rf-results" style="display: none;">
           <!-- Results populated here by app.js postMessage -->
         </div>
       </div>
-      
-      <div id="credit-client-selected-area" style="display: none; align-items: center; justify-content: space-between; background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px;">
+
+      <div id="credit-client-selected-area" class="rf-selected" style="display: none;">
         <div>
-          <span style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: bold; display: block;">Cliente Seleccionado</span>
-          <strong id="credit-client-selected-name" style="color: #0f172a; font-size: 14px;"></strong>
+          <small><i class="fa-solid fa-circle-check"></i> Cliente seleccionado</small>
+          <strong id="credit-client-selected-name"></strong>
         </div>
-        <button type="button" onclick="resetCreditClientSelection()" style="background: none; border: none; color: #ef4444; font-size: 12px; font-weight: bold; cursor: pointer;">Cambiar</button>
+        <button type="button" onclick="resetCreditClientSelection()"><i class="fa-solid fa-rotate"></i> Cambiar</button>
       </div>
-      
       <input type="hidden" id="selected_client_id" name="selected_client_id">
       <input type="hidden" id="selected_client_nombre" name="selected_client_nombre">
     </div>
@@ -126,12 +132,12 @@
               <label for="ca_ssn">Seguro Social (Social Security #) <span class="required">*</span></label>
               <div class="input-with-icon">
                 <input type="password" id="ca_ssn" name="ssn" placeholder="XXX-XX-XXXX" maxlength="11" autocomplete="off" required />
-                <button type="button" class="eye-toggle" onclick="togglePassword('ca_ssn')"><i class="fa-solid fa-eye"></i>️</button>
+                <button type="button" class="eye-toggle" onclick="togglePassword('ca_ssn')"><i class="fa-solid fa-eye"></i></button>
               </div>
             </div>
 
             <!-- Driver's License -->
-            <div class="sub-section-title">🪪 Licencia de Conducir</div>
+            <div class="sub-section-title"><i class="fa-solid fa-id-card"></i> Licencia de Conducir</div>
 
             <div class="field-group">
               <label for="ca_dl">Licencia de Conducir # <span class="required">*</span></label>
@@ -167,7 +173,7 @@
             </div>
 
             <!-- Domicilio -->
-            <div class="sub-section-title">🏠 Domicilio</div>
+            <div class="sub-section-title"><i class="fa-solid fa-house"></i> Domicilio</div>
 
             <div class="field-group span-full">
               <label for="ca_address">Dirección (Address) <span class="required">*</span></label>
@@ -188,10 +194,10 @@
             <div class="field-group span-full">
               <label>Tipo de Vivienda</label>
               <div class="pill-group">
-                <input type="radio" name="ca_housingType" id="ca_ht_house"   value="Casa" required>         <label for="ca_ht_house">🏡 Casa</label>
-                <input type="radio" name="ca_housingType" id="ca_ht_apt"     value="Departamento"> <label for="ca_ht_apt">🏢 Departamento</label>
-                <input type="radio" name="ca_housingType" id="ca_ht_condo"   value="Condo">        <label for="ca_ht_condo">🏙️ Condominio</label>
-                <input type="radio" name="ca_housingType" id="ca_ht_mobile"  value="Mobile Home">  <label for="ca_ht_mobile">🚐 Mobile Home</label>
+                <input type="radio" name="ca_housingType" id="ca_ht_house"   value="Casa" required>         <label for="ca_ht_house"><i class="fa-solid fa-house-chimney"></i> Casa</label>
+                <input type="radio" name="ca_housingType" id="ca_ht_apt"     value="Departamento"> <label for="ca_ht_apt"><i class="fa-solid fa-building"></i> Departamento</label>
+                <input type="radio" name="ca_housingType" id="ca_ht_condo"   value="Condo">        <label for="ca_ht_condo"><i class="fa-solid fa-city"></i> Condominio</label>
+                <input type="radio" name="ca_housingType" id="ca_ht_mobile"  value="Mobile Home">  <label for="ca_ht_mobile"><i class="fa-solid fa-caravan"></i> Mobile Home</label>
               </div>
             </div>
 
@@ -199,9 +205,9 @@
             <div class="field-group span-full">
               <label>Estatus de Vivienda <span class="required">*</span></label>
               <div class="pill-group">
-                <input type="radio" name="ca_housingStatus" id="ca_hs_rent"     value="Rentado" required>    <label for="ca_hs_rent">🔑 Rentado</label>
+                <input type="radio" name="ca_housingStatus" id="ca_hs_rent"     value="Rentado" required>    <label for="ca_hs_rent"><i class="fa-solid fa-key"></i> Rentado</label>
                 <input type="radio" name="ca_housingStatus" id="ca_hs_paid"     value="Pagado">     <label for="ca_hs_paid"><i class="fa-solid fa-check text-green-500"></i> Pagado</label>
-                <input type="radio" name="ca_housingStatus" id="ca_hs_mortgage" value="Hipotecado"> <label for="ca_hs_mortgage">🏦 Hipotecado</label>
+                <input type="radio" name="ca_housingStatus" id="ca_hs_mortgage" value="Hipotecado"> <label for="ca_hs_mortgage"><i class="fa-solid fa-building-columns"></i> Hipotecado</label>
               </div>
             </div>
 
@@ -213,10 +219,10 @@
                 <input type="file" id="ca_id_photo_file" name="idPhoto" accept="image/*" style="display: none;" onchange="handleFileSelect(this, 'ca_id_photo_preview')" />
                 <div style="display: flex; gap: 10px;">
                   <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('ca_id_photo_cam').click()">
-                    📸 Tomar Foto
+                    <i class="fa-solid fa-camera"></i> Tomar Foto
                   </button>
                   <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('ca_id_photo_file').click()">
-                    📁 Subir Archivo
+                    <i class="fa-solid fa-folder-open"></i> Subir Archivo
                   </button>
                 </div>
                 <div id="ca_id_photo_preview" class="file-preview"></div>
@@ -231,7 +237,7 @@
       <!-- ── SECCIÓN B: Co-Aplicante ── -->
       <div class="form-section">
         <div class="section-header teal-grad">
-          <div class="section-icon">👥</div>
+          <div class="section-icon"><i class="fa-solid fa-users"></i></div>
           <div>
             <h2>Sección B — Co-Aplicante <span class="optional-badge">Opcional</span></h2>
             <p>Información del co-solicitante (si aplica)</p>
@@ -259,11 +265,11 @@
               <label for="cb_ssn">Seguro Social (Social Security #)</label>
               <div class="input-with-icon">
                 <input type="password" id="cb_ssn" name="co_ssn" placeholder="XXX-XX-XXXX" maxlength="11" autocomplete="off" />
-                <button type="button" class="eye-toggle" onclick="togglePassword('cb_ssn')"><i class="fa-solid fa-eye"></i>️</button>
+                <button type="button" class="eye-toggle" onclick="togglePassword('cb_ssn')"><i class="fa-solid fa-eye"></i></button>
               </div>
             </div>
 
-            <div class="sub-section-title">🪪 Licencia de Conducir</div>
+            <div class="sub-section-title"><i class="fa-solid fa-id-card"></i> Licencia de Conducir</div>
 
             <div class="field-group">
               <label for="cb_dl">Licencia de Conducir #</label>
@@ -297,7 +303,7 @@
               <input type="email" id="cb_email" name="co_email" placeholder="correo@ejemplo.com" />
             </div>
 
-            <div class="sub-section-title">🏠 Domicilio</div>
+            <div class="sub-section-title"><i class="fa-solid fa-house"></i> Domicilio</div>
 
             <div class="field-group span-full">
               <label for="cb_address">Dirección (Address)</label>
@@ -317,19 +323,19 @@
             <div class="field-group span-full">
               <label>Tipo de Vivienda (Co-Aplicante)</label>
               <div class="pill-group">
-                <input type="radio" name="cb_housingType" id="cb_ht_house"  value="Casa">         <label for="cb_ht_house">🏡 Casa</label>
-                <input type="radio" name="cb_housingType" id="cb_ht_apt"    value="Departamento"> <label for="cb_ht_apt">🏢 Departamento</label>
-                <input type="radio" name="cb_housingType" id="cb_ht_condo"  value="Condo">        <label for="cb_ht_condo">🏙️ Condominio</label>
-                <input type="radio" name="cb_housingType" id="cb_ht_mobile" value="Mobile Home">  <label for="cb_ht_mobile">🚐 Mobile Home</label>
+                <input type="radio" name="cb_housingType" id="cb_ht_house"  value="Casa">         <label for="cb_ht_house"><i class="fa-solid fa-house-chimney"></i> Casa</label>
+                <input type="radio" name="cb_housingType" id="cb_ht_apt"    value="Departamento"> <label for="cb_ht_apt"><i class="fa-solid fa-building"></i> Departamento</label>
+                <input type="radio" name="cb_housingType" id="cb_ht_condo"  value="Condo">        <label for="cb_ht_condo"><i class="fa-solid fa-city"></i> Condominio</label>
+                <input type="radio" name="cb_housingType" id="cb_ht_mobile" value="Mobile Home">  <label for="cb_ht_mobile"><i class="fa-solid fa-caravan"></i> Mobile Home</label>
               </div>
             </div>
 
             <div class="field-group span-full">
               <label>Estatus de Vivienda (Co-Aplicante)</label>
               <div class="pill-group">
-                <input type="radio" name="cb_housingStatus" id="cb_hs_rent"     value="Rentado">    <label for="cb_hs_rent">🔑 Rentado</label>
+                <input type="radio" name="cb_housingStatus" id="cb_hs_rent"     value="Rentado">    <label for="cb_hs_rent"><i class="fa-solid fa-key"></i> Rentado</label>
                 <input type="radio" name="cb_housingStatus" id="cb_hs_paid"     value="Pagado">     <label for="cb_hs_paid"><i class="fa-solid fa-check text-green-500"></i> Pagado</label>
-                <input type="radio" name="cb_housingStatus" id="cb_hs_mortgage" value="Hipotecado"> <label for="cb_hs_mortgage">🏦 Hipotecado</label>
+                <input type="radio" name="cb_housingStatus" id="cb_hs_mortgage" value="Hipotecado"> <label for="cb_hs_mortgage"><i class="fa-solid fa-building-columns"></i> Hipotecado</label>
               </div>
             </div>
 
@@ -341,10 +347,10 @@
                 <input type="file" id="cb_id_photo_file" name="co_idPhoto" accept="image/*" style="display: none;" onchange="handleFileSelect(this, 'cb_id_photo_preview')" />
                 <div style="display: flex; gap: 10px;">
                   <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('cb_id_photo_cam').click()">
-                    📸 Tomar Foto
+                    <i class="fa-solid fa-camera"></i> Tomar Foto
                   </button>
                   <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('cb_id_photo_file').click()">
-                    📁 Subir Archivo
+                    <i class="fa-solid fa-folder-open"></i> Subir Archivo
                   </button>
                 </div>
                 <div id="cb_id_photo_preview" class="file-preview"></div>
@@ -359,7 +365,7 @@
       <!-- ── SECCIÓN C: Empleo e Ingresos ── -->
       <div class="form-section">
         <div class="section-header green-grad">
-          <div class="section-icon">💼</div>
+          <div class="section-icon"><i class="fa-solid fa-briefcase"></i></div>
           <div>
             <h2>Sección C — Empleo e Ingresos</h2>
             <p>Datos laborales del aplicante y co-aplicante</p>
@@ -374,10 +380,10 @@
             <div class="field-group span-full">
               <label>Tipo de Ingreso <span class="required">*</span></label>
               <div class="pill-group">
-                <input type="radio" name="ca_incomeType" id="ca_it_full" value="Tiempo Completo" required> <label for="ca_it_full">⏰ Tiempo Completo</label>
-                <input type="radio" name="ca_incomeType" id="ca_it_part" value="Medio Tiempo">    <label for="ca_it_part">🕐 Medio Tiempo</label>
-                <input type="radio" name="ca_incomeType" id="ca_it_self" value="Propio Negocio">  <label for="ca_it_self">🏪 Propio Negocio</label>
-                <input type="radio" name="ca_incomeType" id="ca_it_ret"  value="Pensionado">      <label for="ca_it_ret">🎖️ Pensionado</label>
+                <input type="radio" name="ca_incomeType" id="ca_it_full" value="Tiempo Completo" required> <label for="ca_it_full"><i class="fa-solid fa-clock"></i> Tiempo Completo</label>
+                <input type="radio" name="ca_incomeType" id="ca_it_part" value="Medio Tiempo">    <label for="ca_it_part"><i class="fa-solid fa-hourglass-half"></i> Medio Tiempo</label>
+                <input type="radio" name="ca_incomeType" id="ca_it_self" value="Propio Negocio">  <label for="ca_it_self"><i class="fa-solid fa-store"></i> Propio Negocio</label>
+                <input type="radio" name="ca_incomeType" id="ca_it_ret"  value="Pensionado">      <label for="ca_it_ret"><i class="fa-solid fa-medal"></i> Pensionado</label>
               </div>
             </div>
 
@@ -414,22 +420,22 @@
             <div class="field-group">
               <label>Frecuencia de Pago (Frequency) <span class="required">*</span></label>
               <div class="pill-group" style="margin-top:0;">
-                <input type="radio" name="ca_incomeFreq" id="ca_if_monthly" value="Mensual" required> <label for="ca_if_monthly">📅 Mensual</label>
-                <input type="radio" name="ca_incomeFreq" id="ca_if_yearly"  value="Anual">   <label for="ca_if_yearly">📆 Anual</label>
+                <input type="radio" name="ca_incomeFreq" id="ca_if_monthly" value="Mensual" required> <label for="ca_if_monthly"><i class="fa-solid fa-calendar-day"></i> Mensual</label>
+                <input type="radio" name="ca_incomeFreq" id="ca_if_yearly"  value="Anual">   <label for="ca_if_yearly"><i class="fa-solid fa-calendar"></i> Anual</label>
               </div>
             </div>
 
             <!-- Co-Aplicante -->
             <div class="field-divider"></div>
-            <div class="sub-section-title">👥 Co-Aplicante</div>
+            <div class="sub-section-title"><i class="fa-solid fa-users"></i> Co-Aplicante</div>
 
             <div class="field-group span-full">
               <label>Tipo de Ingreso (Co-Aplicante)</label>
               <div class="pill-group">
-                <input type="radio" name="cb_incomeType" id="cb_it_full" value="Tiempo Completo"> <label for="cb_it_full">⏰ Tiempo Completo</label>
-                <input type="radio" name="cb_incomeType" id="cb_it_part" value="Medio Tiempo">    <label for="cb_it_part">🕐 Medio Tiempo</label>
-                <input type="radio" name="cb_incomeType" id="cb_it_self" value="Propio Negocio">  <label for="cb_it_self">🏪 Propio Negocio</label>
-                <input type="radio" name="cb_incomeType" id="cb_it_ret"  value="Pensionado">      <label for="cb_it_ret">🎖️ Pensionado</label>
+                <input type="radio" name="cb_incomeType" id="cb_it_full" value="Tiempo Completo"> <label for="cb_it_full"><i class="fa-solid fa-clock"></i> Tiempo Completo</label>
+                <input type="radio" name="cb_incomeType" id="cb_it_part" value="Medio Tiempo">    <label for="cb_it_part"><i class="fa-solid fa-hourglass-half"></i> Medio Tiempo</label>
+                <input type="radio" name="cb_incomeType" id="cb_it_self" value="Propio Negocio">  <label for="cb_it_self"><i class="fa-solid fa-store"></i> Propio Negocio</label>
+                <input type="radio" name="cb_incomeType" id="cb_it_ret"  value="Pensionado">      <label for="cb_it_ret"><i class="fa-solid fa-medal"></i> Pensionado</label>
               </div>
             </div>
 
@@ -466,8 +472,8 @@
             <div class="field-group">
               <label>Frecuencia de Pago (Frequency)</label>
               <div class="pill-group" style="margin-top:0;">
-                <input type="radio" name="cb_incomeFreq" id="cb_if_monthly" value="Mensual"> <label for="cb_if_monthly">📅 Mensual</label>
-                <input type="radio" name="cb_incomeFreq" id="cb_if_yearly"  value="Anual">   <label for="cb_if_yearly">📆 Anual</label>
+                <input type="radio" name="cb_incomeFreq" id="cb_if_monthly" value="Mensual"> <label for="cb_if_monthly"><i class="fa-solid fa-calendar-day"></i> Mensual</label>
+                <input type="radio" name="cb_incomeFreq" id="cb_if_yearly"  value="Anual">   <label for="cb_if_yearly"><i class="fa-solid fa-calendar"></i> Anual</label>
               </div>
             </div>
 
@@ -496,9 +502,9 @@
               <label>Negocio de Procedencia <span class="required">*</span></label>
               <div class="pill-group">
                 <input type="radio" name="ca_business_section" id="ca_bs_hi" value="Home Improvment" required>
-                <label for="ca_bs_hi">🏠 Home Improvment</label>
+                <label for="ca_bs_hi"><i class="fa-solid fa-house"></i> Home Improvment</label>
                 <input type="radio" name="ca_business_section" id="ca_bs_rw" value="Renew Water">
-                <label for="ca_bs_rw">💧 Renew Water</label>
+                <label for="ca_bs_rw"><i class="fa-solid fa-droplet"></i> Renew Water</label>
               </div>
             </div>
           </div>
@@ -508,7 +514,7 @@
       <!-- ── SECCIÓN D: Firma ── -->
       <div class="form-section">
         <div class="section-header">
-          <div class="section-icon"><i class="fa-solid fa-pen-nib"></i>️</div>
+          <div class="section-icon"><i class="fa-solid fa-pen-nib"></i></div>
           <div>
             <h2>Firma de los Aplicantes</h2>
             <p>Por favor firme dentro de los recuadros correspondientes</p>
@@ -570,28 +576,31 @@
     <form id="form-workorder" novalidate>
 
       <!-- ── SELECTOR DE PROYECTO OBLIGATORIO (WORK ORDER) ── -->
-      <div id="wo-client-selector" class="client-selector-box mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4" style="margin-bottom: 20px; background-color: #f0f7ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 15px;">
-        <h3 style="margin-top: 0; color: #1e3a8a; font-size: 14px; margin-bottom: 10px;">🔗 Vincular con Proyecto</h3>
-        <p style="font-size: 12px; color: #475569; margin-bottom: 10px;">Busque y seleccione el proyecto/cliente para esta Orden de Trabajo.</p>
-        
-        <div id="wo-client-search-area" style="position: relative;">
-          <input type="text" id="wo-client-search-input" placeholder="Buscar por nombre de cliente o proyecto..." autocomplete="off" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px;" oninput="window.parent.postMessage({ type: 'SEARCH_CLIENTS', query: this.value }, '*')">
-          <button type="button" onclick="setNewWOClient()" style="margin-top: 10px; width: 100%; padding: 8px; background: #e0e7ff; color: #3730a3; border: 1px dashed #a5b4fc; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='#c7d2fe'" onmouseout="this.style.background='#e0e7ff'">
-            ¿No está en el sistema? Continuar sin vincular
-          </button>
-          <div id="wo-client-search-results" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); z-index: 50; max-height: 200px; overflow-y: auto;">
-            <!-- Results populated here -->
-          </div>
+      <div id="wo-client-selector" class="client-selector-box rf-link">
+      <div class="rf-link-head">
+        <div class="rf-link-ico"><i class="fa-solid fa-link"></i></div>
+        <div>
+          <h3>Vincular con Proyecto</h3>
+          <p>Busque y seleccione el proyecto/cliente para esta Orden de Trabajo.</p>
         </div>
-        
-        <div id="wo-client-selected-area" style="display: none; align-items: center; justify-content: space-between; background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px;">
-          <div>
-            <span style="font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: bold; display: block;">Proyecto Seleccionado</span>
-            <strong id="wo-client-selected-name" style="color: #0f172a; font-size: 14px;"></strong>
-          </div>
-          <button type="button" onclick="resetWOClientSelection()" style="background: none; border: none; color: #ef4444; font-size: 12px; font-weight: bold; cursor: pointer;">Cambiar</button>
+      </div>
+
+      <div id="wo-client-search-area" class="rf-link-search">
+        <i class="fa-solid fa-magnifying-glass rf-search-ico"></i>
+        <input type="text" id="wo-client-search-input" placeholder="Buscar por nombre de cliente o proyecto..." autocomplete="off" oninput="window.parent.postMessage({ type: 'SEARCH_CLIENTS', query: this.value }, '*')">
+        <button type="button" class="rf-link-new" onclick="setNewWOClient()"><i class="fa-solid fa-user-plus"></i> ¿No está en el sistema? Continuar sin vincular</button>
+        <div id="wo-client-search-results" class="rf-results" style="display: none;">
+          <!-- Results populated here -->
         </div>
-        
+      </div>
+
+      <div id="wo-client-selected-area" class="rf-selected" style="display: none;">
+        <div>
+          <small><i class="fa-solid fa-circle-check"></i> Proyecto seleccionado</small>
+          <strong id="wo-client-selected-name"></strong>
+        </div>
+        <button type="button" onclick="resetWOClientSelection()"><i class="fa-solid fa-rotate"></i> Cambiar</button>
+      </div>
         <input type="hidden" id="wo_selected_project_id" name="wo_selected_project_id">
       </div>
 
@@ -662,10 +671,10 @@
                 <input type="file" id="wo_id_photo_file" name="wo_idPhoto" accept="image/*" style="display: none;" onchange="handleFileSelect(this, 'wo_id_photo_preview')" />
                 <div style="display: flex; gap: 10px;">
                   <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('wo_id_photo_cam').click()">
-                    📸 Tomar Foto
+                    <i class="fa-solid fa-camera"></i> Tomar Foto
                   </button>
                   <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('wo_id_photo_file').click()">
-                    📁 Subir Archivo
+                    <i class="fa-solid fa-folder-open"></i> Subir Archivo
                   </button>
                 </div>
                 <div id="wo_id_photo_preview" class="file-preview"></div>
@@ -680,7 +689,7 @@
       <!-- ── SECCIÓN B: Equipos a Instalar ── -->
       <div class="form-section">
         <div class="section-header teal-grad">
-          <div class="section-icon">🔩</div>
+          <div class="section-icon"><i class="fa-solid fa-gears"></i></div>
           <div>
             <h2>Sección B — Equipos a Instalar</h2>
             <p>Seleccione los equipos que se instalarán</p>
@@ -691,27 +700,27 @@
           <div class="equipment-list">
             <div class="equipment-item">
               <input type="checkbox" id="eq_prev_terms" name="equipment_prev_terms" value="Previous installation terms">
-              <label for="eq_prev_terms">📝 Términos de instalación previos dados por el comprador; en caso de haber cambios pagará la diferencia (Previous installation terms)</label>
+              <label for="eq_prev_terms"><i class="fa-solid fa-file-pen"></i> Términos de instalación previos dados por el comprador; en caso de haber cambios pagará la diferencia (Previous installation terms)</label>
             </div>
             <div class="equipment-item">
               <input type="checkbox" id="eq_softener" name="equipment_softener" value="Whole House Water Softener">
-              <label for="eq_softener">💧 Equipo de tratamiento para toda la casa (Whole House Water Softener)</label>
+              <label for="eq_softener"><i class="fa-solid fa-droplet"></i> Equipo de tratamiento para toda la casa (Whole House Water Softener)</label>
             </div>
             <div class="equipment-item">
               <input type="checkbox" id="eq_ro" name="equipment_ro" value="Reverse Osmosis">
-              <label for="eq_ro">🏠 Osmosis Reverso para la cocina (Reverse Osmosis Equipment)</label>
+              <label for="eq_ro"><i class="fa-solid fa-house"></i> Osmosis Reverso para la cocina (Reverse Osmosis Equipment)</label>
             </div>
             <div class="equipment-item">
               <input type="checkbox" id="eq_alkaline" name="equipment_alkaline" value="Alkaline Water Add-on">
-              <label for="eq_alkaline">✨ Añadir Agua Alcalina (Alkaline Water Add-on)</label>
+              <label for="eq_alkaline"><i class="fa-solid fa-wand-magic-sparkles"></i> Añadir Agua Alcalina (Alkaline Water Add-on)</label>
             </div>
             <div class="equipment-item">
               <input type="checkbox" id="eq_city" name="equipment_city" value="City Water">
-              <label for="eq_city">🚰 Agua de Ciudad (City Water)</label>
+              <label for="eq_city"><i class="fa-solid fa-faucet-drip"></i> Agua de Ciudad (City Water)</label>
             </div>
             <div class="equipment-item">
               <input type="checkbox" id="eq_well" name="equipment_well" value="Well Water">
-              <label for="eq_well">🪣 Agua de Pozo (Well Water)</label>
+              <label for="eq_well"><i class="fa-solid fa-bucket"></i> Agua de Pozo (Well Water)</label>
             </div>
             <div class="equipment-item">
               <input type="checkbox" id="eq_other" name="equipment_other" value="Other"
@@ -743,7 +752,7 @@
       <!-- ── SECCIÓN C: Instrucciones de Instalación ── -->
       <div class="form-section">
         <div class="section-header green-grad">
-          <div class="section-icon">🛠️</div>
+          <div class="section-icon"><i class="fa-solid fa-screwdriver-wrench"></i></div>
           <div>
             <h2>Sección C — Instrucciones de Instalación</h2>
             <p>Detalles técnicos y logísticos de la instalación</p>
@@ -760,8 +769,8 @@
             <div class="field-group span-full">
               <label>Horario de Instalación <span class="required">*</span></label>
               <div class="pill-group">
-                <input type="radio" name="wo_schedule" id="wo_sch_am"    value="9:00am-2:00pm" required>  <label for="wo_sch_am">🌅 9:00am – 2:00pm</label>
-                <input type="radio" name="wo_schedule" id="wo_sch_pm"    value="2:00pm-6:00pm">  <label for="wo_sch_pm">☀️ 2:00pm – 6:00pm</label>
+                <input type="radio" name="wo_schedule" id="wo_sch_am"    value="9:00am-2:00pm" required>  <label for="wo_sch_am"><i class="fa-solid fa-cloud-sun"></i> 9:00am – 2:00pm</label>
+                <input type="radio" name="wo_schedule" id="wo_sch_pm"    value="2:00pm-6:00pm">  <label for="wo_sch_pm"><i class="fa-solid fa-sun"></i> 2:00pm – 6:00pm</label>
               </div>
             </div>
 
@@ -779,7 +788,7 @@
       <!-- ── SECCIÓN D: Forma de Pago / Términos ── -->
       <div class="form-section">
         <div class="section-header navy-grad">
-          <div class="section-icon">💳</div>
+          <div class="section-icon"><i class="fa-solid fa-credit-card"></i></div>
           <div>
             <h2>Sección D — Forma de Pago / Términos</h2>
             <p>Payment Method and Terms</p>
@@ -791,16 +800,16 @@
             <div class="field-group span-full">
               <label>Forma de Pago (Payment Method) <span class="required">*</span></label>
               <div class="pill-group">
-                <input type="checkbox" name="wo_payment" id="wo_pay_cash" value="Cash" required> <label for="wo_pay_cash">💵 Efectivo (Cash)</label>
-                <input type="checkbox" name="wo_payment" id="wo_pay_financed" value="Financed">  <label for="wo_pay_financed">🏦 Financiado (Financed)</label>
-                <input type="checkbox" name="wo_payment" id="wo_pay_card" value="Credit Card">   <label for="wo_pay_card">💳 Tarjeta de Crédito (Credit Card)</label>
+                <input type="checkbox" name="wo_payment" id="wo_pay_cash" value="Cash" required> <label for="wo_pay_cash"><i class="fa-solid fa-money-bill-wave"></i> Efectivo (Cash)</label>
+                <input type="checkbox" name="wo_payment" id="wo_pay_financed" value="Financed">  <label for="wo_pay_financed"><i class="fa-solid fa-building-columns"></i> Financiado (Financed)</label>
+                <input type="checkbox" name="wo_payment" id="wo_pay_card" value="Credit Card">   <label for="wo_pay_card"><i class="fa-solid fa-credit-card"></i> Tarjeta de Crédito (Credit Card)</label>
               </div>
             </div>
 
             <div class="field-group span-full">
               <div class="pill-group">
                 <input type="checkbox" id="wo_pay_down" name="wo_pay_down" value="Down Payment"
-                       onchange="toggleWOExtra(this, 'down_payment_wrapper', 'wo_down_payment')"> <label for="wo_pay_down">💰 Inicial (Down Payment)</label>
+                       onchange="toggleWOExtra(this, 'down_payment_wrapper', 'wo_down_payment')"> <label for="wo_pay_down"><i class="fa-solid fa-sack-dollar"></i> Inicial (Down Payment)</label>
               </div>
               <div class="other-input-wrapper" id="down_payment_wrapper">
                 <label for="wo_down_payment">Monto de la inicial</label>
@@ -811,7 +820,7 @@
             <div class="field-group span-full">
               <div class="pill-group">
                 <input type="checkbox" id="wo_pay_other" name="wo_pay_other" value="Other"
-                       onchange="toggleWOExtra(this, 'pay_other_wrapper', 'wo_pay_other_text')"> <label for="wo_pay_other">🔁 Otro Método de Pago (Other Payment Method)</label>
+                       onchange="toggleWOExtra(this, 'pay_other_wrapper', 'wo_pay_other_text')"> <label for="wo_pay_other"><i class="fa-solid fa-arrows-rotate"></i> Otro Método de Pago (Other Payment Method)</label>
               </div>
               <div class="other-input-wrapper" id="pay_other_wrapper">
                 <label for="wo_pay_other_text">Especifique el método</label>
@@ -844,9 +853,9 @@
               <label>Negocio de Procedencia <span class="required">*</span></label>
               <div class="pill-group">
                 <input type="radio" name="wo_business_section" id="wo_bs_hi" value="Home Improvment" required>
-                <label for="wo_bs_hi">🏠 Home Improvment</label>
+                <label for="wo_bs_hi"><i class="fa-solid fa-house"></i> Home Improvment</label>
                 <input type="radio" name="wo_business_section" id="wo_bs_rw" value="Renew Water">
-                <label for="wo_bs_rw">💧 Renew Water</label>
+                <label for="wo_bs_rw"><i class="fa-solid fa-droplet"></i> Renew Water</label>
               </div>
             </div>
           </div>
@@ -856,7 +865,7 @@
       <!-- ── SECCIÓN F: Firmas ── -->
       <div class="form-section">
         <div class="section-header">
-          <div class="section-icon"><i class="fa-solid fa-pen-nib"></i>️</div>
+          <div class="section-icon"><i class="fa-solid fa-pen-nib"></i></div>
           <div>
             <h2>Firmas del Contrato</h2>
             <p>Por favor firme dentro de los recuadros correspondientes</p>
@@ -923,10 +932,10 @@
 <script src="/js/select-bonito.js?v=4" defer></script>
 <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyC5aRGBdGb1n-WgW5OEXpKANMUAly4oHF8&libraries=places" defer></script>
 <script src="/js/places-autocomplete.js?v=1" defer></script>
-<script src="./js/direccionMapa.js?v=1" defer></script>
-<script src="./js/creditForm.js?v=3" defer></script>
-<script src="./js/workOrderForm.js" defer></script>
-<script src="./js/app.js?v=2" defer></script>
+<script src="./js/direccionMapa.js?v=2" defer></script>
+<script src="./js/creditForm.js?v=4" defer></script>
+<script src="./js/workOrderForm.js?v=2" defer></script>
+<script src="./js/app.js?v=3" defer></script>
 
 </body>
 </html>

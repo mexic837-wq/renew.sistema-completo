@@ -343,15 +343,14 @@ function renderWOClientSearchResults(results) {
     return;
   }
 
+  const _e = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   results.forEach(client => {
     const div = document.createElement('div');
-    div.style.cssText = 'padding: 10px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; flex-direction: column;';
+    div.className = 'rf-result';
     div.innerHTML = `
-      <span style="font-size: 14px; font-weight: 600; color: #0f172a;">${client.nombre}</span>
-      <span style="font-size: 11px; color: #64748b;">${client.telefono || 'Sin teléfono'} - ${client.email || 'Sin email'}</span>
+      <b>${_e(client.nombre)}</b>
+      <span>${_e(client.telefono || 'Sin teléfono')} · ${_e(client.email || 'Sin email')}</span>
     `;
-    div.onmouseenter = () => div.style.background = '#f8fafc';
-    div.onmouseleave = () => div.style.background = 'transparent';
     div.onclick = () => {
       setWOClient(client);
       container.style.display = 'none';

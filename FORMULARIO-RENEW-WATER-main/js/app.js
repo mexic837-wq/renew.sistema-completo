@@ -208,7 +208,7 @@ async function handleFileSelect(input, previewId) {
   if (file) {
     try {
       // Mostrar estado de "procesando"
-      preview.innerHTML = '<p style="font-size: 0.8rem; color: #666; margin-top: 5px;"><i class="fa-solid fa-fire text-orange-500"></i> Comprimiendo imagen...</p>';
+      preview.innerHTML = '<p class="rf-nota info"><i class="fa-solid fa-spinner fa-spin"></i> Comprimiendo imagen...</p>';
       
       let compressedBase64;
       try {
@@ -223,15 +223,15 @@ async function handleFileSelect(input, previewId) {
       }
       if (!compressedBase64 || !String(compressedBase64).startsWith('data:image')) throw new Error('Imagen vacía');
 
-      preview.innerHTML = `<img src="${compressedBase64}" style="max-width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid #ddd;" />
-        <p style="font-size:0.8rem; color:#059669; font-weight:700; margin-top:6px;">✓ Foto lista</p>`;
+      preview.innerHTML = `<img src="${compressedBase64}" style="max-width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid var(--rf-border, #ddd);" />
+        <p class="rf-nota ok"><i class="fa-solid fa-circle-check"></i> Foto lista</p>`;
       preview.dataset.base64 = compressedBase64;
     } catch (error) {
       console.error("Error al procesar imagen:", error);
       // Antes se quedaba "Comprimiendo imagen..." y parecía cargada aunque no lo estaba
       delete preview.dataset.base64;
       input.value = '';
-      preview.innerHTML = `<p style="font-size:0.85rem; color:#dc2626; font-weight:700; margin-top:6px;">✗ No se pudo leer esta foto${/heic|heif/i.test(file.type + file.name) ? ' (formato HEIC de iPhone)' : ''}. Toma la foto con la cámara o sube una en JPG/PNG.</p>`;
+      preview.innerHTML = `<p class="rf-nota mal"><i class="fa-solid fa-circle-xmark"></i> No se pudo leer esta foto${/heic|heif/i.test(file.type + file.name) ? ' (formato HEIC de iPhone)' : ''}. Toma la foto con la cámara o sube una en JPG/PNG.</p>`;
       showToast("No se pudo leer la foto del ID. Intenta con otra.", "error");
     }
   } else {
@@ -257,10 +257,10 @@ function togglePassword(id) {
   const btn = input.nextElementSibling;
   if (input.type === 'password') {
     input.type = 'text';
-    btn.textContent = '<i class="fa-solid fa-lock"></i>';
+    btn.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
   } else {
     input.type = 'password';
-    btn.textContent = '<i class="fa-solid fa-eye"></i>️';
+    btn.innerHTML = '<i class="fa-solid fa-eye"></i>';
   }
 }
 
