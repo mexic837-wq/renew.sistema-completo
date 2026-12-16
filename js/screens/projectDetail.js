@@ -25,18 +25,20 @@ async function notifyWebhook(payload) {
   }
 }
 
+let _pdChecklistActual = null;
+
 function renderDiscussion(discusion, pipelineColor) {
-    if (!discusion) return '<div style="text-align:center;padding:20px;color:var(--text-muted);font-style:italic;font-size:0.85rem;">No hay mensajes aún.</div>';
+    if (!discusion) return '<div class="pd-empty"><i class="fa-regular fa-comments"></i><span>Todavía no hay mensajes</span><small>Escribe abajo para coordinar con el equipo. Usa @ para mencionar a alguien.</small></div>';
     let arr = discusion;
     if (typeof arr === 'string') {
-        try { arr = JSON.parse(arr); } catch(e) { return '<div style="text-align:center;padding:20px;color:var(--text-muted);font-style:italic;font-size:0.85rem;">No hay mensajes aún.</div>'; }
+        try { arr = JSON.parse(arr); } catch(e) { return '<div class="pd-empty"><i class="fa-regular fa-comments"></i><span>Todavía no hay mensajes</span><small>Escribe abajo para coordinar con el equipo. Usa @ para mencionar a alguien.</small></div>'; }
     }
-    if (!Array.isArray(arr) || arr.length === 0) return '<div style="text-align:center;padding:20px;color:var(--text-muted);font-style:italic;font-size:0.85rem;">No hay mensajes aún.</div>';
+    if (!Array.isArray(arr) || arr.length === 0) return '<div class="pd-empty"><i class="fa-regular fa-comments"></i><span>Todavía no hay mensajes</span><small>Escribe abajo para coordinar con el equipo. Usa @ para mencionar a alguien.</small></div>';
     
     let lastDateLabel = '';
     return arr.map(c => {
         if (c.type === 'system') {
-            return `<div style="text-align:center;margin:8px 0;"><span style="display:inline-block;background:var(--surface);color:var(--text-muted);font-size:0.65rem;font-weight:700;padding:4px 12px;border-radius:99px;">${c.text}</span></div>`;
+            return `<div class="pd-sys" style="text-align:center;margin:8px 0;"><span style="display:inline-block;background:var(--surface);color:var(--text-muted);font-size:0.65rem;font-weight:700;padding:4px 12px;border-radius:99px;">${c.text}</span></div>`;
         }
         
         const dateObj = new Date(c.date);
@@ -44,7 +46,7 @@ function renderDiscussion(discusion, pipelineColor) {
         let dateSeparator = '';
         if (dateLabel !== lastDateLabel) {
             lastDateLabel = dateLabel;
-            dateSeparator = `<div style="text-align:center;margin:12px 0 8px;"><span style="display:inline-block;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-muted);font-size:0.65rem;font-weight:800;padding:3px 12px;border-radius:99px;text-transform:capitalize;">${dateLabel}</span></div>`;
+            dateSeparator = `<div class="pd-msg" style="text-align:center;margin:12px 0 8px;"><span style="display:inline-block;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-muted);font-size:0.65rem;font-weight:800;padding:3px 12px;border-radius:99px;text-transform:capitalize;">${dateLabel}</span></div>`;
         }
         
         const isMe = getCurrentUser()?.id === c.user_id;
@@ -66,7 +68,7 @@ function renderDiscussion(discusion, pipelineColor) {
         }
 
         const msgBubble = `
-        <div style="display:flex;align-items:flex-start;gap:8px;max-width:85%;${isMe ? 'flex-direction:row-reverse;margin-left:auto;' : ''}">
+        <div class="pd-msg" style="display:flex;align-items:flex-start;gap:8px;max-width:85%;${isMe ? 'flex-direction:row-reverse;margin-left:auto;' : ''}">
             ${avatar}
             <div style="display:flex;flex-direction:column;${isMe ? 'align-items:flex-end;' : 'align-items:flex-start;'}">
                 <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:2px;${isMe ? 'flex-direction:row-reverse;' : ''}">
@@ -186,7 +188,6 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   const showDeclinarBtn = curFidx === 0 && deal.estado !== 'Declinado' && (isAdmin || isResponsable || esRepCliente);
   const showReactivarBtn = deal.estado === 'Declinado' && (isAdmin || isResponsable || esRepCliente);
 
-  let globalFilesHtml = '';
   let allGlobalFiles = [];
   if (linkedCliente?.archivos) allGlobalFiles = allGlobalFiles.concat(linkedCliente.archivos);
   if (deal.archivos) allGlobalFiles = allGlobalFiles.concat(deal.archivos);
@@ -248,62 +249,117 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
   const idFotoUrl = deal.id_photo || deal.foto_id || null;
 
-  if (allGlobalFiles.length > 0) {
-      globalFilesHtml = `
-      <div class="info-card slide-in-bottom" style="padding:0; border-radius:16px; box-shadow:0 4px 12px rgba(0,0,0,0.05); overflow:hidden;">
-        <div style="padding:16px 20px; border-bottom:1px solid var(--border); background:var(--surface-alt);">
-            <h3 style="font-size:0.85rem; text-transform:uppercase; color:var(--text-muted); margin:0; font-weight:700; letter-spacing:0.5px;">Archivos Globales</h3>
+  // ── Documentos: los principales con su estado y luego el resto ──
+  const pdEscD = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pdPipLow = (pipeline.nombre || '').toLowerCase();
+  const pdDocsClave = pdPipLow.includes('water')
+      ? ['Hoja de Aplicación', 'Orden de Trabajo', 'Contrato Firmado', 'Confirmación de Instalación']
+      : pdPipLow.includes('solar') ? ['Hoja de Aplicación', 'Contrato Firmado'] : [];
+  const pdDocIcono = (nombre) => {
+      const n = (nombre || '').toLowerCase();
+      if (n.includes('aplicaci')) return 'fa-file-invoice-dollar';
+      if (n.includes('orden')) return 'fa-clipboard-list';
+      if (n.includes('contrato')) return 'fa-file-signature';
+      if (n.includes('confirmaci') || n.includes('certificado')) return 'fa-certificate';
+      if (n.includes('pozo')) return 'fa-water';
+      if (n.includes('recibo') || n.includes('comprobante')) return 'fa-receipt';
+      if (n.includes('foto')) return 'fa-camera';
+      if (n.includes('identifica') || n.includes(' id')) return 'fa-id-card';
+      return 'fa-file-lines';
+  };
+  const pdFila = (file) => {
+      const isPdf = file.url.toLowerCase().includes('.pdf') || file.type === 'application/pdf';
+      const safeUrl = String(file.url).replace(/"/g, '&quot;');
+      const thumb = isPdf
+          ? `<span class="pd-doc-ico is-pdf"><i class="fa-solid ${pdDocIcono(file.name)}"></i></span>`
+          : `<span class="pd-doc-ico is-img"><img src="${safeUrl}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'fa-solid fa-image'}))"></span>`;
+      return `<a class="pd-doc" href="${safeUrl}" target="_blank" rel="noopener">${thumb}<span class="pd-doc-name">${pdEscD(file.name)}<small>${isPdf ? 'PDF' : 'Imagen'}</small></span><i class="fa-solid fa-arrow-up-right-from-square pd-doc-open"></i></a>`;
+  };
+  const pdUsados = new Set();
+  const pdClaveHtml = pdDocsClave.map(nombre => {
+      const f = allGlobalFiles.find(x => x.name === nombre && !pdUsados.has(x.url));
+      if (f) { pdUsados.add(f.url); return pdFila(f).replace('class="pd-doc"', 'class="pd-doc is-ok"'); }
+      return `<div class="pd-doc is-falta"><span class="pd-doc-ico"><i class="fa-solid ${pdDocIcono(nombre)}"></i></span><span class="pd-doc-name">${pdEscD(nombre)}<small>Pendiente</small></span><i class="fa-regular fa-clock pd-doc-open"></i></div>`;
+  }).join('');
+  const pdOtros = allGlobalFiles.filter(f => !pdUsados.has(f.url));
+  const pdListos = pdDocsClave.length - (pdClaveHtml.match(/is-falta/g) || []).length;
+  const pdDocumentosHtml = `
+      <div class="pd-card slide-in-bottom" id="pd-documentos">
+        <div class="pd-card-head">
+          <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-folder-open"></i></span><div><h3>Documentos</h3><p>${pdDocsClave.length ? `${pdListos} de ${pdDocsClave.length} principales listos` : `${allGlobalFiles.length} archivo${allGlobalFiles.length === 1 ? '' : 's'}`}</p></div></div>
         </div>
-        <div style="padding:20px; display:grid; grid-template-columns:repeat(auto-fill, minmax(100px, 1fr)); gap:12px; background:var(--bg);">
-            ` + allGlobalFiles.map(file => {
-                const isPdf = file.url.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
-                const icon = isPdf ? 'fa-file-pdf' : 'fa-image';
-                const color = isPdf ? '#ef4444' : '#3b82f6';
-                const safeUrl = String(file.url).replace(/"/g, '&quot;');
-                // Fotos: miniatura pequeña de la imagen (si no carga, vuelve al ícono)
-                const preview = isPdf
-                    ? '<i class="fa-solid ' + icon + '" style="font-size:1.5rem; color:' + color + '; margin-bottom:8px;"></i>'
-                    : '<div style="width:100%; height:56px; margin-bottom:8px; border-radius:8px; overflow:hidden; background:var(--surface); display:flex; align-items:center; justify-content:center;">' +
-                        '<img src="' + safeUrl + '" alt="" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.outerHTML=\'<i class=&quot;fa-solid fa-image&quot; style=&quot;font-size:1.5rem; color:' + color + ';&quot;></i>\'">' +
-                      '</div>';
-                return '<a href="' + safeUrl + '" target="_blank" style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:' + (isPdf ? '12px' : '8px 8px 10px') + '; background:var(--surface-alt); border:1px solid var(--border); border-radius:12px; text-decoration:none; transition:all 0.2s; min-width:0;" onmouseover="this.style.borderColor=\'' + color + '\'" onmouseout="this.style.borderColor=\'var(--border)\'">' +
-                    preview +
-                    '<span style="font-size:0.65rem; color:var(--text-primary); font-weight:700; text-align:center; word-break:break-word; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + file.name + '">' + file.name + '</span>' +
-                '</a>';
-            }).join('') + `
+        <div class="pd-card-body">
+          ${pdDocsClave.length ? `<div class="pd-docs">${pdClaveHtml}</div>` : ''}
+          ${pdOtros.length ? `${pdDocsClave.length ? '<div class="pd-docs-sub">Otros archivos</div>' : ''}<div class="pd-docs">${pdOtros.map(pdFila).join('')}</div>` : ''}
+          ${!pdDocsClave.length && !pdOtros.length ? '<div class="pd-empty"><i class="fa-regular fa-folder-open"></i><span>Aún no hay documentos en este proyecto</span></div>' : ''}
         </div>
-      </div>
-      `;
-  }
+      </div>`;
+
+  // ── Datos para el encabezado tipo ficha ──
+  const pdEsc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pdTelDigits = String(deal.telefono || linkedCliente?.telefono || '').replace(/\D/g, '');
+  const pdWa = pdTelDigits ? (pdTelDigits.length === 10 ? '1' + pdTelDigits : pdTelDigits) : '';
+  const pdEmail = String(deal.email || linkedCliente?.email || '').trim().toLowerCase();
+  const pdDir = String(deal.direccion || linkedCliente?.direccion || '').trim();
+  const pdCiudad = (() => { const partes = pdDir.split(',').map(x => x.trim()).filter(Boolean); return partes.length >= 3 ? partes.slice(1, 3).join(', ') : ''; })();
+  const pdCreado = deal.fecha ? new Date(deal.fecha) : null;
+  const pdDias = pdCreado && !isNaN(pdCreado) ? Math.max(0, Math.floor((Date.now() - pdCreado.getTime()) / 86400000)) : null;
+  const pdFaseNum = isCompleted ? fases.length : curFidx + 1;
+  const pdPct = fases.length ? Math.round(((isCompleted ? fases.length : curFidx) / fases.length) * 100) : 0;
+  const pdEstado = deal.estado === 'Declinado' ? 'Declinado' : isCompleted ? 'Completado' : (currentFaseObj?.nombre || '');
+  const pdFmtFecha = (v) => { if (!v) return ''; const d = new Date(String(v).length <= 10 ? v + 'T12:00:00' : v); return isNaN(d) ? '' : `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`; };
+  const pdHayMenu = showUndoBtn || showReactivarBtn || showDeclinarBtn;
+  let pdChecklist = null;
 
   screen.innerHTML = `
-    <div class="screen-header slide-in-left" style="background:${pipeline.color}; border:none">
-      <button class="back-btn" id="pd-back-btn2" style="color:#fff; background:rgba(255,255,255,0.2)">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-      </button>
-      <h2 style="color:white; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));">${deal.nombre_cliente}</h2>
-      <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-        ${showUndoBtn ? `
-         <button id="pd-undo-project-btn" style="background:rgba(255,0,0,0.2); color:#fff; border:1px solid rgba(255,255,255,0.3); padding:4px 10px; border-radius:8px; font-size:0.75rem; font-weight:bold; cursor:pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.1); display:flex; align-items:center; gap:6px; transition:all 0.2s;" title="Regresar a Prospecto (Descartar Proyecto)" onmouseover="this.style.background='rgba(239,68,68,0.9)'; this.style.borderColor='rgba(239,68,68,1)'" onmouseout="this.style.background='rgba(255,0,0,0.2)'; this.style.borderColor='rgba(255,255,255,0.3)'">
-            <i class="fas fa-undo"></i> <span class="hide-mobile">Descartar</span>
-         </button>
-        ` : ''}
-        ${showReactivarBtn ? `
-         <button id="pd-reactivar-btn" style="background:#fff; color:#0d9488; border:none; padding:4px 10px; border-radius:8px; font-size:0.75rem; font-weight:bold; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.12); display:flex; align-items:center; gap:6px;" title="Reactivar aplicación">
-            <i class="fa-solid fa-rotate-left"></i> <span class="hide-mobile">Reactivar aplicación</span>
-         </button>
-        ` : ''}
-        ${showDeclinarBtn ? `
-         <button id="pd-declinar-btn" style="background:#ef4444; color:#fff; border:1px solid rgba(255,255,255,0.35); padding:4px 10px; border-radius:8px; font-size:0.75rem; font-weight:bold; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.12); display:flex; align-items:center; gap:6px;" title="Declinar aplicación">
-            <i class="fa-solid fa-ban"></i> <span class="hide-mobile">Declinar</span>
-         </button>
-        ` : ''}
-        <span class="badge" style="background:white; color:${pipeline.color}; font-weight:800; box-shadow: 0 2px 8px rgba(0,0,0,0.1)">${deal.estado === 'Declinado' ? 'Declinado' : isCompleted ? 'Completado' : currentFaseObj.nombre}</span>
+    <div class="pd-page" style="--pc:${pipeline.color}">
+    <header class="pd-hero slide-in-left">
+      <div class="pd-hero-top">
+        <button class="pd-back" id="pd-back-btn2" title="Volver"><i class="fa-solid fa-chevron-left"></i></button>
+        <div class="pd-hero-id">
+          <div class="pd-avatar">${pdEsc(((deal.nombre_cliente || '?').trim()[0] || '?').toUpperCase())}</div>
+          <div class="pd-hero-text">
+            <h2>${pdEsc(deal.nombre_cliente)}</h2>
+            <div class="pd-hero-sub">
+              ${pdTelDigits ? `<span><i class="fa-solid fa-phone"></i> ${pdEsc(deal.telefono || linkedCliente?.telefono)}</span>` : ''}
+              ${pdCiudad ? `<span><i class="fa-solid fa-location-dot"></i> ${pdEsc(pdCiudad)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="pd-hero-actions">
+          ${showReactivarBtn ? `<button id="pd-reactivar-btn" class="pd-btn-light"><i class="fa-solid fa-rotate-left"></i> <span class="hide-mobile">Reactivar aplicación</span></button>` : ''}
+          <span class="pd-estado ${deal.estado === 'Declinado' ? 'is-declinado' : isCompleted ? 'is-ok' : ''}"><i class="fa-solid ${deal.estado === 'Declinado' ? 'fa-ban' : isCompleted ? 'fa-circle-check' : 'fa-flag'}"></i> ${pdEsc(pdEstado)}</span>
+          ${(showUndoBtn || showDeclinarBtn) ? `
+          <div class="pd-menu">
+            <button class="pd-menu-btn" id="pd-menu-btn" title="Más acciones" aria-haspopup="true"><i class="fa-solid fa-ellipsis"></i></button>
+            <div class="pd-menu-list" id="pd-menu-list" role="menu">
+              ${showUndoBtn ? `<button id="pd-undo-project-btn" role="menuitem"><i class="fas fa-undo"></i> <span>Descartar proyecto</span></button>` : ''}
+              ${showDeclinarBtn ? `<button id="pd-declinar-btn" role="menuitem" class="is-danger"><i class="fa-solid fa-ban"></i> <span>Declinar aplicación</span></button>` : ''}
+            </div>
+          </div>` : ''}
+        </div>
       </div>
-    </div>
+      <div class="pd-chips">
+        <span class="pd-chip"><i class="fa-solid fa-circle" style="color:#fff;font-size:.45rem"></i> ${pdEsc(pipeline.nombre)}</span>
+        <span class="pd-chip"><i class="fa-solid fa-user-tie"></i> ${pdEsc(assigneeName)}</span>
+        ${pdDias !== null ? `<span class="pd-chip"><i class="fa-regular fa-clock"></i> ${pdDias === 0 ? 'Creado hoy' : `Creado hace ${pdDias} día${pdDias === 1 ? '' : 's'}`}</span>` : ''}
+        ${deal.tiene_problema ? `<span class="pd-chip is-alerta"><i class="fa-solid fa-triangle-exclamation"></i> Requiere atención</span>` : ''}
+      </div>
+      <div class="pd-quick">
+        ${pdTelDigits ? `<a class="pd-quick-btn" href="tel:+${pdWa}"><i class="fa-solid fa-phone"></i><span>Llamar</span></a>` : ''}
+        ${pdWa ? `<a class="pd-quick-btn" href="https://wa.me/${pdWa}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span>WhatsApp</span></a>` : ''}
+        ${pdEmail ? `<a class="pd-quick-btn" href="mailto:${pdEsc(pdEmail)}"><i class="fa-solid fa-envelope"></i><span>Email</span></a>` : ''}
+        ${pdDir ? `<a class="pd-quick-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pdDir)}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i><span>Mapa</span></a>` : ''}
+      </div>
+    </header>
 
-    <div class="progress-section" style="margin-top:0; border-radius:0 0 24px 24px; box-shadow:0 8px 16px rgba(0,0,0,0.1)">
-      <div class="progress-steps" style="padding-top:16px; overflow-x:auto; display:flex; flex-wrap:nowrap; -webkit-overflow-scrolling:touch; padding-bottom:20px; gap:8px">
+    <div class="pd-progress slide-in-bottom">
+      <div class="pd-progress-head">
+        <div><span class="pd-progress-kicker">Progreso</span><strong>${isCompleted ? 'Todas las fases completadas' : `Fase ${pdFaseNum} de ${fases.length} · ${pdEsc(currentFaseObj?.nombre)}`}</strong></div>
+        <span class="pd-progress-pct">${pdPct}%</span>
+      </div>
+      <div class="pd-progress-bar"><span style="width:${pdPct}%"></span></div>
+      <div class="progress-steps pd-steps">
         ${fases.map((f, i) => {
           const isDone = isCompleted || i < curFidx;
           const isActive = !isCompleted && i === curFidx;
@@ -364,6 +420,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
               const prefix = (pip.nombre || '').toLowerCase().includes('solar') ? 'solar' : 'water';
 
               let numRequiredFilled = 0;
+              const filledFlags = [];
               for (const c of requiredCampos) {
                   const r = respuestas.find(resp => resp.campo_id === c.id);
                   let val = r ? r.valor : '';
@@ -387,13 +444,13 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                   if (isWorkOrderField) {
                       // Solo la Orden de Trabajo es obligatoria; si se respondió NO o no hay Orden de Trabajo real, queda PENDING
                       const hasOrderDoc = (val && (val.startsWith('http') || val.startsWith('/api/')) && !val.toLowerCase().includes('pozo')) || cliMeta.orden_trabajo_url || dbClient?.orden_trabajo_url || deal.orden_trabajo_url;
-                      if (hasOrderDoc && val !== 'NO' && val !== 'no') {
-                          numRequiredFilled++;
-                      }
+                      const okWo = !!(hasOrderDoc && val !== 'NO' && val !== 'no');
+                      if (okWo) numRequiredFilled++;
+                      filledFlags.push({ label: c.etiqueta, ok: okWo });
                   } else {
-                      if (val && val !== 'No subido' && val !== 'No provisto') {
-                          numRequiredFilled++;
-                      }
+                      const okVal = !!(val && val !== 'No subido' && val !== 'No provisto');
+                      if (okVal) numRequiredFilled++;
+                      filledFlags.push({ label: c.etiqueta, ok: okVal });
                   }
               }
 
@@ -408,174 +465,165 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                       if (!hasCreditApp) {
                           btnText = 'Pending';
                       }
+                      if (isActive) pdChecklist = [{ label: 'Aplicación de crédito recibida', ok: hasCreditApp }];
+                  } else if (isActive) {
+                      pdChecklist = [{ label: 'Pago de contado: no necesita aplicación de crédito', ok: true }];
                   }
-              } else if (requiredCampos.length > 0 && numRequiredFilled < requiredCampos.length) {
-                  btnText = 'Pending';
+              } else {
+                  if (requiredCampos.length > 0 && numRequiredFilled < requiredCampos.length) btnText = 'Pending';
+                  if (isActive) pdChecklist = filledFlags;
               }
           }
 
+          const isPend = btnText === 'Pending';
           return `
-          <div class="progress-step ${isDone ? 'done' : isActive ? 'active' : ''}" 
+          <div class="progress-step pd-step ${isDone ? 'done' : isActive ? 'active' : ''} ${isPend ? 'pending' : ''} ${isClickable ? 'clickable' : ''}"
                data-fase-id="${f.id}" data-fase-nombre="${f.nombre}" data-fase-idx="${i}"
-               style="min-width: 90px; flex: 0 0 auto; ${isClickable ? 'cursor:pointer;' : ''}"
+               title="${isClickable ? 'Ver detalles de esta fase' : 'Fase por venir'}"
                ${isClickable ? `onclick="window._previewFase('${f.id}','${encodeURIComponent(f.nombre)}','${deal.id}')"` : ''}>
-            <div class="step-circle" style="${isDone ? `background:${pipeline.color}; border-color:${pipeline.color}` : (isActive ? `border-color:${pipeline.color}; color:${pipeline.color}` : '')}"
-                 title="${isClickable ? 'Ver detalles de esta fase' : ''}">
-              ${isDone
-                ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`
-                : (i + 1)}
-            </div>
-            <div class="step-label" style="white-space:normal; line-height:1.2">${f.nombre}</div>
-            ${isClickable ? `<div style="font-size:0.5rem; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:${isDone ? pipeline.color : pipeline.color}; opacity:0.7; margin-top:2px;">${btnText}</div>` : ''}
+            <div class="pd-step-dot">${isDone ? '<i class="fa-solid fa-check"></i>' : (i + 1)}${isPend ? '<span class="pd-step-alert"></span>' : ''}</div>
+            <div class="pd-step-label">${f.nombre}</div>
+            ${isClickable ? `<div class="pd-step-tag">${isPend ? 'Pendiente' : isActive ? 'Actual' : 'Ver'}</div>` : ''}
           </div>`;
         }).join('')}
       </div>
     </div>
 
-    <div style="display:flex; flex-wrap:wrap; gap:56px; padding: 24px 40px; padding-bottom: 40px; max-width: 100%; margin: 0 auto; width: 100%;">
-      <!-- Left Column -->
-      <div style="flex: 0 0 480px; display:flex; flex-direction:column; gap:24px; max-width: 100%;">
+    <div class="pd-layout">
+      <!-- Columna principal: siguiente paso + actividad -->
+      <div class="pd-main">
         <div id="dynamic-action-section"></div>
 
         ${(pipeline.nombre || '').toLowerCase().includes('water') && currentFaseObj && currentFaseObj.nombre.toLowerCase().includes('instalaci') ? `
-        <div class="info-card slide-in-bottom" style="padding:20px; border-radius:16px; box-shadow:0 4px 12px rgba(0,0,0,0.05)">
-        <h3 style="font-size:0.85rem; text-transform:uppercase; color:var(--text-muted); margin-bottom:16px; font-weight:700; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center;">
-          Materiales del Proyecto
-          <button onclick="window.openInventoryCart('${deal.id}')" style="background:${pipeline.color}15; color:${pipeline.color}; border:1px solid ${pipeline.color}30; padding:6px 12px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer;">
-             <i class="fa-solid fa-cart-plus mr-1"></i> Retirar Material
-          </button>
-        </h3>
-        <div id="project-inventory-list-${deal.id}" style="display:flex; flex-direction:column; gap:8px;">
-          ${renderProjectInventory(deal.id)}
-        </div>
+        <div class="pd-card slide-in-bottom">
+          <div class="pd-card-head">
+            <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-boxes-stacked"></i></span><div><h3>Materiales del proyecto</h3><p>Material retirado del inventario</p></div></div>
+            <button class="pd-btn-soft" onclick="window.openInventoryCart('${deal.id}')"><i class="fa-solid fa-cart-plus"></i> Retirar material</button>
+          </div>
+          <div class="pd-card-body">
+            <div id="project-inventory-list-${deal.id}" style="display:flex; flex-direction:column; gap:8px;">
+              ${renderProjectInventory(deal.id)}
+            </div>
+          </div>
         </div>
         ` : ''}
-        <!-- Detalles del Proyecto y Contacto (movido a la columna izquierda) -->
-        <div style="display:flex; flex-direction:column; gap:24px;">
-          <!-- Detalles del Proyecto -->
-          <div class="info-card slide-in-bottom" style="padding:20px; border-radius:16px; box-shadow:0 4px 12px rgba(0,0,0,0.05); display:flex; flex-direction:column;">
-            <h3 style="font-size:0.85rem; text-transform:uppercase; color:var(--text-muted); margin-bottom:16px; font-weight:700; letter-spacing:0.5px">Detalles del Proyecto</h3>
-            <div style="background:var(--surface-alt); padding:20px; border-radius:12px; border:1px solid var(--border); flex:1; display:flex; flex-direction:column; gap:16px;">
-              <div style="display:flex; flex-direction:column; gap:4px;">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Descripción</span>
-                <span style="font-size:0.85rem; font-weight:500; color:var(--text-primary); line-height:1.4">${deal.descripcion || '<span class="italic text-gray-400">Sin descripción</span>'}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:4px">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Asignado a</span>
-                <span style="font-size:0.85rem; font-weight:600; color:var(--text-primary); display:flex; align-items:center; gap:6px"><i class="fa-solid fa-user-circle text-gray-300"></i> ${assigneeName}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:4px">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Proyecto</span>
-                <span style="font-size:0.85rem; font-weight:600; color:var(--text-primary); display:flex; align-items:center; gap:6px"><span class="w-2 h-2 rounded-full inline-block" style="background:${pipeline.color}"></span> ${pipeline.nombre}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:4px">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Creado el</span>
-                <span style="font-size:0.85rem; font-weight:600; color:var(--text-primary);">${new Date(deal.fecha || Date.now()).toLocaleDateString()}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:4px">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Fecha Límite</span>
-                ${isAdmin ? 
-                  `<input type="date" id="pd-deadline-input" value="${deal.fecha_finalizacion ? deal.fecha_finalizacion.substring(0,10) : ''}" class="bg-transparent border border-dashed border-gray-300 rounded px-2 py-1 outline-none hover:border-blue-400 cursor-pointer text-gray-700 transition-colors" style="font-size:0.85rem; max-width:140px;">` : 
-                  `<span style="font-size:0.85rem; font-weight:600; color:var(--text-primary); padding:4px 0;">${deal.fecha_finalizacion ? new Date(deal.fecha_finalizacion).toLocaleDateString() : 'Sin definir'}</span>`
-                }
-              </div>
-              <div style="display:flex; flex-direction:column; gap:8px; margin-top:auto; border-top:1px dashed var(--border); padding-top:12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">colaboradores</span>
-                    ${canManageObservers ? `
-                    <button id="btn-manage-obs" style="background:transparent; border:none; color:${pipeline.color}; font-size:0.75rem; font-weight:700; cursor:pointer;">
-                        <i class="fa-solid fa-plus mr-1"></i> Añadir
-                    </button>` : ''}
-                </div>
-                <div style="display:flex; align-items:center; gap:4px; padding-left:8px;">
-                    ${obsHtml || `<span style="font-size:0.75rem;color:var(--text-muted);font-style:italic;">No hay colaboradores</span>`}
-                </div>
-              </div>
-            </div>
-          </div>
 
-          <!-- Datos de Contacto Central -->
-          <div class="info-card slide-in-bottom" style="padding:20px; border-radius:16px; box-shadow:0 4px 12px rgba(0,0,0,0.05); display:flex; flex-direction:column;">
-            <h3 style="font-size:0.85rem; text-transform:uppercase; color:var(--text-muted); margin-bottom:16px; font-weight:700; letter-spacing:0.5px">Datos de Contacto Central</h3>
-            <div style="display:flex; flex-direction:column; gap:16px; background:var(--surface-alt); padding:20px; border-radius:12px; border:1px solid var(--border); flex:1;">
-              <div style="display:flex; flex-direction:column; gap:4px">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Email</span>
-                <span style="font-size:0.95rem; font-weight:600; color:var(--text-primary); word-break:break-all">${deal.email || 'N/A'}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:4px">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Teléfono</span>
-                <span style="font-size:0.95rem; font-weight:700; color:${pipeline.color}; word-break:break-all">${deal.telefono}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:4px">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">Dirección</span>
-                <span style="font-size:0.95rem; font-weight:500; color:var(--text-primary); word-break:break-all; line-height:1.4">${deal.direccion}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:4px; margin-top:auto;">
-                <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600">ID / Licencia de Conducir</span>
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
-                  <span style="font-size:0.95rem; font-weight:600; color:var(--text-primary); word-break:break-all">${(deal.licencia && deal.licencia !== '-') ? deal.licencia : (idFotoUrl ? '' : '-')}</span>
-                  ${idFotoUrl ? '' : `<span style="font-size:0.7rem; color:var(--text-muted); font-style:italic">Sin adjunto</span>`}
-                </div>
-                ${idFotoUrl ? `
-                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
-                  ${[[idFotoUrl, 'Aplicante'], [deal.co_id_photo, 'Co-aplicante']].filter(x => x[0]).map(([u, lbl]) => `
-                  <a href="${u}" target="_blank" title="Ver ID ${lbl}" style="display:flex; flex-direction:column; gap:6px; width:150px; text-decoration:none;">
-                    <div style="width:150px; height:96px; border-radius:10px; overflow:hidden; border:1px solid var(--border); background:var(--surface-alt);">
-                      <img src="${u}" alt="ID ${lbl}" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none'">
-                    </div>
-                    <span style="font-size:0.7rem; font-weight:700; color:${pipeline.color};">Ver ID${deal.co_id_photo ? ' ' + lbl : ''}</span>
-                  </a>`).join('')}
-                </div>` : ''}
-              </div>
-            </div>
+        <!-- Actividad del proyecto (chat + historial) -->
+        <div id="project-chat-card" class="pd-card pd-chat slide-in-bottom">
+          <div class="pd-card-head">
+            <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-comments"></i></span><div><h3>Actividad del proyecto</h3><p>Mensajes del equipo e historial de fases</p></div></div>
+            <label class="pd-flag" title="Marca el proyecto para que administración lo revise">
+              <input type="checkbox" id="chk-has-issue" ${deal.tiene_problema ? 'checked' : ''}>
+              <i class="fa-solid fa-triangle-exclamation"></i> Requiere atención
+            </label>
           </div>
-        </div>
-      </div>
-
-      <!-- Right Column -->
-      <div style="flex: 1; min-width: 320px; display:flex; flex-direction:column; gap:24px;">
-        <!-- Chat del Proyecto -->
-        <div id="project-chat-card" class="info-card slide-in-bottom" style="padding:0; border-radius:16px; box-shadow:0 4px 12px rgba(0,0,0,0.05); overflow:hidden; display:flex; flex-direction:column; height: calc(100vh - 200px); min-height: 400px; max-height: 650px;">
-          <!-- Header -->
-          <div style="padding:16px 20px; border-bottom:1px solid var(--border); background:var(--surface-alt);">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <h3 style="font-size:0.85rem; text-transform:uppercase; color:var(--text-muted); margin:0; font-weight:700; letter-spacing:0.5px;">Chat del Proyecto</h3>
-                  <label style="font-size:0.7rem; font-weight:600; display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--text-primary);">
-                     <input type="checkbox" id="chk-has-issue" ${deal.tiene_problema ? 'checked' : ''} style="accent-color:#ef4444; width:14px; height:14px;">
-                     Atención Req.
-                  </label>
-              </div>
+          <div class="pd-tabs" id="pd-chat-tabs" role="tablist">
+            <button type="button" data-filtro="todo" class="on" role="tab">Todo</button>
+            <button type="button" data-filtro="msg" role="tab">Mensajes</button>
+            <button type="button" data-filtro="sys" role="tab">Historial</button>
           </div>
-          
-          <!-- Messages -->
-          <div id="discussion-list" style="padding:20px; font-size:0.85rem; flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:12px; background:var(--bg);">
+          <div id="discussion-list" class="pd-chat-list" data-filtro="todo">
             ${renderDiscussion(deal.discusion, pipeline.color)}
           </div>
-          
-          <!-- Input -->
-          <div style="display:flex; flex-direction:column; border-top:1px solid var(--border); background:var(--surface-alt);">
-            <div id="chat-file-preview" style="display:none; padding: 8px 12px; font-size: 0.75rem; color: var(--text-muted); border-bottom: 1px dashed var(--border); background: var(--bg); font-weight: 600;"></div>
-            <div style="display:flex; gap:8px; padding:12px; align-items:center;">
-              <button onclick="document.getElementById('chat-file-input').click()" style="background:transparent; color:var(--text-muted); border:1px solid var(--border); width:44px; height:44px; border-radius:12px; flex-shrink:0; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.2s;" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='transparent'">
-                <i class="fa-solid fa-paperclip text-sm"></i>
-              </button>
+          <div class="pd-chat-input">
+            <div id="chat-file-preview" style="display:none;"></div>
+            <div class="pd-chat-row">
+              <button type="button" class="pd-chat-clip" onclick="document.getElementById('chat-file-input').click()" title="Adjuntar archivo"><i class="fa-solid fa-paperclip"></i></button>
               <input type="file" id="chat-file-input" style="display:none" accept="image/*,.pdf,.doc,.docx" />
-              <input type="text" id="discussion-input" placeholder="Escribe un mensaje..." style="flex:1; height:44px; min-width:0; border-radius:12px; background:var(--bg); border:1px solid var(--border); color:var(--text-primary); padding:0 14px; font-size:0.85rem; outline:none;" />
-              <button id="btn-send-discussion" style="background:${pipeline.color}; color:#fff; border:none; width:44px; height:44px; border-radius:12px; flex-shrink:0; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px ${pipeline.color}40;">
-                <i class="fa-solid fa-paper-plane text-sm"></i>
-              </button>
+              <input type="text" id="discussion-input" placeholder="Escribe un mensaje… usa @ para mencionar" />
+              <button id="btn-send-discussion" class="pd-chat-send" title="Enviar"><i class="fa-solid fa-paper-plane"></i></button>
             </div>
           </div>
         </div>
-        
-        <!-- Archivos Globales -->
-        ${globalFilesHtml}
       </div>
+
+      <!-- Columna lateral: documentos + resumen -->
+      <aside class="pd-side">
+        ${pdDocumentosHtml}
+
+        <div class="pd-card slide-in-bottom">
+          <div class="pd-card-head">
+            <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-address-card"></i></span><div><h3>Resumen</h3><p>Contacto y datos del proyecto</p></div></div>
+          </div>
+          <div class="pd-card-body">
+            <div class="pd-info">
+              <div class="pd-info-row"><i class="fa-solid fa-envelope"></i><div><small>Email</small>${pdEmail ? `<a href="mailto:${pdEsc(pdEmail)}">${pdEsc(pdEmail)}</a>` : '<span class="pd-vacio">Sin email</span>'}</div></div>
+              <div class="pd-info-row"><i class="fa-solid fa-phone"></i><div><small>Teléfono</small>${pdTelDigits ? `<a href="tel:+${pdWa}">${pdEsc(deal.telefono || linkedCliente?.telefono)}</a>` : '<span class="pd-vacio">Sin teléfono</span>'}</div></div>
+              <div class="pd-info-row"><i class="fa-solid fa-location-dot"></i><div><small>Dirección</small>${pdDir ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pdDir)}" target="_blank" rel="noopener">${pdEsc(pdDir)}</a>` : '<span class="pd-vacio">Sin dirección</span>'}</div></div>
+              <div class="pd-info-row"><i class="fa-solid fa-id-card"></i><div><small>ID / Licencia de conducir</small>
+                ${(deal.licencia && deal.licencia !== '-') ? `<span>${pdEsc(deal.licencia)}</span>` : (idFotoUrl ? '' : '<span class="pd-vacio">Sin ID adjunto</span>')}
+                ${idFotoUrl ? `
+                <div class="pd-ids">
+                  ${[[idFotoUrl, 'Aplicante'], [deal.co_id_photo, 'Co-aplicante']].filter(x => x[0]).map(([u, lbl]) => `
+                  <a href="${u}" target="_blank" title="Ver ID ${lbl}">
+                    <img src="${u}" alt="ID ${lbl}" loading="lazy" onerror="this.style.display='none'">
+                    <span>Ver ID${deal.co_id_photo ? ' ' + lbl : ''}</span>
+                  </a>`).join('')}
+                </div>` : ''}
+              </div></div>
+            </div>
+
+            <div class="pd-sep"></div>
+
+            <div class="pd-grid2">
+              <div><small>Asignado a</small><span><i class="fa-solid fa-user-tie"></i> ${pdEsc(assigneeName)}</span></div>
+              <div><small>Proyecto</small><span><i class="fa-solid fa-circle" style="color:${pipeline.color};font-size:.5rem"></i> ${pdEsc(pipeline.nombre)}</span></div>
+              <div><small>Creado el</small><span>${pdFmtFecha(deal.fecha) || '—'}</span></div>
+              <div><small>Fecha límite</small>
+                ${isAdmin
+                  ? `<input type="text" id="pd-deadline-input" class="pd-fecha" inputmode="numeric" maxlength="10" placeholder="MM/DD/YYYY" value="${pdFmtFecha(deal.fecha_finalizacion ? deal.fecha_finalizacion.substring(0, 10) : '')}" />`
+                  : `<span>${pdFmtFecha(deal.fecha_finalizacion ? deal.fecha_finalizacion.substring(0, 10) : '') || 'Sin definir'}</span>`}
+              </div>
+            </div>
+
+            <div class="pd-desc"><small>Descripción</small>${deal.descripcion ? `<p>${pdEsc(deal.descripcion)}</p>` : '<span class="pd-vacio">Sin descripción</span>'}</div>
+
+            <div class="pd-sep"></div>
+
+            <div class="pd-colab">
+              <div class="pd-colab-head">
+                <small>Colaboradores</small>
+                ${canManageObservers ? `<button id="btn-manage-obs" class="pd-link-btn"><i class="fa-solid fa-user-plus"></i> Añadir</button>` : ''}
+              </div>
+              <div class="pd-colab-list">
+                ${obsHtml || `<span class="pd-vacio">Nadie más en este proyecto todavía</span>`}
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
     </div>
   `;
+  _pdChecklistActual = pdChecklist;
+  // En celular: centrar la fase actual en la barra de pasos
+  const pdStepsEl = screen.querySelector('.pd-steps');
+  const pdActivo = pdStepsEl?.querySelector('.pd-step.active');
+  if (pdStepsEl && pdActivo) pdStepsEl.scrollLeft = pdActivo.offsetLeft - (pdStepsEl.clientWidth - pdActivo.offsetWidth) / 2;
 
   const backBtn2 = document.getElementById('pd-back-btn2');
   if (backBtn2) backBtn2.addEventListener('click', () => (window.returnFromDetail ? window.returnFromDetail() : navigate('dashboard')));
+
+  // Menú de acciones (Descartar / Declinar) para evitar toques accidentales
+  const pdMenuBtn = document.getElementById('pd-menu-btn');
+  const pdMenuList = document.getElementById('pd-menu-list');
+  if (pdMenuBtn && pdMenuList) {
+    pdMenuBtn.addEventListener('click', (e) => { e.stopPropagation(); pdMenuList.classList.toggle('open'); });
+    document.addEventListener('click', function cerrarMenuPd(ev) {
+      if (!document.body.contains(pdMenuList)) { document.removeEventListener('click', cerrarMenuPd); return; }
+      if (!pdMenuList.contains(ev.target)) pdMenuList.classList.remove('open');
+    });
+  }
+  // Pestañas de Actividad: Todo / Mensajes / Historial
+  document.querySelectorAll('#pd-chat-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#pd-chat-tabs button').forEach(b => b.classList.toggle('on', b === btn));
+      const lista = document.getElementById('discussion-list');
+      if (lista) { lista.dataset.filtro = btn.dataset.filtro; lista.scrollTop = lista.scrollHeight; }
+    });
+  });
+  const pdLista = document.getElementById('discussion-list');
+  if (pdLista) pdLista.scrollTop = pdLista.scrollHeight;
 
   document.getElementById('pd-declinar-btn')?.addEventListener('click', async () => {
     const { declinarAplicacion } = await import('../components/declinar-aplicacion.js?v=1');
@@ -612,7 +660,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
         console.error(err);
         const { showToast } = await import('../components/toast.js');
         showToast('Error al descartar proyecto', 'error');
-        undoBtn.innerHTML = '<i class="fas fa-undo"></i> <span class="hide-mobile">Descartar</span>';
+        undoBtn.innerHTML = '<i class="fas fa-undo"></i> <span>Descartar proyecto</span>';
         undoBtn.disabled = false;
       }
     });
@@ -621,8 +669,22 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   // Deadline logic
   const deadlineInput = document.getElementById('pd-deadline-input');
   if (deadlineInput && isAdmin) {
+      const fmtMDY = (iso) => iso ? `${iso.substring(5, 7)}/${iso.substring(8, 10)}/${iso.substring(0, 4)}` : '';
+      deadlineInput.addEventListener('input', () => {
+          let d = deadlineInput.value.replace(/\D/g, '').slice(0, 8);
+          if (d.length > 4) d = d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4);
+          else if (d.length > 2) d = d.slice(0, 2) + '/' + d.slice(2);
+          deadlineInput.value = d;
+      });
       deadlineInput.addEventListener('change', async (e) => {
-          const newDate = e.target.value;
+          const txt = e.target.value.trim();
+          const m = txt.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+          if (txt && !m) {
+              showToast('Escribe la fecha como MM/DD/YYYY', 'error');
+              e.target.value = deal.fecha_finalizacion ? fmtMDY(deal.fecha_finalizacion.substring(0, 10)) : '';
+              return;
+          }
+          const newDate = m ? `${m[3]}-${m[1]}-${m[2]}` : '';
           try {
               const { saveGranular } = await import('../api.js');
               deal.fecha_finalizacion = newDate ? new Date(newDate + 'T12:00:00').toISOString() : null;
@@ -641,7 +703,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
               });
           } catch(err) {
               console.error(err);
-              e.target.value = deal.fecha_finalizacion ? deal.fecha_finalizacion.substring(0,10) : '';
+              e.target.value = deal.fecha_finalizacion ? fmtMDY(deal.fecha_finalizacion.substring(0, 10)) : '';
               const { showToast } = await import('../components/toast.js');
               showToast('Error al actualizar: ' + err.message, 'error');
           }
@@ -1968,8 +2030,17 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
       }
   }
 
+  const pdChk = Array.isArray(_pdChecklistActual) ? _pdChecklistActual : [];
+  const pdFaltan = pdChk.filter(x => !x.ok).length;
+  const pdEscA = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   container.innerHTML = `
-    <div class="form-card slide-in-bottom border-l-4" style="border-left-color:${isLocked ? '#94a3b8' : pipeline.color}; padding-top:24px; padding-bottom:24px; border-radius:16px; margin-top:24px; position:relative;">
+    <div class="form-card pd-next slide-in-bottom ${isLocked ? 'is-locked' : ''}" style="position:relative;">
+      <div class="pd-next-kicker"><i class="fa-solid ${isLocked ? 'fa-hourglass-half' : 'fa-forward-step'}"></i> ${isLocked ? 'En proceso' : 'Siguiente paso'} · Fase ${curFidx + 1} de ${fases.length}</div>
+      ${(!isLocked && pdChk.length) ? `
+      <div class="pd-check">
+        <div class="pd-check-head">${pdFaltan ? `Falta${pdFaltan === 1 ? '' : 'n'} ${pdFaltan} requisito${pdFaltan === 1 ? '' : 's'} para completar esta fase` : '<i class="fa-solid fa-circle-check"></i> Todo listo para avanzar'}</div>
+        ${pdChk.map(x => `<div class="pd-check-item ${x.ok ? 'ok' : ''}"><i class="fa-${x.ok ? 'solid fa-circle-check' : 'regular fa-circle'}"></i> ${pdEscA(x.label)}</div>`).join('')}
+      </div>` : ''}
       ${isLocked ? `
         <div style="position:absolute; top:12px; right:16px; background:#f1f5f9; color:#64748b; padding:4px 10px; border-radius:8px; font-size:0.6rem; font-weight:800; display:flex; align-items:center; gap:4px; text-transform:uppercase;">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -1977,8 +2048,8 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
         </div>
       ` : ''}
       
-      <h3 class="text-lg font-bold text-gray-800 mb-2">${isLocked ? 'Fase en Proceso' : actFase.nombre}</h3>
-      <p class="text-xs text-gray-500 mb-6" id="phase-status-desc">
+      <h3 class="pd-next-title">${isLocked ? 'Fase en proceso' : actFase.nombre}</h3>
+      <p class="pd-next-desc" id="phase-status-desc">
         ${isLocked ? `Esta etapa debe ser completada por <strong>${deal.rol_fase}</strong>. Puedes ver los avances aquí.` : 
           'Puedes llenar los campos que necesites y avanzar cuando estés listo.'}
       </p>
