@@ -1344,35 +1344,17 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
   
   if (curFidx === -1) {
     container.innerHTML = `
-      <div class="slide-in-bottom" style="margin-top:24px; border-radius:24px; overflow:hidden; box-shadow:0 8px 32px ${pipeline.color}25;">
-        <!-- Hero gradient banner -->
-        <div style="background:linear-gradient(135deg,${pipeline.color},${pipeline.color}cc); padding:32px 24px; text-align:center; position:relative; overflow:hidden;">
-          <div style="position:absolute;inset:0;background:radial-gradient(circle at 70% 30%,rgba(255,255,255,.15),transparent 60%);pointer-events:none;"></div>
-          <!-- Big check icon -->
-          <div style="width:72px;height:72px;background:rgba(255,255,255,.2);border:3px solid rgba(255,255,255,.5);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 0 0 12px rgba(255,255,255,.08);">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-          </div>
-          <h2 style="font-size:1.5rem;font-weight:900;color:#fff;margin:0 0 6px;letter-spacing:-0.5px;">¡Proyecto Finalizado!</h2>
-          <p style="font-size:0.8rem;color:rgba(255,255,255,.8);font-weight:600;margin:0;text-transform:uppercase;letter-spacing:1px;">${pipeline.nombre || 'Todas las fases completadas'}</p>
-        </div>
-        <!-- Stats / Info row -->
-        <div style="background:var(--surface,#fff);padding:20px 24px;display:grid;grid-template-columns:1fr 1fr;gap:16px;border-bottom:1px solid var(--border,#f0f0f0);">
-          <div style="text-align:center;padding:12px;background:${pipeline.color}08;border-radius:14px;">
-            <p style="font-size:1.4rem;font-weight:900;color:${pipeline.color};margin:0;">${fases.length}</p>
-            <p style="font-size:0.65rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#94a3b8;margin:4px 0 0;">Fases</p>
-          </div>
-          <div style="text-align:center;padding:12px;background:#10b98108;border-radius:14px;">
-            <p style="font-size:1.4rem;font-weight:900;color:#10b981;margin:0;">100%</p>
-            <p style="font-size:0.65rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#94a3b8;margin:4px 0 0;">Completado</p>
+      <div class="pd-done slide-in-bottom">
+        <div class="pd-done-top">
+          <span class="pd-done-check"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <div class="pd-done-txt">
+            <h2>¡Proyecto finalizado!</h2>
+            <p>${pipeline.nombre || 'Todas las fases completadas'} · ${fases.length} de ${fases.length} fases · 100%</p>
           </div>
         </div>
-        <!-- Action -->
-        <div style="background:var(--surface,#fff);padding:16px 24px;border-radius:0 0 24px 24px;">
-          <p style="font-size:0.75rem;color:#64748b;margin:0 0 14px;text-align:center;">Puedes revisar cualquier fase tocando los círculos del progreso.</p>
-          <button onclick="window.appNavigate('dashboard')"
-                  style="width:100%;background:${pipeline.color};color:#fff;border:none;border-radius:14px;padding:14px;font-size:0.9rem;font-weight:800;cursor:pointer;letter-spacing:0.5px;box-shadow:0 6px 20px ${pipeline.color}40;">
-            ← Volver al Dashboard
-          </button>
+        <div class="pd-done-foot">
+          <span><i class="fa-regular fa-hand-pointer"></i> Toca los círculos del progreso para revisar cualquier fase.</span>
+          <button type="button" class="pd-done-btn" onclick="window.appNavigate('dashboard')"><i class="fa-solid fa-arrow-left"></i> Volver al Dashboard</button>
         </div>
       </div>
     `;

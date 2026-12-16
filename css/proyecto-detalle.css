@@ -319,3 +319,18 @@ a.pd-doc:hover { border-color: var(--pc); background: var(--pd-soft); transform:
   .pd-card-head { padding: 14px; flex-wrap: wrap; }
   .pd-card-body { padding: 14px; }
 }
+
+/* Proyecto finalizado: franja compacta, cabe completa sin scroll */
+.pd-done { border-radius: 20px; overflow: hidden; background: var(--pd-card); border: 1px solid var(--pd-bd); box-shadow: var(--pd-shadow); }
+.pd-done-top { display: flex; align-items: center; gap: 16px; padding: 20px 22px; color: #fff;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--pc) 80%, #031b2c) 0%, var(--pc) 70%, color-mix(in srgb, var(--pc) 70%, #00dfbf) 100%); }
+.pd-done-check { width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,.2); border: 2px solid rgba(255,255,255,.55); box-shadow: 0 0 0 7px rgba(255,255,255,.08); }
+.pd-done-txt h2 { margin: 0; font-size: 1.25rem; font-weight: 900; letter-spacing: -.3px; color: #fff; }
+.pd-done-txt p { margin: 3px 0 0; font-size: .78rem; font-weight: 600; color: rgba(255,255,255,.85); }
+.pd-done-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 22px; flex-wrap: wrap; }
+.pd-done-foot > span { font-size: .78rem; color: var(--pd-tx2); display: inline-flex; align-items: center; gap: 7px; }
+.pd-done-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: none; border-radius: 12px; cursor: pointer;
+  background: var(--pc); color: #fff; font-size: .82rem; font-weight: 800; box-shadow: 0 6px 18px -8px var(--pc); }
+.pd-done-btn:hover { filter: brightness(1.07); }
+@media (max-width: 600px) { .pd-done-foot { flex-direction: column; align-items: stretch; } .pd-done-btn { justify-content: center; } }
