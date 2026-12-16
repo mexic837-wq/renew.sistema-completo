@@ -5036,7 +5036,7 @@ window.renderView = async function renderView() {
         if (isUngroupable) {
             finalHistoryItems.push({
                 isGroup: false,
-                cliente: h.cliente_nombre || 'SIN PROYECTO',
+                cliente: h.cliente_nombre || 'SIN CLIENTE',
                 tecnico: h.tecnico_nombre,
                 fecha: h.fecha,
                 item_nombre: h.item_nombre,
@@ -5205,7 +5205,7 @@ window.renderView = async function renderView() {
                 <tr>
                   <th class="px-4 py-3 text-left text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">${t('inv_col_date')}</th>
                   <th class="px-4 py-3 text-left text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">${t('inv_col_tech')}</th>
-                  <th class="px-4 py-3 text-left text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">PROYECTO</th>
+                  <th class="px-4 py-3 text-left text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">CLIENTE</th>
                   <th class="px-4 py-3 text-left text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">${t('inv_col_item')}</th>
                   <th class="px-4 py-3 text-left text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">${t('inv_col_qty')}</th>
                   <th class="px-4 py-3 text-left text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">${t('inv_col_sede')}</th>

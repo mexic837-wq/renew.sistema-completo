@@ -11,6 +11,7 @@ let selectedSede = null;
 let selectedEcosistema = null;
 let vistaStock = false; // "Stock disponible": solo productos con stock, de mayor a menor
 let currentDealId = null;
+let clienteSel = null; // { id, nombre } del cliente para el que se usa el material; id '__interno' = uso interno
 
 const SEDES = [
   { id: 'orlando',  nombre: 'Orlando',    estado: 'Florida' },
@@ -59,6 +60,18 @@ export function renderInventoryTech(dealId = null) {
 
   const user = getCurrentUser();
   const isAdmin = user && window.getUserRoles(user).some(r => ['admin', 'ceo', 'ceo-renew', 'supervisión'].includes(r));
+  const verHistorial = user && window.getUserRoles(user).some(r => ['admin', 'ceo', 'ceo-renew'].includes(r));
+
+  // Cliente por defecto: el del proyecto desde el que se abrió Inventario
+  clienteSel = null;
+  if (dealId) {
+    const dbx = getDB();
+    const pr = (dbx.Proyectos_Dinamicos || []).find(p => p.id === dealId);
+    if (pr) {
+      const cl = (dbx.Clientes_Maestro || []).find(c => String(c.id) === String(pr.cliente_id));
+      clienteSel = { id: cl ? cl.id : pr.cliente_id, nombre: (cl && cl.nombre) || pr.nombre_cliente || 'Cliente' };
+    }
+  }
 
   const sedeCards = SEDES.map(s => {
     const items = itemsDe(s.id);
@@ -88,7 +101,26 @@ export function renderInventoryTech(dealId = null) {
   screen.innerHTML = `
     ${encabezado({ titulo: 'Inventario', subtitulo: 'Registro de uso técnico', icono: 'fa-box', color: '#f97316', idAtras: 'btn-inventory-back' })}
     <div class="inv-wrap">
+      ${verHistorial ? `
+      <div class="inv-tabs" id="inv-tabs">
+        <button type="button" class="inv-tab active" data-tab="retiro"><i class="fa-solid fa-box-open"></i> Retirar material</button>
+        <button type="button" class="inv-tab" data-tab="historial"><i class="fa-solid fa-clock-rotate-left"></i> Historial</button>
+      </div>
+      <div id="inv-historial" class="inv-hist" style="display:none;">
+        <div class="inv-hist-filtros">
+          <div class="inv-search" style="margin:0;flex:1;min-width:200px;">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input id="inv-hist-q" type="text" placeholder="Buscar producto, cliente o persona..." autocomplete="off">
+          </div>
+          <select id="inv-hist-sede" class="inv-hist-sel">
+            <option value="">Todas las sedes</option>
+            ${SEDES.map(x => `<option value="${x.id}">${x.nombre}</option>`).join('')}
+          </select>
+        </div>
+        <div id="inv-hist-list" class="inv-hist-list"></div>
+      </div>` : ''}
 
+      <div id="inv-retiro">
       <div class="inv-crumbs" id="inv-crumbs">
         <span class="inv-crumb active" data-crumb="1"><b>1</b> Sede</span>
         <i class="fa-solid fa-chevron-right"></i>
@@ -131,6 +163,8 @@ export function renderInventoryTech(dealId = null) {
               <p id="inv-trigger-placeholder" class="inv-empty"><i class="fa-solid fa-hand-pointer"></i>Elija un artículo de la lista</p>
             </div>
             <input type="hidden" id="inv-item-select" value="">
+            <p class="inv-mini-label" style="margin-top:16px;">¿Para qué cliente?</p>
+            <div id="inv-cli" class="inv-cli"></div>
             <div class="inv-actions">
               <button id="btn-sub-stock-inv" class="inv-round inv-minus" aria-label="Retirar 1 unidad"><i class="fa-solid fa-minus"></i></button>
               ${isAdmin ? `<button id="btn-add-stock-inv" class="inv-round inv-plus" aria-label="Agregar 1 unidad"><i class="fa-solid fa-plus"></i></button>` : ''}
@@ -138,6 +172,7 @@ export function renderInventoryTech(dealId = null) {
             <p class="inv-hint">Cada toque ${isAdmin ? 'retira o agrega' : 'retira'} 1 unidad.</p>
           </div>
         </div>
+      </div>
       </div>
     </div>
   `;
@@ -243,6 +278,96 @@ export function renderInventoryTech(dealId = null) {
             navigate('dashboard');
         }
     });
+  }
+
+  // ── Selector de cliente ──
+  const cliBox = document.getElementById('inv-cli');
+  function pintarCliente(abierto = false) {
+    if (!cliBox) return;
+    if (clienteSel && !abierto) {
+      const interno = clienteSel.id === '__interno';
+      cliBox.innerHTML = `
+        <div class="inv-cli-sel${interno ? ' is-interno' : ''}">
+          <span class="inv-cli-ico"><i class="fa-solid ${interno ? 'fa-warehouse' : 'fa-user'}"></i></span>
+          <span class="inv-cli-nom">${escHtml(clienteSel.nombre)}</span>
+          <button type="button" class="inv-cli-cambiar" id="inv-cli-cambiar">Cambiar</button>
+        </div>`;
+      document.getElementById('inv-cli-cambiar').onclick = () => pintarCliente(true);
+      return;
+    }
+    cliBox.innerHTML = `
+      <div class="inv-search" style="margin:0;">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input id="inv-cli-q" type="text" placeholder="Buscar cliente por nombre o teléfono..." autocomplete="off">
+      </div>
+      <div id="inv-cli-res" class="inv-cli-res"></div>`;
+    const q = document.getElementById('inv-cli-q');
+    const res = document.getElementById('inv-cli-res');
+    const pintarRes = () => {
+      const t = q.value.trim().toLowerCase();
+      const dig = t.replace(/\D/g, '');
+      const lista = (getDB().Clientes_Maestro || [])
+        .filter(c => c && c.nombre && (!t || c.nombre.toLowerCase().includes(t) || (dig.length >= 3 && String(c.telefono || '').replace(/\D/g, '').includes(dig))))
+        .slice(0, t ? 30 : 8);
+      res.innerHTML = `
+        <button type="button" class="inv-cli-op is-interno" data-id="__interno"><i class="fa-solid fa-warehouse"></i><span><b>Uso interno</b><small>Sin cliente</small></span></button>
+        ${lista.map(c => `<button type="button" class="inv-cli-op" data-id="${escHtml(c.id)}"><i class="fa-solid fa-user"></i><span><b>${escHtml(c.nombre)}</b>${c.direccion || c.telefono ? `<small>${escHtml(c.direccion || c.telefono)}</small>` : ''}</span></button>`).join('')}
+        ${t && !lista.length ? '<p class="inv-cli-vacio">No se encontró ese cliente</p>' : ''}`;
+      res.querySelectorAll('.inv-cli-op').forEach(b => b.onclick = () => {
+        const id = b.dataset.id;
+        if (id === '__interno') clienteSel = { id, nombre: 'Uso interno' };
+        else {
+          const c = (getDB().Clientes_Maestro || []).find(x => String(x.id) === String(id));
+          clienteSel = { id, nombre: (c && c.nombre) || 'Cliente' };
+        }
+        pintarCliente();
+      });
+    };
+    q.oninput = pintarRes;
+    pintarRes();
+    if (abierto) q.focus();
+  }
+  pintarCliente();
+
+  // ── Historial (solo admin / CEO) ──
+  if (verHistorial) {
+    const fmtFecha = (f) => { const d = new Date(f); return isNaN(d) ? '-' : d.toLocaleString('es', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
+    const sedeNom = (id) => (SEDES.find(x => x.id === id) || {}).nombre || id || '-';
+    const pintarHistorial = () => {
+      const t = (document.getElementById('inv-hist-q').value || '').trim().toLowerCase();
+      const sede = document.getElementById('inv-hist-sede').value;
+      const filas = [...getHistorialInventario()]
+        .filter(h => (!sede || h.sede === sede) && (!t || [h.item_nombre, h.cliente_nombre, h.tecnico_nombre].join(' ').toLowerCase().includes(t)))
+        .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
+        .slice(0, 300);
+      const list = document.getElementById('inv-hist-list');
+      if (!filas.length) { list.innerHTML = '<p class="inv-empty"><i class="fa-solid fa-clock-rotate-left"></i>No hay movimientos</p>'; return; }
+      list.innerHTML = filas.map(h => {
+        const n = Number(h.cantidad_retirada) || 0;
+        const sale = n >= 0;
+        return `
+        <div class="inv-hist-row">
+          <span class="inv-hist-qty ${sale ? 'is-out' : 'is-in'}">${sale ? '−' : '+'}${Math.abs(n)}</span>
+          <div class="inv-hist-main">
+            <b>${escHtml(h.item_nombre || 'Artículo')}</b>
+            <small><i class="fa-solid fa-user"></i> ${escHtml(h.cliente_nombre || (sale ? 'Sin cliente' : 'Surtido de inventario'))}</small>
+          </div>
+          <div class="inv-hist-meta">
+            <span>${escHtml(h.tecnico_nombre || '-')}</span>
+            <small>${fmtFecha(h.fecha)} · ${escHtml(sedeNom(h.sede))}</small>
+          </div>
+        </div>`;
+      }).join('');
+    };
+    document.getElementById('inv-hist-q').oninput = pintarHistorial;
+    document.getElementById('inv-hist-sede').onchange = pintarHistorial;
+    screen.querySelectorAll('.inv-tab').forEach(b => b.addEventListener('click', () => {
+      const hist = b.dataset.tab === 'historial';
+      screen.querySelectorAll('.inv-tab').forEach(x => x.classList.toggle('active', x === b));
+      document.getElementById('inv-historial').style.display = hist ? 'block' : 'none';
+      document.getElementById('inv-retiro').style.display = hist ? 'none' : 'block';
+      if (hist) pintarHistorial();
+    }));
   }
 
   function renderSelected(item) {
@@ -355,6 +480,11 @@ export function renderInventoryTech(dealId = null) {
       showToast('Error: Debe seleccionar un artículo primero', 'error');
       return;
     }
+    if (mode === 'withdrawal' && !clienteSel) {
+      showToast('Elige para qué cliente es el material (o "Uso interno")', 'error');
+      pintarCliente(true);
+      return;
+    }
 
     // Buscar en los artículos de la sede: los de Water que aún no tienen fila en esa sede solo existen
     // en memoria y se pierden cuando la app se resincroniza; itemsDe() los vuelve a crear.
@@ -381,8 +511,8 @@ export function renderInventoryTech(dealId = null) {
       const loggedUser = getCurrentUser() || {};
       const userName = [loggedUser.nombre, loggedUser.apellido].filter(Boolean).join(' ') || loggedUser.email || (mode === 'withdrawal' ? 'Técnico' : 'Admin');
       
-      let clienteNombre = null;
-      if (currentDealId) {
+      let clienteNombre = (mode === 'withdrawal' && clienteSel && clienteSel.id !== '__interno') ? clienteSel.nombre : null;
+      if (!clienteNombre && currentDealId && mode === 'withdrawal') {
           const db = getDB();
           const proj = (db.Proyectos_Dinamicos || []).find(p => p.id === currentDealId);
           if (proj) {
@@ -403,7 +533,7 @@ export function renderInventoryTech(dealId = null) {
         ecosistema: item.category || selectedEcosistema,
         proyecto_id: currentDealId || null,
         cliente_nombre: clienteNombre,
-        tipo_movimiento: currentDealId && mode === 'withdrawal' ? 'Salida (Proyecto)' : (mode === 'withdrawal' ? 'RETIRO' : 'SURTIDO')
+        tipo_movimiento: mode !== 'withdrawal' ? 'SURTIDO' : (currentDealId ? 'Salida (Proyecto)' : (clienteSel && clienteSel.id === '__interno' ? 'USO INTERNO' : 'RETIRO'))
       };
       // Se agrega primero al historial local para que saveGranular lo fusione consigo mismo
       historial.unshift(newEntry);
@@ -437,7 +567,7 @@ export function renderInventoryTech(dealId = null) {
     }
     // ─────────────────────────────────────────────────────────────
 
-    showToast(mode === 'withdrawal' ? '1 unidad retirada' : '1 unidad agregada', 'success');
+    showToast(mode === 'withdrawal' ? `1 unidad retirada · ${clienteSel ? clienteSel.nombre : ''}` : '1 unidad agregada', 'success');
     
     // Update displayed stock immediately without clearing selection
     renderSelected(item);
