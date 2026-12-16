@@ -732,7 +732,7 @@ export async function abrirFormulario(alCambiar, servicio = null) {
             <div style="padding:14px;border-radius:16px;border:1.5px dashed #0d9488;background:rgba(13,148,136,0.05);">
                 <p style="margin:0 0 10px;font-size:0.78rem;font-weight:900;color:var(--text-primary);"><i class="fa-solid fa-user-plus" style="color:#0d9488;"></i> Cliente nuevo</p>
                 <input id="srv-m-nombre" placeholder="Nombre completo" value="${esc(d.nombre || '')}" autocomplete="off" style="${CAMPO}margin-bottom:8px;">
-                <input id="srv-m-tel" type="tel" placeholder="Teléfono" value="${esc(d.telefono || '')}" autocomplete="off" style="${CAMPO}margin-bottom:8px;">
+                <input id="srv-m-tel" type="tel" placeholder="Teléfono (opcional)" value="${esc(d.telefono || '')}" autocomplete="off" style="${CAMPO}margin-bottom:8px;">
                 <input id="srv-m-dir" placeholder="Dirección" value="${esc(d.direccion || '')}" autocomplete="off" style="${CAMPO}">
                 <div style="display:flex;gap:8px;margin-top:10px;">
                     <button type="button" id="srv-m-volver" style="flex:1;padding:11px;border-radius:12px;border:1.5px solid var(--border);background:transparent;color:var(--text-muted);font-weight:800;font-size:0.78rem;cursor:pointer;font-family:inherit;">Buscar en el sistema</button>
@@ -751,7 +751,7 @@ export async function abrirFormulario(alCambiar, servicio = null) {
         $('#srv-m-usar').addEventListener('click', () => {
             const nuevo = { nombre: $('#srv-m-nombre').value.trim(), telefono: $('#srv-m-tel').value.trim(), direccion: dir.value.trim() };
             if (!nuevo.nombre) return toast('Escribe el nombre del cliente', 'error');
-            if (telLimpio(nuevo.telefono).length < 7) return toast('Escribe el teléfono del cliente', 'error');
+            if (nuevo.telefono && telLimpio(nuevo.telefono).length < 7) return toast('El teléfono no es válido (o déjalo vacío)', 'error');
             if (!nuevo.direccion) return toast('Escribe la dirección del cliente', 'error');
             sel.nuevo = nuevo; sel.cliente = '__nuevo'; sel.unidadAuto = false; manual = false;
             pintarClientes(); pintarSeccionUnidad(); actualizarResumen();

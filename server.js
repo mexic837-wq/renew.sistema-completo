@@ -1439,7 +1439,8 @@ app.post('/api/servicios', requiereSesion(), async (req, res) => {
             const telefono = String(nuevoCli.telefono || '').trim().slice(0, 30);
             const direccion = String(nuevoCli.direccion || '').trim().slice(0, 300);
             if (!nombre) return res.status(400).json({ error: 'Falta el nombre del cliente' });
-            if (telefono.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'Falta el teléfono del cliente' });
+            // El teléfono es opcional; si se escribe, debe tener al menos 7 dígitos
+            if (telefono && telefono.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'El teléfono del cliente no es válido' });
             if (!direccion) return res.status(400).json({ error: 'Falta la dirección del cliente' });
             const ahoraCli = new Date().toISOString();
             const nuevo = {
@@ -1449,7 +1450,6 @@ app.post('/api/servicios', requiereSesion(), async (req, res) => {
                 fecha: ahoraCli.slice(0, 10), fecha_inicio: ahoraCli,
                 departamento: datos.unidad, departamentos_activos: [datos.unidad],
                 origen_tipo: 'servicio_manual', origen_id: String(req.usuario.id), origen_nombre: nombreUsr(req.usuario),
-                creador_id: String(req.usuario.id),
                 vendedor_asignado_id: String(req.usuario.id), vendedor_asignado_nombre: nombreUsr(req.usuario),
             };
             const { error: eCli } = await supabase.from('clientes_maestro').insert([nuevo]);
