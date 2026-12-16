@@ -166,7 +166,8 @@ export async function renderMenu() {
 // ── Soporte Técnico: contactos con enlace directo a WhatsApp y Gmail ──
 const SOPORTE_CONTACTOS = [
   { nombre: 'Miguel Durantt', rol: 'Soporte Técnico', email: 'miguel@renewsolarus.com', telefono: '+58 416 7717376', wa: '584167717376' },
-  { nombre: 'José Daniel Pereira', rol: 'Soporte Técnico', email: 'daniel@renewsolarus.com', telefono: '+58 416 7732288', wa: '584167732288' }
+  { nombre: 'José Daniel Pereira', rol: 'Soporte Técnico', email: 'daniel@renewsolarus.com', telefono: '+58 416 7732288', wa: '584167732288' },
+  { nombre: 'Camilo Contreras', rol: 'Soporte Técnico', email: '002camilin@gmail.com', telefono: '+58 412 0719102', wa: '584120719102' }
 ];
 
 function mostrarModalSoporte() {
@@ -184,16 +185,17 @@ function mostrarModalSoporte() {
       .sup-head-icon { width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; color: #04342c; background: linear-gradient(135deg, #00dfbf, #05d564); }
       .sup-head h3 { margin: 0; font-size: 1.35rem; font-weight: 800; color: var(--text-primary); }
       .sup-sub { margin: 0 0 20px; font-size: .85rem; color: var(--text-muted); }
-      .sup-list { display: flex; flex-direction: column; gap: 14px; }
-      .sup-person { padding: 18px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 18px; }
-      .sup-person-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-      .sup-avatar { width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #04342c; background: linear-gradient(135deg, #00dfbf, #05d564); }
+      .sup-list { display: flex; flex-direction: column; gap: 12px; }
+      .sup-person { padding: 14px 16px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 18px; }
+      .sup-person-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+      .sup-avatar { width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #04342c; background: linear-gradient(135deg, #00dfbf, #05d564); }
       .sup-name { font-weight: 800; font-size: 1rem; color: var(--text-primary); }
       .sup-role { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
-      .sup-row { display: flex; align-items: center; gap: 10px; font-size: .85rem; color: var(--text-secondary); margin-bottom: 6px; word-break: break-all; }
+      .sup-rows { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+      .sup-row { display: flex; align-items: center; gap: 8px; font-size: .83rem; color: var(--text-secondary); word-break: break-all; }
       .sup-row i { width: 16px; text-align: center; color: var(--text-muted); }
-      .sup-actions { display: flex; gap: 10px; margin-top: 14px; }
-      .sup-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 12px; border-radius: 12px; font-size: .82rem; font-weight: 800; text-decoration: none; transition: var(--transition); border: 1px solid transparent; }
+      .sup-actions { display: flex; gap: 10px; margin-top: 12px; }
+      .sup-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 12px; border-radius: 12px; font-size: .82rem; font-weight: 800; text-decoration: none; transition: var(--transition); border: 1px solid transparent; }
       .sup-btn:hover { transform: translateY(-2px); }
       .sup-wa { background: #25d366; color: #052e14; box-shadow: 0 6px 16px rgba(37,211,102,.3); }
       .sup-mail { background: var(--surface); color: var(--text-primary); border-color: var(--border); }
@@ -232,8 +234,10 @@ function mostrarModalSoporte() {
                 <div class="sup-role">${c.rol}</div>
               </div>
             </div>
-            <div class="sup-row"><i class="fa-brands fa-whatsapp"></i><span>${c.telefono}</span></div>
-            <div class="sup-row"><i class="fa-regular fa-envelope"></i><span>${c.email}</span></div>
+            <div class="sup-rows">
+              <div class="sup-row"><i class="fa-brands fa-whatsapp"></i><span>${c.telefono}</span></div>
+              <div class="sup-row"><i class="fa-regular fa-envelope"></i><span>${c.email}</span></div>
+            </div>
             <div class="sup-actions">
               <a class="sup-btn sup-wa" href="https://wa.me/${c.wa}?text=${msg}" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
               <a class="sup-btn sup-mail" href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(c.email)}&su=${asunto}" target="_blank" rel="noopener noreferrer"><i class="fa-regular fa-envelope"></i> Correo</a>
