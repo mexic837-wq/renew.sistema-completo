@@ -365,8 +365,38 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
         </div>
       </div>`;
 
+  // ── Notas: cualquier campo cuyo nombre diga "nota", "observación" o "comentario"
+  //    se detecta solo (aunque se haya creado a mano en el pipeline) ──
+  const pdNotaRe = /nota|observaci|comentario/i;
+  const pdNotaVacia = /^(sin respuesta|no provisto|no subido|n\/a|na|-+|\.+|ninguna?)$/i;
+  const pdFaseOrden = new Map(fases.map((f, i) => [String(f.id), i]));
+  const pdNotas = (respuestas || []).map(r => {
+      const campo = camposById.get(String(r.campo_id));
+      if (!campo || !pdNotaRe.test(campo.etiqueta || '')) return null;
+      if (!pdFaseOrden.has(String(campo.fase_id))) return null;
+      const txt = (r.valor == null ? '' : String(r.valor)).trim();
+      if (!txt || pdNotaVacia.test(txt) || isFileUrl(txt)) return null;
+      const fase = fases[pdFaseOrden.get(String(campo.fase_id))];
+      return { fase: fase?.nombre || '', orden: pdFaseOrden.get(String(campo.fase_id)), etiqueta: campo.etiqueta, txt };
+  }).filter(Boolean).sort((a, b) => a.orden - b.orden);
+  const pdNotasHtml = pdNotas.length ? `
+      <div class="pd-card slide-in-bottom" id="pd-notas">
+        <div class="pd-card-head">
+          <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-note-sticky"></i></span><div><h3>Notas</h3><p>${pdNotas.length} nota${pdNotas.length === 1 ? '' : 's'} del proceso</p></div></div>
+        </div>
+        <div class="pd-card-body">
+          <div class="pd-notas">
+            ${pdNotas.map(n => `
+            <div class="pd-nota">
+              <div class="pd-nota-head"><span class="pd-nota-fase">${pdEscD(n.fase)}</span>${/^notas?$/i.test((n.etiqueta || '').trim()) ? '' : `<small>${pdEscD(n.etiqueta)}</small>`}</div>
+              <p>${pdEscD(n.txt).replace(/\n/g, '<br>')}</p>
+            </div>`).join('')}
+          </div>
+        </div>
+      </div>` : '';
+
   // ── Datos para el encabezado tipo ficha ──
-  const pdEsc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pdEsc =(v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pdTelDigits = String(deal.telefono || linkedCliente?.telefono || '').replace(/\D/g, '');
   const pdWa = pdTelDigits ? (pdTelDigits.length === 10 ? '1' + pdTelDigits : pdTelDigits) : '';
   const pdEmail = String(deal.email || linkedCliente?.email || '').trim().toLowerCase();
@@ -600,6 +630,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       <!-- Columna lateral: documentos + resumen -->
       <aside class="pd-side">
         ${pdDocumentosHtml}
+        ${pdNotasHtml}
 
         <div class="pd-card slide-in-bottom">
           <div class="pd-card-head">

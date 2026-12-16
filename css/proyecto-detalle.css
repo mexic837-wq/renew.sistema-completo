@@ -209,6 +209,12 @@ body.dark-theme .pd-falta { color: #fbbf24; }
 /* ── Documentos ── */
 .pd-docs { display: flex; flex-direction: column; gap: 8px; }
 .pd-docs-sub { margin: 16px 0 8px; font-size: .66rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--pd-mu); }
+.pd-notas { display: flex; flex-direction: column; gap: 10px; }
+.pd-nota { padding: 11px 13px; border-radius: 12px; background: var(--pd-alt); border-left: 3px solid var(--pc); }
+.pd-nota-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+.pd-nota-fase { font-size: .62rem; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--pc); }
+.pd-nota-head small { font-size: .7rem; color: var(--pd-mu); }
+.pd-nota p { margin: 0; font-size: .86rem; line-height: 1.45; color: var(--pd-tx); white-space: normal; overflow-wrap: anywhere; }
 .pd-doc { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--pd-bd); background: var(--pd-card); text-decoration: none; color: var(--pd-tx); transition: border-color .15s, background .15s, transform .15s; }
 a.pd-doc:hover { border-color: var(--pc); background: var(--pd-soft); transform: translateX(2px); }
 .pd-doc-ico { width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--pd-alt); color: var(--pd-mu); font-size: .95rem; }
