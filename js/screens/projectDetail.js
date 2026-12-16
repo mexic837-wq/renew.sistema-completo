@@ -402,7 +402,6 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
         <div class="pd-hero-actions">
           <div class="pd-quick">
             ${pdWa ? `<a class="pd-quick-btn" href="https://wa.me/${pdWa}" target="_blank" rel="noopener" title="Escribir por WhatsApp"><i class="fa-brands fa-whatsapp"></i><span>WhatsApp</span></a>` : ''}
-            ${pdEmail ? `<a class="pd-quick-btn" href="mailto:${pdEsc(pdEmail)}" title="Enviar email"><i class="fa-solid fa-envelope"></i><span>Email</span></a>` : ''}
             ${pdDir ? `<a class="pd-quick-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pdDir)}" target="_blank" rel="noopener" title="Ver en el mapa"><i class="fa-solid fa-map-location-dot"></i><span>Mapa</span></a>` : ''}
           </div>
           ${showReactivarBtn ? `<button id="pd-reactivar-btn" class="pd-btn-light"><i class="fa-solid fa-rotate-left"></i> <span class="hide-mobile">Reactivar aplicación</span></button>` : ''}
@@ -421,7 +420,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
     <div class="pd-progress slide-in-bottom">
       <div class="pd-progress-head">
-        <div><span class="pd-progress-kicker">Progreso</span><strong>${isCompleted ? 'Todas las fases completadas' : `Fase ${pdFaseNum} de ${fases.length} · ${pdEsc(currentFaseObj?.nombre)}`}</strong></div>
+        <div><strong>${isCompleted ? 'Todas las fases completadas' : `Fase ${pdFaseNum} de ${fases.length} · ${pdEsc(currentFaseObj?.nombre)}`}</strong></div>
         <span class="pd-progress-pct">${pdPct}%</span>
       </div>
       <div class="pd-progress-bar"><span style="width:${pdPct}%"></span></div>
@@ -531,7 +530,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                       if (!hasCreditApp) {
                           btnText = 'Pending';
                       }
-                      if (isActive) pdChecklist = [{ label: 'Aplicación de crédito recibida', ok: hasCreditApp }];
+                      if (isActive) pdChecklist = [{ label: 'Aplicación de crédito', ok: hasCreditApp }];
                   } else if (isActive) {
                       pdChecklist = [{ label: 'Pago de contado: no necesita aplicación de crédito', ok: true }];
                   }
@@ -2088,12 +2087,6 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
   const pdEscA = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   container.innerHTML = `
     <div class="form-card pd-next slide-in-bottom ${isLocked ? 'is-locked' : ''}" style="position:relative;">
-      <div class="pd-next-kicker"><i class="fa-solid ${isLocked ? 'fa-hourglass-half' : 'fa-forward-step'}"></i> ${isLocked ? 'En proceso' : 'Siguiente paso'} · Fase ${curFidx + 1} de ${fases.length}</div>
-      ${(!isLocked && pdChk.length) ? `
-      <div class="pd-check">
-        <div class="pd-check-head">${pdFaltan ? `Falta${pdFaltan === 1 ? '' : 'n'} ${pdFaltan} requisito${pdFaltan === 1 ? '' : 's'} para completar esta fase` : '<i class="fa-solid fa-circle-check"></i> Todo listo para avanzar'}</div>
-        ${pdChk.map(x => `<div class="pd-check-item ${x.ok ? 'ok' : ''}"><i class="fa-${x.ok ? 'solid fa-circle-check' : 'regular fa-circle'}"></i> ${pdEscA(x.label)}</div>`).join('')}
-      </div>` : ''}
       ${isLocked ? `
         <div style="position:absolute; top:12px; right:16px; background:#f1f5f9; color:#64748b; padding:4px 10px; border-radius:8px; font-size:0.6rem; font-weight:800; display:flex; align-items:center; gap:4px; text-transform:uppercase;">
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -2102,9 +2095,9 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
       ` : ''}
       
       <h3 class="pd-next-title">${isLocked ? 'Fase en proceso' : actFase.nombre}</h3>
-      <p class="pd-next-desc" id="phase-status-desc">
-        ${isLocked ? `Esta etapa debe ser completada por <strong>${deal.rol_fase}</strong>. Puedes ver los avances aquí.` : 
-          'Puedes llenar los campos que necesites y avanzar cuando estés listo.'}
+      ${(!isLocked && pdFaltan) ? `<div class="pd-falta"><i class="fa-solid fa-circle-exclamation"></i> <span>Falta: ${pdChk.filter(x => !x.ok).map(x => pdEscA(x.label)).join(', ')}</span></div>` : ''}
+      <p class="pd-next-desc" id="phase-status-desc"${isLocked ? '' : ' style="display:none"'}>
+        ${isLocked ? `Esta etapa debe ser completada por <strong>${deal.rol_fase}</strong>. Puedes ver los avances aquí.` : ''}
       </p>
       
       <div id="form-fields-container" style="${isLocked ? 'pointer-events:none' : ''}">
