@@ -1128,7 +1128,7 @@
                 </div>
                 <div class="flex flex-col text-left leading-tight overflow-hidden">
                     <span class="nav-text font-bold text-gray-800 dark:text-gray-200 truncate" id="footer-user-name">Perfil de Usuario</span>
-                    <span class="nav-text text-[9px] text-gray-500 font-mono">Administrador</span>
+                    <span class="nav-text text-[9px] text-gray-500 font-mono truncate" id="footer-user-role"></span>
                 </div>
             </button>
 
@@ -1946,11 +1946,7 @@
             <!-- Column Izquierda (Perfil) -->
             <div class="w-[300px] min-w-[300px] bg-gray-50/70 dark:bg-[#080d18] border-r border-gray-200/80 dark:border-white/5 p-6 flex flex-col items-center overflow-y-auto hide-scrollbar">
                 <div class="w-full flex justify-between items-center mb-6">
-                    <span class="bg-tealAccent/15 text-tealAccent border border-tealAccent/30 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest flex items-center gap-1">ADMINISTRATOR <i class="fa-solid fa-chevron-down text-[8px]"></i></span>
-                    <div class="text-right">
-                        <p class="text-[10px] text-red-500 font-bold uppercase flex items-center gap-1.5 justify-end"><span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span> OFFLINE</p>
-                        <p class="text-[9px] text-gray-400">last seen 2 days ago</p>
-                    </div>
+                    <span id="det-usr-badge-rol" class="bg-tealAccent/15 text-tealAccent border border-tealAccent/30 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest max-w-full truncate"></span>
                 </div>
                 <div class="relative group mb-8 cursor-pointer" onclick="if(event.target.tagName !== 'INPUT') document.getElementById('det-usr-foto-file').click()"><div id="det-usr-avatar" class="w-44 h-44 rounded-full border-4 border-white dark:border-white/10 shadow-xl bg-cover bg-center bg-gray-100 dark:bg-white/5 flex items-center justify-center overflow-hidden relative"><div id="det-usr-avatar-inner" class="w-full h-full flex items-center justify-center"><i class="fa-solid fa-user text-5xl text-gray-300 dark:text-gray-600"></i></div></div><div class="absolute inset-0 rounded-full bg-black/50 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><i class="fa-solid fa-camera text-white text-2xl mb-1"></i><span class="text-white text-[10px] font-bold uppercase tracking-widest">Cambiar</span></div></div>
                 <input type="file" id="det-usr-foto-file" class="hidden" accept="image/*">
@@ -3374,7 +3370,7 @@
     </div>
 
     <!-- Module script -->
-    <script type="module" src="./js/admin-app.js?v=67"></script>
+    <script type="module" src="./js/admin-app.js?v=68"></script>
 
     <!-- Zadarma WebRTC -->
     <script src="https://my.zadarma.com/webphoneWebRTCWidget/v9/js/loader-phone-lib.js?sub_v=1"></script>

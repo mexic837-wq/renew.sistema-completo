@@ -7325,7 +7325,7 @@ async function showWorkerDetail(id) {
     document.getElementById('det-usr-nombre').textContent = usr.nombre || '-';
     document.getElementById('det-usr-apellido').textContent = usr.apellido || '-';
     document.getElementById('det-usr-email').textContent = usr.email || '-';
-    document.getElementById('det-usr-rol').textContent = window.getUserRoles(usr).join(", ") || '-';
+    document.getElementById('det-usr-rol').textContent = window.getUserRoles(usr).join(", ") || '-'; window._detRolBadge && window._detRolBadge(window.getUserRoles(usr));
     // Update Rank Display
     let usrRango = usr.rango || 'auto';
     if (usrRango === 'novato') usrRango = 'auto'; // Legacy migration
@@ -7952,7 +7952,7 @@ async function toggleDetailEditMode(id) {
             document.getElementById('det-usr-nombre').textContent = usr.nombre || '-';
             document.getElementById('det-usr-apellido').textContent = usr.apellido || '-';
             document.getElementById('det-usr-email').textContent = usr.email || '-';
-            document.getElementById('det-usr-rol').textContent = window.getUserRoles(usr).join(", ") || '-';
+            document.getElementById('det-usr-rol').textContent = window.getUserRoles(usr).join(", ") || '-'; window._detRolBadge && window._detRolBadge(window.getUserRoles(usr));
             document.getElementById('det-usr-dept').textContent = usr.department || 'Grupo Renew';
             document.getElementById('det-usr-tel').textContent = usr.telefono || '-';
             if (document.getElementById('det-usr-sip-id')) document.getElementById('det-usr-sip-id').textContent = usr.zadarma_sip_id || '-';
@@ -8068,7 +8068,7 @@ async function toggleDetailEditMode(id) {
                 document.getElementById('det-usr-nombre').textContent = nombre;
                 document.getElementById('det-usr-apellido').textContent = apellido;
                 document.getElementById('det-usr-email').textContent = email;
-                document.getElementById('det-usr-rol').textContent = rol;
+                document.getElementById('det-usr-rol').textContent = rol; window._detRolBadge && window._detRolBadge(String(rol || '').split(','));
                 document.getElementById('det-usr-dept').textContent = department || 'Grupo Renew';
                 document.getElementById('det-usr-sede').textContent = sede;
                 document.getElementById('det-usr-tel').textContent = telefono || '-';
@@ -8203,6 +8203,16 @@ window.handleInstantDocUpload = async function(event, usrId, docType) {
 
 init();
 
+// Etiqueta de rol real (antes decía "Administrador" fijo para todos)
+window._fmtRoles = function(roles) {
+    return (roles || []).map(r => String(r).trim()).filter(Boolean)
+        .map(r => r.charAt(0).toUpperCase() + r.slice(1)).join(' · ');
+};
+window._detRolBadge = function(roles) {
+    const el = document.getElementById('det-usr-badge-rol');
+    if (el) el.textContent = window._fmtRoles(roles) || 'Sin rol';
+};
+
 function updateSidebarUser() {
     const raw = localStorage.getItem('rs_user');
     if (!raw) return;
@@ -8213,7 +8223,7 @@ function updateSidebarUser() {
         const avatarEl = document.getElementById('footer-user-avatar');
 
         if (nameEl) nameEl.textContent = `${user.nombre} ${user.apellido || ''}`.trim();
-        if (roleEl) roleEl.textContent = window.getUserRoles(user).join(", ") || 'Staff';
+        if (roleEl) roleEl.textContent = window._fmtRoles(window.getUserRoles(user)) || 'Staff';
         if (avatarEl) {
             if (user.foto) {
                 avatarEl.style.backgroundImage = `url(${user.foto})`;
