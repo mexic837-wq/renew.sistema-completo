@@ -27,6 +27,54 @@ async function notifyWebhook(payload) {
 
 let _pdChecklistActual = null;
 
+// Visor de fotos de los documentos del proyecto (flechas, teclado, miniaturas)
+window._pdVerFotos = (gi, inicio = 0) => {
+    const g = (window._pdGalerias || [])[gi];
+    if (!g || !g.fotos.length) return;
+    document.getElementById('pd-visor')?.remove();
+    let idx = Math.min(Math.max(0, inicio), g.fotos.length - 1);
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const v = document.createElement('div');
+    v.id = 'pd-visor';
+    v.className = 'pd-visor';
+    v.innerHTML = `
+      <div class="pd-visor-top">
+        <div><strong>${esc(g.titulo)}</strong><span id="pd-visor-cont"></span></div>
+        <div class="pd-visor-acc">
+          <a id="pd-visor-abrir" target="_blank" rel="noopener" title="Abrir original"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+          <button type="button" id="pd-visor-cerrar" title="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+      <div class="pd-visor-centro">
+        ${g.fotos.length > 1 ? '<button type="button" class="pd-visor-nav ant" id="pd-visor-ant" title="Anterior"><i class="fa-solid fa-chevron-left"></i></button>' : ''}
+        <img id="pd-visor-img" alt="">
+        ${g.fotos.length > 1 ? '<button type="button" class="pd-visor-nav sig" id="pd-visor-sig" title="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>' : ''}
+      </div>
+      ${g.fotos.length > 1 ? `<div class="pd-visor-tira">${g.fotos.map((u, i) => `<button type="button" data-i="${i}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}`;
+    document.body.appendChild(v);
+    const pintar = () => {
+        v.querySelector('#pd-visor-img').src = g.fotos[idx];
+        v.querySelector('#pd-visor-abrir').href = g.fotos[idx];
+        v.querySelector('#pd-visor-cont').textContent = g.fotos.length > 1 ? `${idx + 1} de ${g.fotos.length}` : '';
+        v.querySelectorAll('.pd-visor-tira button').forEach(b => b.classList.toggle('on', Number(b.dataset.i) === idx));
+        v.querySelector('.pd-visor-tira button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    };
+    const mover = (d) => { idx = (idx + d + g.fotos.length) % g.fotos.length; pintar(); };
+    const cerrar = () => { v.remove(); document.removeEventListener('keydown', teclas); };
+    const teclas = (e) => { if (e.key === 'Escape') cerrar(); else if (e.key === 'ArrowLeft') mover(-1); else if (e.key === 'ArrowRight') mover(1); };
+    document.addEventListener('keydown', teclas);
+    v.querySelector('#pd-visor-cerrar').onclick = cerrar;
+    v.querySelector('#pd-visor-ant')?.addEventListener('click', () => mover(-1));
+    v.querySelector('#pd-visor-sig')?.addEventListener('click', () => mover(1));
+    v.querySelectorAll('.pd-visor-tira button').forEach(b => b.onclick = () => { idx = Number(b.dataset.i); pintar(); });
+    v.addEventListener('click', (e) => { if (e.target === v || e.target.classList.contains('pd-visor-centro')) cerrar(); });
+    // Deslizar con el dedo en el celular
+    let x0 = null;
+    v.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    v.addEventListener('touchend', (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) mover(dx < 0 ? 1 : -1); x0 = null; });
+    pintar();
+};
+
 function renderDiscussion(discusion, pipelineColor) {
     if (!discusion) return '<div class="pd-empty"><i class="fa-regular fa-comments"></i><span>Todavía no hay mensajes</span><small>Escribe abajo para coordinar con el equipo. Usa @ para mencionar a alguien.</small></div>';
     let arr = discusion;
@@ -282,15 +330,37 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       return `<div class="pd-doc is-falta"><span class="pd-doc-ico"><i class="fa-solid ${pdDocIcono(nombre)}"></i></span><span class="pd-doc-name">${pdEscD(nombre)}<small>Pendiente</small></span><i class="fa-regular fa-clock pd-doc-open"></i></div>`;
   }).join('');
   const pdOtros = allGlobalFiles.filter(f => !pdUsados.has(f.url));
+  // Las fotos se agrupan por nombre ("Fotos de la Instalación 1..5" → una sola galería)
+  const pdEsPdf = (f) => f.url.toLowerCase().includes('.pdf') || f.type === 'application/pdf';
+  const pdOtrosPdf = pdOtros.filter(pdEsPdf);
+  const pdGalerias = [];
+  pdOtros.filter(f => !pdEsPdf(f)).forEach(f => {
+      const titulo = String(f.name || 'Foto').replace(/\s+\d+$/, '').trim() || 'Foto';
+      let g = pdGalerias.find(x => x.titulo === titulo);
+      if (!g) { g = { titulo, fotos: [] }; pdGalerias.push(g); }
+      g.fotos.push(f.url);
+  });
+  window._pdGalerias = pdGalerias;
+  const pdGaleriaHtml = (g, gi) => {
+      const muestra = g.fotos.slice(0, 4);
+      const resto = g.fotos.length - muestra.length;
+      return `<button type="button" class="pd-galeria" onclick="window._pdVerFotos(${gi}, 0)" title="Ver ${pdEscD(g.titulo)}">
+        <span class="pd-galeria-mosaico n${muestra.length}">
+          ${muestra.map((u, i) => `<span><img src="${String(u).replace(/"/g, '&quot;')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${(i === muestra.length - 1 && resto > 0) ? `<b>+${resto}</b>` : ''}</span>`).join('')}
+        </span>
+        <span class="pd-galeria-txt"><strong>${pdEscD(g.titulo)}</strong><small>${g.fotos.length} foto${g.fotos.length === 1 ? '' : 's'}</small></span>
+      </button>`;
+  };
   const pdListos = pdDocsClave.length - (pdClaveHtml.match(/is-falta/g) || []).length;
   const pdDocumentosHtml = `
       <div class="pd-card slide-in-bottom" id="pd-documentos">
         <div class="pd-card-head">
-          <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-folder-open"></i></span><div><h3>Documentos</h3><p>${pdDocsClave.length ? `${pdListos} de ${pdDocsClave.length} principales listos` : `${allGlobalFiles.length} archivo${allGlobalFiles.length === 1 ? '' : 's'}`}</p></div></div>
+          <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-folder-open"></i></span><div><h3>Documentos</h3><p>${pdDocsClave.length ? `${pdListos} de ${pdDocsClave.length} principales listos` : `${allGlobalFiles.length} archivo${allGlobalFiles.length === 1 ? '' : 's'}`}${pdGalerias.length ? ` · ${pdGalerias.reduce((n, g) => n + g.fotos.length, 0)} fotos` : ''}</p></div></div>
         </div>
         <div class="pd-card-body">
           ${pdDocsClave.length ? `<div class="pd-docs">${pdClaveHtml}</div>` : ''}
-          ${pdOtros.length ? `${pdDocsClave.length ? '<div class="pd-docs-sub">Otros archivos</div>' : ''}<div class="pd-docs">${pdOtros.map(pdFila).join('')}</div>` : ''}
+          ${pdOtrosPdf.length ? `${pdDocsClave.length ? '<div class="pd-docs-sub">Otros documentos</div>' : ''}<div class="pd-docs">${pdOtrosPdf.map(pdFila).join('')}</div>` : ''}
+          ${pdGalerias.length ? `<div class="pd-docs-sub">Fotos</div><div class="pd-galerias">${pdGalerias.map(pdGaleriaHtml).join('')}</div>` : ''}
           ${!pdDocsClave.length && !pdOtros.length ? '<div class="pd-empty"><i class="fa-regular fa-folder-open"></i><span>Aún no hay documentos en este proyecto</span></div>' : ''}
         </div>
       </div>`;
@@ -323,10 +393,18 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
             <div class="pd-hero-sub">
               ${pdTelDigits ? `<span><i class="fa-solid fa-phone"></i> ${pdEsc(deal.telefono || linkedCliente?.telefono)}</span>` : ''}
               ${pdCiudad ? `<span><i class="fa-solid fa-location-dot"></i> ${pdEsc(pdCiudad)}</span>` : ''}
+              <span><i class="fa-solid fa-user-tie"></i> ${pdEsc(assigneeName)}</span>
+              ${pdDias !== null ? `<span><i class="fa-regular fa-clock"></i> ${pdDias === 0 ? 'Creado hoy' : `Creado hace ${pdDias} día${pdDias === 1 ? '' : 's'}`}</span>` : ''}
+              ${deal.tiene_problema ? `<span class="pd-chip is-alerta"><i class="fa-solid fa-triangle-exclamation"></i> Requiere atención</span>` : ''}
             </div>
           </div>
         </div>
         <div class="pd-hero-actions">
+          <div class="pd-quick">
+            ${pdWa ? `<a class="pd-quick-btn" href="https://wa.me/${pdWa}" target="_blank" rel="noopener" title="Escribir por WhatsApp"><i class="fa-brands fa-whatsapp"></i><span>WhatsApp</span></a>` : ''}
+            ${pdEmail ? `<a class="pd-quick-btn" href="mailto:${pdEsc(pdEmail)}" title="Enviar email"><i class="fa-solid fa-envelope"></i><span>Email</span></a>` : ''}
+            ${pdDir ? `<a class="pd-quick-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pdDir)}" target="_blank" rel="noopener" title="Ver en el mapa"><i class="fa-solid fa-map-location-dot"></i><span>Mapa</span></a>` : ''}
+          </div>
           ${showReactivarBtn ? `<button id="pd-reactivar-btn" class="pd-btn-light"><i class="fa-solid fa-rotate-left"></i> <span class="hide-mobile">Reactivar aplicación</span></button>` : ''}
           <span class="pd-estado ${deal.estado === 'Declinado' ? 'is-declinado' : isCompleted ? 'is-ok' : ''}"><i class="fa-solid ${deal.estado === 'Declinado' ? 'fa-ban' : isCompleted ? 'fa-circle-check' : 'fa-flag'}"></i> ${pdEsc(pdEstado)}</span>
           ${(showUndoBtn || showDeclinarBtn) ? `
@@ -338,18 +416,6 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
             </div>
           </div>` : ''}
         </div>
-      </div>
-      <div class="pd-chips">
-        <span class="pd-chip"><i class="fa-solid fa-circle" style="color:#fff;font-size:.45rem"></i> ${pdEsc(pipeline.nombre)}</span>
-        <span class="pd-chip"><i class="fa-solid fa-user-tie"></i> ${pdEsc(assigneeName)}</span>
-        ${pdDias !== null ? `<span class="pd-chip"><i class="fa-regular fa-clock"></i> ${pdDias === 0 ? 'Creado hoy' : `Creado hace ${pdDias} día${pdDias === 1 ? '' : 's'}`}</span>` : ''}
-        ${deal.tiene_problema ? `<span class="pd-chip is-alerta"><i class="fa-solid fa-triangle-exclamation"></i> Requiere atención</span>` : ''}
-      </div>
-      <div class="pd-quick">
-        ${pdTelDigits ? `<a class="pd-quick-btn" href="tel:+${pdWa}"><i class="fa-solid fa-phone"></i><span>Llamar</span></a>` : ''}
-        ${pdWa ? `<a class="pd-quick-btn" href="https://wa.me/${pdWa}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span>WhatsApp</span></a>` : ''}
-        ${pdEmail ? `<a class="pd-quick-btn" href="mailto:${pdEsc(pdEmail)}"><i class="fa-solid fa-envelope"></i><span>Email</span></a>` : ''}
-        ${pdDir ? `<a class="pd-quick-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pdDir)}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i><span>Mapa</span></a>` : ''}
       </div>
     </header>
 
@@ -511,18 +577,13 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
         <!-- Actividad del proyecto (chat + historial) -->
         <div id="project-chat-card" class="pd-card pd-chat slide-in-bottom">
           <div class="pd-card-head">
-            <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-comments"></i></span><div><h3>Actividad del proyecto</h3><p>Mensajes del equipo e historial de fases</p></div></div>
+            <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-comments"></i></span><div><h3>Chat del proyecto</h3><p>Mensajes del equipo sobre este proyecto</p></div></div>
             <label class="pd-flag" title="Marca el proyecto para que administración lo revise">
               <input type="checkbox" id="chk-has-issue" ${deal.tiene_problema ? 'checked' : ''}>
               <i class="fa-solid fa-triangle-exclamation"></i> Requiere atención
             </label>
           </div>
-          <div class="pd-tabs" id="pd-chat-tabs" role="tablist">
-            <button type="button" data-filtro="todo" class="on" role="tab">Todo</button>
-            <button type="button" data-filtro="msg" role="tab">Mensajes</button>
-            <button type="button" data-filtro="sys" role="tab">Historial</button>
-          </div>
-          <div id="discussion-list" class="pd-chat-list" data-filtro="todo">
+          <div id="discussion-list" class="pd-chat-list">
             ${renderDiscussion(deal.discusion, pipeline.color)}
           </div>
           <div class="pd-chat-input">
@@ -614,14 +675,6 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       if (!pdMenuList.contains(ev.target)) pdMenuList.classList.remove('open');
     });
   }
-  // Pestañas de Actividad: Todo / Mensajes / Historial
-  document.querySelectorAll('#pd-chat-tabs button').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#pd-chat-tabs button').forEach(b => b.classList.toggle('on', b === btn));
-      const lista = document.getElementById('discussion-list');
-      if (lista) { lista.dataset.filtro = btn.dataset.filtro; lista.scrollTop = lista.scrollHeight; }
-    });
-  });
   const pdLista = document.getElementById('discussion-list');
   if (pdLista) pdLista.scrollTop = pdLista.scrollHeight;
 
