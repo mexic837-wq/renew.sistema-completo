@@ -2309,7 +2309,7 @@ body.is-callcenter #nav-btn-nuevo-cliente {
 .inv-eco-water:hover { border-color: #0e7fab; box-shadow: 0 10px 30px rgba(14,127,171,.16); }
 .inv-eco-home:hover  { border-color: #05d564; box-shadow: 0 10px 30px rgba(5,213,100,.16); }
 
-.inv-work { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; align-items: start; }
+.inv-work { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .inv-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px; box-shadow: var(--shadow-sm); }
 .inv-search { position: relative; margin-bottom: 14px; }
 .inv-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: .85rem; }
@@ -2705,3 +2705,5 @@ body.is-callcenter #nav-btn-nuevo-cliente {
 .inv-hist-meta span { font-size: .82rem; font-weight: 700; color: var(--text-secondary); }
 @media (max-width: 600px) { .inv-hist-row { flex-wrap: wrap; } .inv-hist-meta { text-align: left; width: 100%; padding-left: 58px; } }
 .inv-wrap { width: 100%; }
+.inv-work > .inv-panel { min-width: 0; }
+.inv-cli-res { height: 210px; }
