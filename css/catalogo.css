@@ -360,3 +360,29 @@ body.ctg-bloqueo { overflow: hidden; }
   .ctg-det-fijo .ctg-precio-campo input { font-size: 1.5rem; padding: 6px; }
   .ctg-ps-total strong { font-size: 1.35rem; }
 }
+
+/* Escritorio: foto, título y precio quietos; solo se desliza la lista de la derecha */
+@media (min-width: 701px) {
+  .ctg-sheet { display: flex; flex-direction: column; overflow: hidden; }
+  .ctg-det { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); padding-bottom: 8px; }
+  .ctg-det-izq { position: static; }
+  .ctg-det-info { display: flex; flex-direction: column; min-height: 0; }
+  .ctg-det-fijo { position: static; margin-top: 0; padding-top: 0; flex-shrink: 0; }
+  .ctg-det-resto { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-right: -12px; padding: 4px 12px 16px 0; scrollbar-width: thin; }
+  .ctg-nav { position: static; flex-shrink: 0; background: var(--surface); }
+}
+@media (min-width: 701px) {
+  .ctg-sheet.con-extras { height: min(88vh, 800px); }
+  .ctg-sheet:not(.con-extras) { overflow-y: auto; }
+  .ctg-sheet:not(.con-extras) .ctg-det-info { display: block; }
+  .ctg-sheet:not(.con-extras) .ctg-det-resto { overflow: visible; margin-right: 0; padding-right: 0; }
+}
+/* Barras de desplazamiento delgadas y por dentro */
+.ctg-sheet, .ctg-det-resto, .ctg-cart-body { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ctg) 35%, transparent) transparent; }
+.ctg-sheet::-webkit-scrollbar, .ctg-det-resto::-webkit-scrollbar, .ctg-cart-body::-webkit-scrollbar { width: 6px; }
+.ctg-sheet::-webkit-scrollbar-track, .ctg-det-resto::-webkit-scrollbar-track, .ctg-cart-body::-webkit-scrollbar-track { background: transparent; margin: 10px 0; }
+.ctg-sheet::-webkit-scrollbar-thumb, .ctg-det-resto::-webkit-scrollbar-thumb, .ctg-cart-body::-webkit-scrollbar-thumb { border-radius: 99px; background: color-mix(in srgb, var(--ctg) 35%, transparent); }
+@media (min-width: 701px) {
+  .ctg-sheet.con-extras .ctg-det-info { align-self: stretch; height: 100%; overflow: hidden; }
+}
+@media (min-width: 701px) { .ctg-sheet.con-extras { overflow: clip; } }

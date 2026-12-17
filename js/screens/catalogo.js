@@ -415,6 +415,7 @@ function abrirDetalle(lista, idx, priceKey) {
         </div>
 
         </div>
+        <div class="ctg-det-resto">
         ${specs.length ? `<div class="ctg-specs">${specs.map(s => `<div><small>${s[0]}</small><b>${esc(s[1])}</b></div>`).join('')}</div>` : ''}
         ${(prod.garantia || prod.unidad) ? `<div class="ctg-badges">
           ${prod.garantia ? `<span class="is-ok"><i class="fas fa-shield-alt"></i> Garantía: ${esc(prod.garantia)}</span>` : ''}
@@ -434,8 +435,10 @@ function abrirDetalle(lista, idx, priceKey) {
         </div>` : ''}
 
         ${prod.pdf_url ? `<a class="ctg-pdf" href="${esc(prod.pdf_url)}" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i> Ficha técnica (PDF)</a>` : ''}
+        </div>
       </div>`;
 
+    modal.querySelector('.ctg-sheet').classList.toggle('con-extras', !esSuplemento(prod) && extras.length > 0);
     aplicarRecortes(det);
     pintarKit();
     const pos = modal.querySelector('#ctg-pos');
