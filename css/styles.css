@@ -2767,3 +2767,19 @@ body.is-callcenter #nav-btn-nuevo-cliente {
 .inv-confirmar:disabled { background: var(--surface-alt); color: var(--text-muted); box-shadow: none; cursor: not-allowed; border: 1px dashed var(--border); }
 .inv-cancelar { display: block; margin: 8px auto 0; border: none; background: none; color: var(--text-muted); font-size: .78rem; font-weight: 700; cursor: pointer; font-family: inherit; }
 .inv-cancelar:hover { color: var(--text-primary); }
+
+/* Inventario móvil: pestañas debajo del título y "volver" más visible */
+.inv-link { padding: 8px 14px 8px 12px; min-height: 38px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-primary); font-size: .88rem; font-weight: 700; }
+.inv-link i { color: var(--primary); }
+.inv-link:hover { border-color: var(--primary); color: var(--text-primary); }
+@media (max-width: 767px) {
+  .rs-head-fila:has(.inv-tabs) { flex-wrap: wrap; row-gap: 12px; }
+  .rs-head-fila:has(.inv-tabs) .rs-head-der { flex: 1 0 100%; order: 9; }
+  .rs-head-der .inv-tabs { display: flex; width: 100%; }
+  .rs-head-der .inv-tab { flex: 1; justify-content: center; padding: 10px 8px; }
+  .inv-toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .inv-toolbar-izq { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .inv-link { min-height: 42px; font-size: .92rem; }
+  .inv-vista { display: flex; width: 100%; }
+  .inv-vista .inv-vista-btn { flex: 1; justify-content: center; }
+}
