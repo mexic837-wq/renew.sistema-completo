@@ -31,6 +31,74 @@ function precioDe(p, priceKey) {
   return p.precio_minimo || delRango || p.precio_full || 0;
 }
 
+// ── Fotos: recorte automático ──
+// Muchas fotos traen un margen blanco grande y el producto queda chico o corrido.
+// Se busca dónde está el producto (lo que no es blanco), se recorta con un margen
+// parejo y así queda centrado y del mismo tamaño en la tarjeta y en el detalle.
+const _recortes = new Map();
+function recortarFoto(url) {
+  if (!url) return Promise.resolve(url);
+  if (_recortes.has(url)) return _recortes.get(url);
+  const tarea = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const listo = (v) => resolve(v || url);
+    img.onerror = () => listo(url);
+    img.onload = () => {
+      try {
+        const W = img.naturalWidth, H = img.naturalHeight;
+        if (!W || !H) return listo(url);
+        // Buscar el contorno del producto en una copia pequeña
+        const esc1 = Math.min(1, 300 / Math.max(W, H));
+        const w = Math.max(1, Math.round(W * esc1)), h = Math.max(1, Math.round(H * esc1));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const d = ctx.getImageData(0, 0, w, h).data;
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const k = (y * w + x) * 4;
+          if (d[k] < 236 || d[k + 1] < 236 || d[k + 2] < 236) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+        if (x1 < 0) return listo(url);
+        // Pasar a tamaño real, con un margen del 6% y en un lienzo cuadrado blanco
+        const bx = x0 / esc1, by = y0 / esc1, bw = (x1 - x0 + 1) / esc1, bh = (y1 - y0 + 1) / esc1;
+        const lado = Math.max(bw, bh) * 1.12;
+        const salida = Math.min(900, Math.round(lado));
+        const k2 = salida / lado;
+        const o = document.createElement('canvas'); o.width = salida; o.height = salida;
+        const octx = o.getContext('2d');
+        octx.fillStyle = '#fff'; octx.fillRect(0, 0, salida, salida);
+        octx.imageSmoothingQuality = 'high';
+        octx.drawImage(img, bx, by, bw, bh, (salida - bw * k2) / 2, (salida - bh * k2) / 2, bw * k2, bh * k2);
+        listo(o.toDataURL('image/jpeg', 0.9));
+      } catch (e) {
+        listo(url); // la foto no permite leerse (otro dominio): se muestra tal cual
+      }
+    };
+    img.src = url;
+  });
+  _recortes.set(url, tarea);
+  return tarea;
+}
+// Aplica el recorte a las <img data-foto> que haya dentro de un contenedor
+function aplicarRecortes(raiz) {
+  raiz.querySelectorAll('img[data-foto]').forEach(im => {
+    const url = im.dataset.foto;
+    im.removeAttribute('data-foto');
+    const mostrar = () => im.classList.add('ok');
+    const seguro = setTimeout(mostrar, 2500);
+    recortarFoto(url).then(src => {
+      if (src !== url) im.src = src;
+      if (im.complete && im.naturalWidth) { clearTimeout(seguro); mostrar(); }
+      else { im.onload = () => { clearTimeout(seguro); mostrar(); }; im.onerror = mostrar; }
+    });
+  });
+}
+
 const specsDe = (p) => [['Medida', p.medida], ['Botón', p.boton], ['Color', p.color]].filter(x => x[1]);
 
 export async function renderCatalogo() {
@@ -138,7 +206,7 @@ export async function renderCatalogo() {
       grid.innerHTML = filtered.map((p, i) => `
         <button type="button" class="ctg-card" data-idx="${i}" style="--d:${Math.min(i, 14) * 45}ms">
           <span class="ctg-card-img">
-            ${p.foto_url ? `<img src="${esc(p.foto_url)}" alt="${esc(p.nombre)}" loading="lazy">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
+            ${p.foto_url ? `<img data-foto="${esc(p.foto_url)}" alt="${esc(p.nombre)}">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
             ${p.categoria ? `<span class="ctg-chip">${esc(p.categoria.replace(/^l[ií]nea\s+/i, ''))}</span>` : ''}
           </span>
           <span class="ctg-card-body">
@@ -151,6 +219,7 @@ export async function renderCatalogo() {
           </span>
         </button>`).join('');
 
+      aplicarRecortes(grid);
       grid.querySelectorAll('.ctg-card').forEach(card => card.addEventListener('click', () => {
         abrirDetalle(visibles, Number(card.dataset.idx), activePriceKey);
       }));
@@ -208,7 +277,7 @@ function abrirDetalle(lista, idx, priceKey) {
     if (dir) det.classList.add(dir > 0 ? 'entra-der' : 'entra-izq');
     det.innerHTML = `
       <div class="ctg-det-img">
-        ${prod.foto_url ? `<img src="${esc(prod.foto_url)}" alt="${esc(prod.nombre)}">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
+        ${prod.foto_url ? `<img data-foto="${esc(prod.foto_url)}" alt="${esc(prod.nombre)}">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
       </div>
       <div class="ctg-det-info">
         ${prod.categoria ? `<span class="ctg-det-cat">${esc(prod.categoria)}</span>` : ''}
@@ -226,7 +295,6 @@ function abrirDetalle(lista, idx, priceKey) {
           <label class="ctg-precio-campo">
             <span>$</span>
             <input type="number" id="catalogo-precio-input" value="${esc(precioIni)}" inputmode="decimal" step="any">
-            <i class="fa-solid fa-pen" aria-hidden="true"></i>
           </label>
           <p class="ctg-precio-err" id="catalogo-precio-error" hidden><i class="fas fa-exclamation-circle"></i> Precio fuera del rango permitido.</p>
           ${prod.unidad ? `<small class="ctg-precio-uni">precio por ${esc(prod.unidad)}</small>` : ''}
@@ -235,6 +303,7 @@ function abrirDetalle(lista, idx, priceKey) {
         ${prod.pdf_url ? `<a class="ctg-pdf" href="${esc(prod.pdf_url)}" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i> Ficha técnica (PDF)</a>` : ''}
       </div>`;
 
+    aplicarRecortes(det);
     const pos = modal.querySelector('#ctg-pos');
     if (pos) pos.textContent = `${actual + 1} de ${lista.length}`;
 

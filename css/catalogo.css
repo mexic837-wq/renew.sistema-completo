@@ -146,3 +146,12 @@ body.ctg-bloqueo { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .ctg *, .ctg-modal, .ctg-modal * { animation: none !important; transition: none !important; }
 }
+
+/* Fotos: el blanco de la foto se funde con el fondo (multiply) y aparece al estar recortada */
+.ctg-card-img, .ctg-det-img { background: radial-gradient(85% 85% at 50% 45%, #ffffff 0%, #f1f6fa 100%); }
+.ctg-card-img img, .ctg-det-img img { mix-blend-mode: multiply; opacity: 0; transition: opacity .35s ease, transform .5s cubic-bezier(.16,1,.3,1); }
+.ctg-card-img img.ok, .ctg-det-img img.ok { opacity: 1; }
+.ctg-card-img img { width: 86%; height: 86%; max-width: none; max-height: none; object-fit: contain; filter: none; }
+.ctg-det-img img { width: 86%; height: 340px; max-width: none; max-height: none; object-fit: contain; filter: none; }
+@media (max-width: 700px) { .ctg-det-img img { height: 230px; } }
+.ctg-precio-campo input { padding-right: 52px; }
