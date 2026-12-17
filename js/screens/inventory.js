@@ -170,12 +170,13 @@ export function renderInventoryTech(dealId = null) {
               <p id="inv-trigger-placeholder" class="inv-empty"><i class="fa-solid fa-hand-pointer"></i>Elija un artículo de la lista</p>
             </div>
             <input type="hidden" id="inv-item-select" value="">
-            <div id="inv-cli" class="inv-cli"></div>
             <div class="inv-actions">
-              <button id="btn-sub-stock-inv" class="inv-round inv-minus" aria-label="Retirar 1 unidad"><i class="fa-solid fa-minus"></i></button>
-              ${isAdmin ? `<button id="btn-add-stock-inv" class="inv-round inv-plus" aria-label="Agregar 1 unidad"><i class="fa-solid fa-plus"></i></button>` : ''}
+              <button id="btn-sub-stock-inv" class="inv-round inv-minus" aria-label="Retirar material"><i class="fa-solid fa-minus"></i></button>
+              ${isAdmin ? `<button id="btn-add-stock-inv" class="inv-round inv-plus" aria-label="Agregar material"><i class="fa-solid fa-plus"></i></button>` : ''}
             </div>
             <p class="inv-hint" id="inv-hint">${isAdmin ? 'Toca − para retirar o + para agregar material.' : 'Toca − para retirar material.'}</p>
+            <div id="inv-cli" class="inv-cli"></div>
+            <div id="inv-confirm" class="inv-confirm"></div>
           </div>
         </div>
       </div>
@@ -291,23 +292,62 @@ export function renderInventoryTech(dealId = null) {
   const ponerHint = (t) => { const h = document.getElementById('inv-hint'); if (h) h.textContent = t; };
   const hoyISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
-  // − : pide el cliente (obligatorio). Si ya hay cliente, retira de una vez.
-  function tocarMenos() {
-    if (modoAccion !== 'retiro') { modoAccion = 'retiro'; pintarCliente(!clienteSel); }
-    if (!clienteSel) { ponerHint('Elige el cliente y vuelve a tocar − para retirar.'); pintarCliente(true); return; }
-    ponerHint('Cada toque retira 1 unidad para este cliente.');
-    handleInventoryChange('withdrawal');
+  // − y + solo eligen la acción; el movimiento se hace con el botón de confirmar
+  let cantidadSel = 1;
+  let guardando = false;
+  function marcarModo() {
+    document.getElementById('btn-sub-stock-inv')?.classList.toggle('is-on', modoAccion === 'retiro');
+    document.getElementById('btn-add-stock-inv')?.classList.toggle('is-on', modoAccion === 'entrada');
+    const h = document.getElementById('inv-hint');
+    if (h) h.style.display = modoAccion ? 'none' : '';
   }
-  // + : muestra factura y fecha (opcionales); el siguiente toque agrega
+  function tocarMenos() {
+    modoAccion = 'retiro'; cantidadSel = 1;
+    pintarCliente(!clienteSel);
+  }
   function tocarMas() {
-    if (modoAccion !== 'entrada') {
-      modoAccion = 'entrada';
-      if (!entrada.fecha) entrada.fecha = hoyISO();
-      pintarEntrada();
-      ponerHint('Factura y fecha son opcionales. Toca + para agregar 1 unidad.');
-      return;
-    }
-    handleInventoryChange('addition');
+    modoAccion = 'entrada'; cantidadSel = 1;
+    if (!entrada.fecha) entrada.fecha = hoyISO();
+    pintarEntrada();
+  }
+  function pintarConfirmar() {
+    const box = document.getElementById('inv-confirm');
+    if (!box) return;
+    marcarModo();
+    if (!modoAccion) { box.innerHTML = ''; return; }
+    const retiro = modoAccion === 'retiro';
+    const listo = !retiro || !!clienteSel;
+    const u = (n) => `${n} unidad${n === 1 ? '' : 'es'}`;
+    box.innerHTML = `
+      <div class="inv-confirm-row">
+        <div class="inv-qty" aria-label="Cantidad">
+          <button type="button" id="inv-qty-menos" aria-label="Menos">−</button>
+          <input id="inv-qty" type="number" min="1" step="1" value="${cantidadSel}" inputmode="numeric">
+          <button type="button" id="inv-qty-mas" aria-label="Más">+</button>
+        </div>
+        <button type="button" id="inv-confirmar" class="inv-confirmar ${retiro ? 'is-retiro' : 'is-entrada'}" ${listo ? '' : 'disabled'}>
+          <i class="fa-solid ${retiro ? 'fa-minus' : 'fa-plus'}"></i>
+          <span id="inv-confirmar-txt">${retiro ? (listo ? `Retirar ${u(cantidadSel)}` : 'Elige el cliente') : `Agregar ${u(cantidadSel)}`}</span>
+        </button>
+      </div>
+      <button type="button" class="inv-cancelar" id="inv-cancelar">Cancelar</button>`;
+    const inp = document.getElementById('inv-qty');
+    const txt = document.getElementById('inv-confirmar-txt');
+    const fijar = (n) => {
+      cantidadSel = Math.max(1, Math.min(999, Math.trunc(Number(n)) || 1));
+      inp.value = cantidadSel;
+      if (listo) txt.textContent = `${retiro ? 'Retirar' : 'Agregar'} ${u(cantidadSel)}`;
+    };
+    document.getElementById('inv-qty-menos').onclick = () => fijar(cantidadSel - 1);
+    document.getElementById('inv-qty-mas').onclick = () => fijar(cantidadSel + 1);
+    inp.onchange = () => fijar(inp.value);
+    document.getElementById('inv-cancelar').onclick = () => { modoAccion = null; cliBox.innerHTML = ''; pintarConfirmar(); };
+    document.getElementById('inv-confirmar').onclick = async (e) => {
+      if (guardando) return;
+      guardando = true; e.currentTarget.disabled = true;
+      try { await handleInventoryChange(retiro ? 'withdrawal' : 'addition', cantidadSel); }
+      finally { guardando = false; pintarConfirmar(); }
+    };
   }
 
   function pintarEntrada() {
@@ -335,6 +375,7 @@ export function renderInventoryTech(dealId = null) {
     document.getElementById('inv-fac-fecha').onchange = (e) => { entrada.fecha = e.target.value; };
     const quitar = document.getElementById('inv-fac-quitar');
     if (quitar) quitar.onclick = () => { entrada.url = ''; entrada.archivo = ''; pintarEntrada(); };
+    pintarConfirmar();
     const pdf = document.getElementById('inv-fac-pdf');
     if (pdf) pdf.onchange = async () => {
       const f = pdf.files && pdf.files[0];
@@ -364,6 +405,7 @@ export function renderInventoryTech(dealId = null) {
           <button type="button" class="inv-cli-cambiar" id="inv-cli-cambiar">Cambiar</button>
         </div>`;
       document.getElementById('inv-cli-cambiar').onclick = () => pintarCliente(true);
+      pintarConfirmar();
       return;
     }
     cliBox.innerHTML = tituloCli + `
@@ -392,17 +434,18 @@ export function renderInventoryTech(dealId = null) {
           clienteSel = { id, nombre: (c && c.nombre) || 'Cliente' };
         }
         pintarCliente();
-        ponerHint('Toca − para retirar 1 unidad para este cliente.');
       });
     };
     q.oninput = pintarRes;
     pintarRes();
+    pintarConfirmar();
     if (abierto) q.focus();
   }
   // Si se entró desde un proyecto, el cliente ya viene elegido y se muestra de una vez
   modoAccion = null;
   entrada = { numero: '', url: '', archivo: '', fecha: '' };
   if (clienteSel) { modoAccion = 'retiro'; pintarCliente(); }
+  else pintarConfirmar();
 
   // ── Historial (solo admin / CEO) ──
   if (verHistorial) {
@@ -549,9 +592,9 @@ export function renderInventoryTech(dealId = null) {
     };
   }
 
-  async function handleInventoryChange(mode = 'withdrawal') {
+  async function handleInventoryChange(mode = 'withdrawal', cantidad = 1) {
     const itemId = document.getElementById('inv-item-select').value;
-    const qty = 1; // 1 click = 1 unidad
+    const qty = Math.max(1, Math.trunc(Number(cantidad)) || 1);
 
     if (!itemId) {
       showToast('Error: Debe seleccionar un artículo primero', 'error');
@@ -650,7 +693,8 @@ export function renderInventoryTech(dealId = null) {
     }
     // ─────────────────────────────────────────────────────────────
 
-    showToast(mode === 'withdrawal' ? `1 unidad retirada · ${clienteSel ? clienteSel.nombre : ''}` : `1 unidad agregada${entrada.numero ? ' · Factura ' + entrada.numero : ''}`, 'success');
+    const uds = `${qty} unidad${qty === 1 ? '' : 'es'}`;
+    showToast(mode === 'withdrawal' ? `${uds} retirada${qty === 1 ? '' : 's'} · ${clienteSel ? clienteSel.nombre : ''}` : `${uds} agregada${qty === 1 ? '' : 's'}${entrada.numero ? ' · Factura ' + entrada.numero : ''}`, 'success');
     
     // Update displayed stock immediately without clearing selection
     renderSelected(item);

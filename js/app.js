@@ -36,7 +36,7 @@ import { renderNewClient }  from './screens/newClient.js';
 import { renderDetail }     from './screens/projectDetail.js?v=12';
 import { renderAcademy }    from './screens/academy.js?v=4';
 import { renderMenu }       from './screens/menu.js?v=5';
-import { renderInventoryTech } from './screens/inventory.js?v=8';
+import { renderInventoryTech } from './screens/inventory.js?v=9';
 import { renderClients } from './screens/clients.js?v=29';
 import { renderCallCenter } from './screens/callCenter.js?v=3';
 import { renderMiCalendario } from './screens/calendar.js?v=9';
