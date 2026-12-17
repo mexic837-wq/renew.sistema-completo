@@ -106,6 +106,7 @@ const CARRO_KEY = 'catalogo_carrito';
 const esSuplemento = (p) => /suplement/i.test(p?.categoria || '');
 const esAgregable = (p) => !!p;
 let carro = (() => { try { return JSON.parse(localStorage.getItem(CARRO_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+let _kitHook = null; // el detalle abierto escucha los cambios del carrito
 let _ctx = { porId: new Map(), priceKey: null, onCambio: () => {}, verSuplementos: () => {} };
 const cantDe = (id) => carro[String(id)] || 0;
 const itemsCarro = () => Object.entries(carro).map(([id, n]) => ({ p: _ctx.porId.get(id), n })).filter(x => x.p && x.n > 0)
@@ -141,10 +142,11 @@ function controlCarro(p, tam = '') {
 }
 
 // La foto "vuela" hasta el botón del carrito
-function volarAlCarrito(desde) {
+function volarAlCarrito(desde, hacia = null, alLlegar = null) {
   const fab = document.getElementById('ctg-fab');
-  if (!fab || !desde) return;
-  const a = desde.getBoundingClientRect(), b = fab.getBoundingClientRect();
+  const meta = hacia || fab;
+  if (!meta || !desde) return;
+  const a = desde.getBoundingClientRect(), b = meta.getBoundingClientRect();
   const src = desde.querySelector('img')?.src;
   const bola = document.createElement('div');
   bola.className = 'ctg-vuelo';
@@ -152,13 +154,19 @@ function volarAlCarrito(desde) {
   const lado = Math.min(a.width, a.height, 140);
   Object.assign(bola.style, { width: lado + 'px', height: lado + 'px', left: (a.left + a.width / 2 - lado / 2) + 'px', top: (a.top + a.height / 2 - lado / 2) + 'px' });
   document.body.appendChild(bola);
-  const dx = (b.left + 26) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+  const bx = hacia ? b.left + b.width / 2 : b.left + 26;
+  const dx = bx - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+  const fin = hacia ? Math.max(.2, Math.min(1, Math.min(b.width, b.height) / lado)) : .12;
   const anim = bola.animate([
     { transform: 'translate(0,0) scale(1)', opacity: 1 },
-    { transform: `translate(${dx * .5}px, ${dy * .5 - 120}px) scale(.55)`, opacity: 1, offset: .55 },
-    { transform: `translate(${dx}px, ${dy}px) scale(.12)`, opacity: .3 }
-  ], { duration: 720, easing: 'cubic-bezier(.5,0,.3,1)' });
-  anim.onfinish = () => { bola.remove(); fab.classList.remove('rebota'); void fab.offsetWidth; fab.classList.add('rebota'); };
+    { transform: `translate(${dx * .5}px, ${dy * .5 - 90}px) scale(${(1 + fin) / 2})`, opacity: 1, offset: .55 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${fin})`, opacity: hacia ? 1 : .3 }
+  ], { duration: hacia ? 650 : 720, easing: 'cubic-bezier(.5,0,.3,1)' });
+  anim.onfinish = () => {
+    bola.remove();
+    if (alLlegar) alLlegar();
+    if (fab) { fab.classList.remove('rebota'); void fab.offsetWidth; fab.classList.add('rebota'); }
+  };
 }
 
 const specsDe = (p) => [['Medida', p.medida], ['Botón', p.boton], ['Color', p.color]].filter(x => x[1]);
@@ -245,6 +253,7 @@ export async function renderCatalogo() {
         });
         pintarFab(ahora > antes);
         refrescarCarrito();
+        _kitHook?.(id, antes, ahora);
       },
       verSuplementos: () => {
         const c = cats.find(x => /suplement/i.test(x));
@@ -374,8 +383,16 @@ function abrirDetalle(lista, idx, priceKey) {
     void det.offsetWidth;
     if (dir) det.classList.add(dir > 0 ? 'entra-der' : 'entra-izq');
     det.innerHTML = `
-      <div class="ctg-det-img">
-        ${prod.foto_url ? `<img data-foto="${esc(prod.foto_url)}" alt="${esc(prod.nombre)}">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
+      <div class="ctg-det-izq">
+        <div class="ctg-det-img">
+          ${prod.foto_url ? `<img data-foto="${esc(prod.foto_url)}" alt="${esc(prod.nombre)}">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
+        </div>
+        ${!esSuplemento(prod) && extras.length ? `
+        <div class="ctg-kit" id="ctg-kit">
+          <div class="ctg-kit-cab"><span><i class="fa-solid fa-plus"></i> Extras del sistema</span><strong id="ctg-kit-total"></strong></div>
+          <div class="ctg-kit-fila" id="ctg-kit-fila"></div>
+          <p class="ctg-kit-vacio" id="ctg-kit-vacio">Toca <b>+</b> en un extra y aparecerá aquí</p>
+        </div>` : ''}
       </div>
       <div class="ctg-det-info">
         ${prod.categoria ? `<span class="ctg-det-cat">${esc(prod.categoria)}</span>` : ''}
@@ -413,6 +430,7 @@ function abrirDetalle(lista, idx, priceKey) {
       </div>`;
 
     aplicarRecortes(det);
+    pintarKit();
     const pos = modal.querySelector('#ctg-pos');
     if (pos) pos.textContent = `${actual + 1} de ${lista.length}`;
 
@@ -437,12 +455,50 @@ function abrirDetalle(lista, idx, priceKey) {
     }
   }
 
+  // Extras agregados: aparecen debajo de la foto del sistema, uno por uno
+  function pintarKit(nuevoId = null) {
+    const fila = det.querySelector('#ctg-kit-fila');
+    if (!fila) return;
+    const prod = lista[actual];
+    const extrasEnCarro = itemsCarro().filter(x => esSuplemento(x.p));
+    const ids = new Set(extrasEnCarro.map(x => String(x.p.id)));
+    fila.querySelectorAll('.ctg-kit-item').forEach(el => {
+      if (!ids.has(el.dataset.kit) && !el.classList.contains('sale')) { el.classList.add('sale'); setTimeout(() => el.remove(), 300); }
+    });
+    extrasEnCarro.forEach(({ p, n }) => {
+      const id = String(p.id);
+      let el = fila.querySelector(`.ctg-kit-item[data-kit="${CSS.escape(id)}"]:not(.sale)`);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'ctg-kit-item' + (id === nuevoId ? ' espera' : ' llega');
+        el.dataset.kit = id;
+        el.title = p.nombre;
+        el.innerHTML = `<span class="ctg-kit-img">${p.foto_url ? `<img data-foto="${esc(p.foto_url)}" alt="">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}</span><b class="ctg-kit-n"></b><small>${esc(p.nombre)}</small>`;
+        fila.appendChild(el);
+        aplicarRecortes(el);
+      }
+      const nEl = el.querySelector('.ctg-kit-n');
+      if (nEl.textContent !== '×' + n) {
+        nEl.textContent = '×' + n;
+        nEl.classList.toggle('uno', n === 1);
+        if (nEl.dataset.listo) { nEl.classList.remove('pulso'); void nEl.offsetWidth; nEl.classList.add('pulso'); }
+        nEl.dataset.listo = '1';
+      }
+    });
+    det.querySelector('#ctg-kit').classList.toggle('con-items', extrasEnCarro.length > 0);
+    const totalExtras = extrasEnCarro.reduce((t, x) => t + (Number(precioDe(x.p, priceKey)) || 0) * x.n, 0);
+    const tot = det.querySelector('#ctg-kit-total');
+    tot.textContent = extrasEnCarro.length ? `Sistema + extras: ${formatPrice((Number(precioDe(prod, priceKey)) || 0) + totalExtras)}` : '';
+  }
+  _kitHook = (id, antes, ahora) => pintarKit(antes === 0 && ahora > 0 ? id : null);
+
   const ir = (d) => {
     if (lista.length < 2) return;
     actual = (actual + d + lista.length) % lista.length;
     pintar(d);
   };
   const cerrar = () => {
+    _kitHook = null;
     document.removeEventListener('keydown', onKey);
     document.body.classList.remove('ctg-bloqueo');
     modal.classList.add('saliendo');
@@ -466,7 +522,22 @@ function abrirDetalle(lista, idx, priceKey) {
       // Al sumar el primer extra, el sistema que se está viendo entra al carrito
       const sistema = lista[actual];
       if (act.dataset.act === 'mas' && !esSuplemento(sistema) && !cantDe(sistema.id)) setCant(sistema.id, 1);
-      accionCarro(act, act.closest('.ctg-extra')?.querySelector('.ctg-extra-img') || det.querySelector('.ctg-det-img'));
+      const origen = act.closest('.ctg-extra')?.querySelector('.ctg-extra-img');
+      // Primer clic en un extra: su foto vuela hasta debajo de la foto del sistema
+      if (act.dataset.act === 'mas' && origen && !cantDe(act.dataset.id) && det.querySelector('#ctg-kit')) {
+        setCant(act.dataset.id, 1);
+        const destino = det.querySelector(`.ctg-kit-item[data-kit="${CSS.escape(act.dataset.id)}"]`);
+        if (destino) {
+          const fila = destino.parentElement; fila.scrollLeft = fila.scrollWidth;
+          const aterrizar = () => { destino.classList.remove('espera'); destino.classList.add('llega'); };
+          // Si la fila de extras no se ve (celular, más abajo en la lista), aparece sin vuelo
+          const r = destino.getBoundingClientRect(), hoja = modal.querySelector('.ctg-sheet').getBoundingClientRect();
+          if (r.top >= hoja.top && r.bottom <= hoja.bottom) volarAlCarrito(origen, destino.querySelector('.ctg-kit-img'), aterrizar);
+          else aterrizar();
+        }
+        return;
+      }
+      accionCarro(act, origen || det.querySelector('.ctg-det-img'));
     }
   });
 
