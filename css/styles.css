@@ -2728,3 +2728,20 @@ body.is-callcenter #nav-btn-nuevo-cliente {
   .inv-items { max-height: 360px; }
   .inv-toolbar-izq { gap: 6px 14px; }
 }
+
+/* Inventario: entrada de material con factura opcional */
+.inv-cli { margin-top: 14px; }
+.inv-cli:empty { display: none; }
+.inv-mini-label em { font-style: normal; font-weight: 700; letter-spacing: .04em; text-transform: none; color: var(--text-muted); opacity: .8; margin-left: 4px; }
+.inv-entrada { display: flex; flex-direction: column; gap: 8px; }
+.inv-fac-file { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--surface-alt); color: var(--text-secondary); font-size: .85rem; font-weight: 600; cursor: pointer; }
+.inv-fac-file:hover { border-color: var(--primary); color: var(--text-primary); }
+.inv-fac-file.is-ok { border-style: solid; border-color: color-mix(in srgb, var(--primary) 45%, transparent); background: color-mix(in srgb, var(--primary) 8%, transparent); cursor: default; }
+.inv-fac-file.is-ok i.fa-file-pdf { color: #ef4444; }
+.inv-fac-file a { flex: 1; min-width: 0; color: var(--text-primary); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-fac-file button { border: none; background: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; }
+.inv-fac-fecha { display: flex; align-items: center; gap: 10px; padding: 0 0 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); }
+.inv-fac-fecha span { font-size: .8rem; font-weight: 700; color: var(--text-muted); }
+.inv-fac-fecha input { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text-primary); font-family: inherit; font-size: .9rem; padding: 11px 14px 11px 0; color-scheme: light dark; }
+.inv-fac-fecha input:focus { outline: none; }
+.inv-hist-main small a { color: var(--primary-dark); font-weight: 700; }

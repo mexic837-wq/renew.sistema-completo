@@ -5036,7 +5036,7 @@ window.renderView = async function renderView() {
         if (isUngroupable) {
             finalHistoryItems.push({
                 isGroup: false,
-                cliente: h.cliente_nombre || 'SIN CLIENTE',
+                cliente: h.cliente_nombre || ((Number(h.cantidad_retirada) || 0) < 0 ? (h.factura_numero ? 'FACTURA ' + h.factura_numero : 'ENTRADA') : 'SIN CLIENTE'),
                 tecnico: h.tecnico_nombre,
                 fecha: h.fecha,
                 item_nombre: h.item_nombre,

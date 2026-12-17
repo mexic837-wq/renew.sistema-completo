@@ -2,7 +2,7 @@
    RENEW SOLAR – screens/inventory.js
    Drill-down Inventory Form for Techs
    ============================================================ */
-import { getInventario, inventarioWaterDeSede, moverStock, saveInventario, getHistorialInventario, saveHistorialInventario, getDB, saveDB, saveGranular, syncKanbanActivity } from '../api.js';
+import { getInventario, inventarioWaterDeSede, moverStock, saveInventario, getHistorialInventario, saveHistorialInventario, getDB, saveDB, saveGranular, syncKanbanActivity, uploadFile } from '../api.js';
 import { encabezado } from '../components/encabezado.js';
 import { showToast } from '../components/toast.js';
 import { navigate, getCurrentUser } from '../app.js';
@@ -12,6 +12,8 @@ let selectedEcosistema = null;
 let vistaStock = false; // "Stock disponible": solo productos con stock, de mayor a menor
 let currentDealId = null;
 let clienteSel = null; // { id, nombre } del cliente para el que se usa el material; id '__interno' = uso interno
+let modoAccion = null;  // 'retiro' (−) o 'entrada' (+): decide qué campos se muestran en el panel
+let entrada = { numero: '', url: '', archivo: '', fecha: '' }; // factura opcional de la entrada de material
 
 const SEDES = [
   { id: 'orlando',  nombre: 'Orlando',    estado: 'Florida' },
@@ -168,13 +170,12 @@ export function renderInventoryTech(dealId = null) {
               <p id="inv-trigger-placeholder" class="inv-empty"><i class="fa-solid fa-hand-pointer"></i>Elija un artículo de la lista</p>
             </div>
             <input type="hidden" id="inv-item-select" value="">
-            <p class="inv-mini-label" style="margin-top:16px;">¿Para qué cliente?</p>
             <div id="inv-cli" class="inv-cli"></div>
             <div class="inv-actions">
               <button id="btn-sub-stock-inv" class="inv-round inv-minus" aria-label="Retirar 1 unidad"><i class="fa-solid fa-minus"></i></button>
               ${isAdmin ? `<button id="btn-add-stock-inv" class="inv-round inv-plus" aria-label="Agregar 1 unidad"><i class="fa-solid fa-plus"></i></button>` : ''}
             </div>
-            <p class="inv-hint">Cada toque ${isAdmin ? 'retira o agrega' : 'retira'} 1 unidad.</p>
+            <p class="inv-hint" id="inv-hint">${isAdmin ? 'Toca − para retirar o + para agregar material.' : 'Toca − para retirar material.'}</p>
           </div>
         </div>
       </div>
@@ -251,7 +252,7 @@ export function renderInventoryTech(dealId = null) {
     btnSubStock.addEventListener('click', () => {
         btnSubStock.style.transform = 'scale(0.9)';
         setTimeout(() => btnSubStock.style.transform = 'scale(1)', 150);
-        handleInventoryChange('withdrawal');
+        tocarMenos();
     });
   }
 
@@ -260,7 +261,7 @@ export function renderInventoryTech(dealId = null) {
     btnAddStock.addEventListener('click', () => {
         btnAddStock.style.transform = 'scale(0.9)';
         setTimeout(() => btnAddStock.style.transform = 'scale(1)', 150);
-        handleInventoryChange('addition');
+        tocarMas();
     });
   }
 
@@ -287,11 +288,76 @@ export function renderInventoryTech(dealId = null) {
 
   // ── Selector de cliente ──
   const cliBox = document.getElementById('inv-cli');
+  const ponerHint = (t) => { const h = document.getElementById('inv-hint'); if (h) h.textContent = t; };
+  const hoyISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+  // − : pide el cliente (obligatorio). Si ya hay cliente, retira de una vez.
+  function tocarMenos() {
+    if (modoAccion !== 'retiro') { modoAccion = 'retiro'; pintarCliente(!clienteSel); }
+    if (!clienteSel) { ponerHint('Elige el cliente y vuelve a tocar − para retirar.'); pintarCliente(true); return; }
+    ponerHint('Cada toque retira 1 unidad para este cliente.');
+    handleInventoryChange('withdrawal');
+  }
+  // + : muestra factura y fecha (opcionales); el siguiente toque agrega
+  function tocarMas() {
+    if (modoAccion !== 'entrada') {
+      modoAccion = 'entrada';
+      if (!entrada.fecha) entrada.fecha = hoyISO();
+      pintarEntrada();
+      ponerHint('Factura y fecha son opcionales. Toca + para agregar 1 unidad.');
+      return;
+    }
+    handleInventoryChange('addition');
+  }
+
+  function pintarEntrada() {
+    if (!cliBox) return;
+    cliBox.innerHTML = `
+      <p class="inv-mini-label">Entrada de material <em>opcional</em></p>
+      <div class="inv-entrada">
+        <div class="inv-search" style="margin:0;">
+          <i class="fa-solid fa-file-invoice"></i>
+          <input id="inv-fac-num" type="text" placeholder="Número de factura" value="${escHtml(entrada.numero)}" autocomplete="off">
+        </div>
+        ${entrada.url ? `
+        <div class="inv-fac-file is-ok">
+          <i class="fa-solid fa-file-pdf"></i>
+          <a href="${escHtml(entrada.url)}" target="_blank" rel="noopener">${escHtml(entrada.archivo || 'Factura adjunta')}</a>
+          <button type="button" id="inv-fac-quitar" aria-label="Quitar archivo"><i class="fa-solid fa-xmark"></i></button>
+        </div>` : `
+        <label class="inv-fac-file" id="inv-fac-label">
+          <input id="inv-fac-pdf" type="file" accept="application/pdf,image/*" hidden>
+          <i class="fa-solid fa-paperclip"></i><span>Adjuntar factura (PDF o foto)</span>
+        </label>`}
+        <label class="inv-fac-fecha"><span>Fecha</span><input id="inv-fac-fecha" type="date" value="${escHtml(entrada.fecha)}"></label>
+      </div>`;
+    document.getElementById('inv-fac-num').oninput = (e) => { entrada.numero = e.target.value.trim(); };
+    document.getElementById('inv-fac-fecha').onchange = (e) => { entrada.fecha = e.target.value; };
+    const quitar = document.getElementById('inv-fac-quitar');
+    if (quitar) quitar.onclick = () => { entrada.url = ''; entrada.archivo = ''; pintarEntrada(); };
+    const pdf = document.getElementById('inv-fac-pdf');
+    if (pdf) pdf.onchange = async () => {
+      const f = pdf.files && pdf.files[0];
+      if (!f) return;
+      const lbl = document.getElementById('inv-fac-label');
+      if (lbl) lbl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Subiendo…</span>';
+      try {
+        const url = await uploadFile(f, 'inventario-facturas');
+        if (!url) throw new Error('sin url');
+        entrada.url = url; entrada.archivo = f.name;
+      } catch (e) {
+        showToast('No se pudo subir la factura', 'error');
+      }
+      if (modoAccion === 'entrada') pintarEntrada();
+    };
+  }
+
   function pintarCliente(abierto = false) {
     if (!cliBox) return;
+    const tituloCli = '<p class="inv-mini-label">¿Para qué cliente? <em>obligatorio</em></p>';
     if (clienteSel && !abierto) {
       const interno = clienteSel.id === '__interno';
-      cliBox.innerHTML = `
+      cliBox.innerHTML = tituloCli + `
         <div class="inv-cli-sel${interno ? ' is-interno' : ''}">
           <span class="inv-cli-ico"><i class="fa-solid ${interno ? 'fa-warehouse' : 'fa-user'}"></i></span>
           <span class="inv-cli-nom">${escHtml(clienteSel.nombre)}</span>
@@ -300,7 +366,7 @@ export function renderInventoryTech(dealId = null) {
       document.getElementById('inv-cli-cambiar').onclick = () => pintarCliente(true);
       return;
     }
-    cliBox.innerHTML = `
+    cliBox.innerHTML = tituloCli + `
       <div class="inv-search" style="margin:0;">
         <i class="fa-solid fa-magnifying-glass"></i>
         <input id="inv-cli-q" type="text" placeholder="Buscar cliente por nombre o teléfono..." autocomplete="off">
@@ -326,13 +392,17 @@ export function renderInventoryTech(dealId = null) {
           clienteSel = { id, nombre: (c && c.nombre) || 'Cliente' };
         }
         pintarCliente();
+        ponerHint('Toca − para retirar 1 unidad para este cliente.');
       });
     };
     q.oninput = pintarRes;
     pintarRes();
     if (abierto) q.focus();
   }
-  pintarCliente();
+  // Si se entró desde un proyecto, el cliente ya viene elegido y se muestra de una vez
+  modoAccion = null;
+  entrada = { numero: '', url: '', archivo: '', fecha: '' };
+  if (clienteSel) { modoAccion = 'retiro'; pintarCliente(); }
 
   // ── Historial (solo admin / CEO) ──
   if (verHistorial) {
@@ -355,7 +425,9 @@ export function renderInventoryTech(dealId = null) {
           <span class="inv-hist-qty ${sale ? 'is-out' : 'is-in'}">${sale ? '−' : '+'}${Math.abs(n)}</span>
           <div class="inv-hist-main">
             <b>${escHtml(h.item_nombre || 'Artículo')}</b>
-            <small><i class="fa-solid fa-user"></i> ${escHtml(h.cliente_nombre || (sale ? 'Sin cliente' : 'Surtido de inventario'))}</small>
+            ${sale || !(h.factura_numero || h.factura_url || h.fecha_factura)
+              ? `<small><i class="fa-solid fa-user"></i> ${escHtml(h.cliente_nombre || (sale ? 'Sin cliente' : 'Entrada de material'))}</small>`
+              : `<small><i class="fa-solid fa-file-invoice"></i> ${h.factura_numero ? 'Factura ' + escHtml(h.factura_numero) : 'Factura'}${h.fecha_factura ? ' · ' + escHtml(String(h.fecha_factura).slice(0, 10).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$2/$3/$1')) : ''}${h.factura_url ? ` · <a href="${escHtml(h.factura_url)}" target="_blank" rel="noopener">Ver archivo</a>` : ''}</small>`}
           </div>
           <div class="inv-hist-meta">
             <span>${escHtml(h.tecnico_nombre || '-')}</span>
@@ -543,6 +615,12 @@ export function renderInventoryTech(dealId = null) {
       // Se agrega primero al historial local para que saveGranular lo fusione consigo mismo
       historial.unshift(newEntry);
       if (historial.length > 500) historial.length = 500;
+      if (mode !== 'withdrawal') {
+        // Datos opcionales de la factura de la entrada
+        if (entrada.numero) newEntry.factura_numero = entrada.numero;
+        if (entrada.url) newEntry.factura_url = entrada.url;
+        if (entrada.fecha) newEntry.fecha_factura = entrada.fecha;
+      }
       const { tecnico_id, ...histRecord } = newEntry;
       try {
         await saveGranular('historial_inventario', [histRecord]);
@@ -572,7 +650,7 @@ export function renderInventoryTech(dealId = null) {
     }
     // ─────────────────────────────────────────────────────────────
 
-    showToast(mode === 'withdrawal' ? `1 unidad retirada · ${clienteSel ? clienteSel.nombre : ''}` : '1 unidad agregada', 'success');
+    showToast(mode === 'withdrawal' ? `1 unidad retirada · ${clienteSel ? clienteSel.nombre : ''}` : `1 unidad agregada${entrada.numero ? ' · Factura ' + entrada.numero : ''}`, 'success');
     
     // Update displayed stock immediately without clearing selection
     renderSelected(item);
