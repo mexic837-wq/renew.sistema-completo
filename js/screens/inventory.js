@@ -99,13 +99,14 @@ export function renderInventoryTech(dealId = null) {
       </button>`).join('');
 
   screen.innerHTML = `
-    ${encabezado({ titulo: 'Inventario', subtitulo: 'Registro de uso técnico', icono: 'fa-box', color: '#f97316', idAtras: 'btn-inventory-back' })}
-    <div class="inv-wrap">
-      ${verHistorial ? `
+    ${encabezado({ titulo: 'Inventario', subtitulo: 'Registro de uso técnico', icono: 'fa-box', color: '#f97316', idAtras: 'btn-inventory-back',
+      derecha: verHistorial ? `
       <div class="inv-tabs" id="inv-tabs">
         <button type="button" class="inv-tab active" data-tab="retiro"><i class="fa-solid fa-box-open"></i> Retirar material</button>
         <button type="button" class="inv-tab" data-tab="historial"><i class="fa-solid fa-clock-rotate-left"></i> Historial</button>
-      </div>
+      </div>` : '' })}
+    <div class="inv-wrap">
+      ${verHistorial ? `
       <div id="inv-historial" class="inv-hist" style="display:none;">
         <div class="inv-hist-filtros">
           <div class="inv-search" style="margin:0;flex:1;min-width:200px;">
@@ -141,11 +142,15 @@ export function renderInventoryTech(dealId = null) {
       </div>
 
       <div id="inv-step-3" class="inv-step" style="display:none;">
-        <button id="btn-back-2" class="inv-link"><i class="fa-solid fa-arrow-left"></i> Volver a ecosistemas</button>
-        <p class="inv-label" id="form-title">Retiro de material</p>
-        <div class="inv-vista" id="inv-vista">
-          <button type="button" class="inv-vista-btn active" data-vista="todos"><i class="fa-solid fa-list"></i> Todos los productos</button>
-          <button type="button" class="inv-vista-btn" data-vista="stock"><i class="fa-solid fa-boxes-stacked"></i> Stock disponible</button>
+        <div class="inv-toolbar">
+          <div class="inv-toolbar-izq">
+            <button id="btn-back-2" class="inv-link"><i class="fa-solid fa-arrow-left"></i> Volver a ecosistemas</button>
+            <p class="inv-label" id="form-title">Retiro de material</p>
+          </div>
+          <div class="inv-vista" id="inv-vista">
+            <button type="button" class="inv-vista-btn active" data-vista="todos"><i class="fa-solid fa-list"></i> Todos los productos</button>
+            <button type="button" class="inv-vista-btn" data-vista="stock"><i class="fa-solid fa-boxes-stacked"></i> Stock disponible</button>
+          </div>
         </div>
 
         <div class="inv-work">

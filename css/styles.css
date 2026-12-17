@@ -2707,3 +2707,24 @@ body.is-callcenter #nav-btn-nuevo-cliente {
 .inv-wrap { width: 100%; }
 .inv-work > .inv-panel { min-width: 0; }
 .inv-cli-res { height: 210px; }
+
+/* Inventario compacto: menos scroll */
+.inv-tabs { margin: 0; }
+.inv-crumbs { margin-bottom: 14px; padding: 8px 14px; }
+.inv-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.inv-toolbar-izq { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; min-width: 0; }
+.inv-toolbar .inv-link, .inv-toolbar .inv-label, .inv-toolbar .inv-vista { margin: 0; }
+.inv-toolbar .inv-vista-btn { padding: 7px 14px; }
+.inv-work .inv-panel { padding: 14px; }
+.inv-items { max-height: max(320px, calc(100vh - 330px)); gap: 8px; }
+.inv-item { padding: 10px 12px; gap: 2px; }
+.inv-item-foot { margin-top: 2px; }
+.inv-selected { min-height: 84px; padding: 12px 14px; }
+.inv-sel-stock { margin-top: 2px; }
+.inv-actions { margin: 16px 0 4px; }
+.inv-round { width: 64px; height: 64px; font-size: 1.5rem; }
+.inv-cli-res { height: 180px; }
+@media (max-width: 860px) {
+  .inv-items { max-height: 360px; }
+  .inv-toolbar-izq { gap: 6px 14px; }
+}
