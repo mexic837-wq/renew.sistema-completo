@@ -155,3 +155,14 @@ body.ctg-bloqueo { overflow: hidden; }
 .ctg-det-img img { width: 86%; height: 340px; max-width: none; max-height: none; object-fit: contain; filter: none; }
 @media (max-width: 700px) { .ctg-det-img img { height: 230px; } }
 .ctg-precio-campo input { padding-right: 52px; }
+
+/* Escritorio: banner compacto (buscador al lado) para que la 1.ª fila entre completa */
+@media (min-width: 900px) {
+  .ctg-hero { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 22px 30px 30px; }
+  .ctg-hero-txt { flex: 1 1 auto; min-width: 0; }
+  .ctg-hero-burbujas { position: absolute; inset: 0; pointer-events: none; }
+  .ctg-hero h2 { margin: 8px 0 4px; font-size: clamp(1.4rem, 2.4vw, 2rem); }
+  .ctg-buscar { flex: 0 1 420px; margin-top: 0; }
+  .ctg-cats-wrap { padding: 12px 20px 8px; }
+  .ctg-card-img { height: 180px; }
+}
