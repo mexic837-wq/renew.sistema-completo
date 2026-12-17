@@ -99,6 +99,57 @@ function aplicarRecortes(raiz) {
   });
 }
 
+// ── Carrito de suplementos ──
+// El vendedor arma un pedido de suplementos para el cliente (como un carrito de
+// mercado). Se guarda en este navegador y se puede compartir por WhatsApp.
+const CARRO_KEY = 'catalogo_carrito';
+const esAgregable = (p) => /suplement/i.test(p?.categoria || '');
+let carro = (() => { try { return JSON.parse(localStorage.getItem(CARRO_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+let _ctx = { porId: new Map(), priceKey: null, onCambio: () => {}, verSuplementos: () => {} };
+const cantDe = (id) => carro[String(id)] || 0;
+const itemsCarro = () => Object.entries(carro).map(([id, n]) => ({ p: _ctx.porId.get(id), n })).filter(x => x.p && x.n > 0);
+const totalCarro = () => itemsCarro().reduce((t, x) => t + (Number(precioDe(x.p, _ctx.priceKey)) || 0) * x.n, 0);
+const unidadesCarro = () => itemsCarro().reduce((t, x) => t + x.n, 0);
+function setCant(id, n) {
+  id = String(id);
+  const antes = cantDe(id);
+  if (n <= 0) delete carro[id]; else carro[id] = Math.min(99, n);
+  localStorage.setItem(CARRO_KEY, JSON.stringify(carro));
+  _ctx.onCambio(id, antes, cantDe(id));
+}
+
+// HTML del control de una tarjeta / detalle: botón "Agregar" o − n +
+function controlCarro(p, grande = false) {
+  const n = cantDe(p.id);
+  if (!n) return `<span class="ctg-add${grande ? ' is-grande' : ''}" role="button" tabindex="0" data-act="mas" data-id="${esc(p.id)}"><i class="fa-solid fa-cart-plus"></i> ${grande ? 'Agregar al carrito' : 'Agregar'}</span>`;
+  return `<span class="ctg-step${grande ? ' is-grande' : ''}" data-id="${esc(p.id)}">
+    <span role="button" tabindex="0" data-act="menos" data-id="${esc(p.id)}" aria-label="Quitar uno"><i class="fa-solid ${n === 1 ? 'fa-trash-can' : 'fa-minus'}"></i></span>
+    <b>${n}</b>
+    <span role="button" tabindex="0" data-act="mas" data-id="${esc(p.id)}" aria-label="Agregar uno"><i class="fa-solid fa-plus"></i></span>
+  </span>`;
+}
+
+// La foto "vuela" hasta el botón del carrito
+function volarAlCarrito(desde) {
+  const fab = document.getElementById('ctg-fab');
+  if (!fab || !desde) return;
+  const a = desde.getBoundingClientRect(), b = fab.getBoundingClientRect();
+  const src = desde.querySelector('img')?.src;
+  const bola = document.createElement('div');
+  bola.className = 'ctg-vuelo';
+  if (src) bola.style.backgroundImage = `url("${src}")`; else bola.innerHTML = '<i class="fa-solid fa-droplet"></i>';
+  const lado = Math.min(a.width, a.height, 140);
+  Object.assign(bola.style, { width: lado + 'px', height: lado + 'px', left: (a.left + a.width / 2 - lado / 2) + 'px', top: (a.top + a.height / 2 - lado / 2) + 'px' });
+  document.body.appendChild(bola);
+  const dx = (b.left + 26) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+  const anim = bola.animate([
+    { transform: 'translate(0,0) scale(1)', opacity: 1 },
+    { transform: `translate(${dx * .5}px, ${dy * .5 - 120}px) scale(.55)`, opacity: 1, offset: .55 },
+    { transform: `translate(${dx}px, ${dy}px) scale(.12)`, opacity: .3 }
+  ], { duration: 720, easing: 'cubic-bezier(.5,0,.3,1)' });
+  anim.onfinish = () => { bola.remove(); fab.classList.remove('rebota'); void fab.offsetWidth; fab.classList.add('rebota'); };
+}
+
 const specsDe = (p) => [['Medida', p.medida], ['Botón', p.boton], ['Color', p.color]].filter(x => x[1]);
 
 export async function renderCatalogo() {
@@ -160,7 +211,9 @@ export async function renderCatalogo() {
       <div id="catalogo-grid" class="ctg-grid">
         ${[1, 2, 3, 4, 5, 6].map(() => '<div class="ctg-skel"></div>').join('')}
       </div>
+
     </div>`;
+  montarFab(screen);
 
   document.getElementById('btn-catalogo-back')?.addEventListener('click', () => navigate('menu'));
 
@@ -171,6 +224,26 @@ export async function renderCatalogo() {
     const btnLimpiar = document.getElementById('ctg-limpiar');
     const catTabs = document.getElementById('catalogo-category-tabs');
     document.getElementById('ctg-hero-sub').textContent = `${allProducts.length} producto${allProducts.length === 1 ? '' : 's'} · Sistemas de filtración y tratamiento de agua`;
+
+    _ctx = {
+      porId: new Map(allProducts.map(p => [String(p.id), p])),
+      priceKey: activePriceKey,
+      onCambio: (id, antes, ahora) => {
+        document.querySelectorAll(`.ctg-ctrl[data-ctrl="${CSS.escape(id)}"]`).forEach(el => {
+          el.innerHTML = controlCarro(_ctx.porId.get(id), el.classList.contains('is-grande'));
+        });
+        pintarFab(ahora > antes);
+        refrescarCarrito();
+      },
+      verSuplementos: () => {
+        const c = cats.find(x => /suplement/i.test(x));
+        if (c) { activeCategory = c; renderCatTabs(); renderCards(''); searchInput.value = ''; btnLimpiar.hidden = true; }
+      }
+    };
+    // Carritos viejos: quitar productos que ya no existen
+    Object.keys(carro).forEach(id => { if (!_ctx.porId.has(id)) delete carro[id]; });
+    document.getElementById('ctg-fab').addEventListener('click', abrirCarrito);
+    pintarFab(false);
 
     const cats = ['Todos', ...new Set(allProducts.map(p => p.categoria).filter(Boolean))];
     let activeCategory = 'Todos';
@@ -214,16 +287,29 @@ export async function renderCatalogo() {
             <span class="ctg-card-meta">${esc(p.codigo || '')}${specsDe(p).length ? ' · ' + specsDe(p).map(s => esc(s[1])).join(' · ') : ''}</span>
             <span class="ctg-card-pie">
               <span class="ctg-card-precio" id="card-price-${esc(p.id)}">${formatPrice(precioDe(p, activePriceKey))}</span>
-              <span class="ctg-card-ver">Ver <i class="fa-solid fa-arrow-right"></i></span>
+              ${esAgregable(p) ? `<span class="ctg-ctrl" data-ctrl="${esc(p.id)}">${controlCarro(p)}</span>` : '<span class="ctg-card-ver">Ver <i class="fa-solid fa-arrow-right"></i></span>'}
             </span>
           </span>
         </button>`).join('');
 
       aplicarRecortes(grid);
-      grid.querySelectorAll('.ctg-card').forEach(card => card.addEventListener('click', () => {
-        abrirDetalle(visibles, Number(card.dataset.idx), activePriceKey);
-      }));
     }
+
+    // Un solo manejador: botones del carrito o abrir el detalle
+    grid.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]');
+      const card = e.target.closest('.ctg-card');
+      if (act) {
+        e.stopPropagation();
+        accionCarro(act, card?.querySelector('.ctg-card-img'));
+        return;
+      }
+      if (card) abrirDetalle(visibles, Number(card.dataset.idx), activePriceKey);
+    });
+    grid.addEventListener('keydown', (e) => {
+      const act = e.target.closest?.('[data-act]');
+      if (act && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); accionCarro(act, act.closest('.ctg-card')?.querySelector('.ctg-card-img')); }
+    });
 
     renderCatTabs();
     renderCards();
@@ -300,6 +386,8 @@ function abrirDetalle(lista, idx, priceKey) {
           ${prod.unidad ? `<small class="ctg-precio-uni">precio por ${esc(prod.unidad)}</small>` : ''}
         </div>
 
+        ${esAgregable(prod) ? `<div class="ctg-det-carro"><span class="ctg-ctrl is-grande" data-ctrl="${esc(prod.id)}">${controlCarro(prod, true)}</span></div>` : ''}
+
         ${prod.pdf_url ? `<a class="ctg-pdf" href="${esc(prod.pdf_url)}" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i> Ficha técnica (PDF)</a>` : ''}
       </div>`;
 
@@ -322,6 +410,7 @@ function abrirDetalle(lista, idx, priceKey) {
           localStorage.setItem('catalogo_custom_prices', JSON.stringify(cp));
           const cardPriceEl = document.getElementById(`card-price-${prod.id}`);
           if (cardPriceEl) cardPriceEl.textContent = formatPrice(val);
+          pintarFab(false); refrescarCarrito();
         }
       });
     }
@@ -339,6 +428,7 @@ function abrirDetalle(lista, idx, priceKey) {
     setTimeout(() => modal.remove(), 220);
   };
   const onKey = (e) => {
+    if (document.getElementById('ctg-cart')) return; // el carrito abierto maneja sus teclas
     if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Escape') cerrar(); return; }
     if (e.key === 'Escape') cerrar();
     else if (e.key === 'ArrowRight') ir(1);
@@ -348,7 +438,11 @@ function abrirDetalle(lista, idx, priceKey) {
   modal.querySelector('#ctg-prev')?.addEventListener('click', () => ir(-1));
   modal.querySelector('#ctg-next')?.addEventListener('click', () => ir(1));
   modal.querySelector('#btn-close-catalogo-modal').addEventListener('click', cerrar);
-  modal.addEventListener('click', e => { if (e.target === modal) cerrar(); });
+  modal.addEventListener('click', e => {
+    if (e.target === modal) return cerrar();
+    const act = e.target.closest('[data-act]');
+    if (act) accionCarro(act, det.querySelector('.ctg-det-img'));
+  });
 
   // Deslizar a los lados sobre la foto para cambiar de producto
   let x0 = null, y0 = null;
@@ -364,4 +458,174 @@ function abrirDetalle(lista, idx, priceKey) {
   }, { passive: true });
 
   pintar(0);
+}
+
+
+// El botón flotante vive en <body> (la pantalla tiene transform y lo "encerraría")
+// y solo se ve mientras la pantalla del catálogo está activa.
+let _fabObs = null;
+function montarFab(screen) {
+  document.getElementById('ctg-fab')?.remove();
+  const fab = document.createElement('button');
+  fab.type = 'button'; fab.className = 'ctg-fab'; fab.id = 'ctg-fab'; fab.setAttribute('aria-label', 'Ver carrito');
+  fab.innerHTML = `
+    <span class="ctg-fab-ic"><i class="fa-solid fa-cart-shopping"></i><b id="ctg-fab-n">0</b></span>
+    <span class="ctg-fab-txt"><small>Mi carrito</small><strong id="ctg-fab-total">$0.00</strong></span>
+    <i class="fa-solid fa-chevron-up ctg-fab-flecha"></i>`;
+  document.body.appendChild(fab);
+  const sync = () => fab.classList.toggle('fuera', !screen.classList.contains('active') || getComputedStyle(screen).display === 'none');
+  _fabObs?.disconnect();
+  _fabObs = new MutationObserver(sync);
+  _fabObs.observe(screen, { attributes: true, attributeFilter: ['class', 'style'] });
+  sync();
+}
+
+// ── Acciones de los botones + / − ──
+function accionCarro(el, origen) {
+  const id = el.dataset.id;
+  const n = cantDe(id);
+  if (el.dataset.act === 'mas') {
+    setCant(id, n + 1);
+    if (n === 0 && origen) volarAlCarrito(origen);
+    else { const fab = document.getElementById('ctg-fab'); fab?.classList.remove('rebota'); void fab?.offsetWidth; fab?.classList.add('rebota'); }
+  } else if (el.dataset.act === 'menos') setCant(id, n - 1);
+  else if (el.dataset.act === 'quitar') setCant(id, 0);
+}
+
+// Botón flotante con el número de artículos y el total
+function pintarFab(animarNumero) {
+  const fab = document.getElementById('ctg-fab');
+  if (!fab) return;
+  const u = unidadesCarro();
+  fab.classList.toggle('show', u > 0);
+  const nEl = document.getElementById('ctg-fab-n');
+  nEl.textContent = u;
+  if (animarNumero) { nEl.classList.remove('pulso'); void nEl.offsetWidth; nEl.classList.add('pulso'); }
+  document.getElementById('ctg-fab-total').textContent = formatPrice(totalCarro());
+}
+
+// ── Panel del carrito (lateral en computadora, hoja inferior en celular) ──
+function abrirCarrito() {
+  if (document.getElementById('ctg-cart')) return;
+  const el = document.createElement('div');
+  el.id = 'ctg-cart';
+  el.className = 'ctg-cart';
+  el.innerHTML = `
+    <aside class="ctg-cart-panel" role="dialog" aria-modal="true" aria-label="Carrito">
+      <span class="ctg-sheet-asa" aria-hidden="true"></span>
+      <header class="ctg-cart-head">
+        <span class="ctg-cart-ic"><i class="fa-solid fa-cart-shopping"></i></span>
+        <div><h3>Mi carrito</h3><p id="ctg-cart-sub"></p></div>
+        <button type="button" class="ctg-x ctg-cart-x" aria-label="Cerrar"><i class="fas fa-times"></i></button>
+      </header>
+      <div class="ctg-cart-body" id="ctg-cart-body"></div>
+      <footer class="ctg-cart-foot" id="ctg-cart-foot"></footer>
+    </aside>`;
+  document.body.appendChild(el);
+  document.body.classList.add('ctg-bloqueo');
+
+  const cerrar = () => {
+    document.removeEventListener('keydown', onKey, true);
+    el.classList.add('saliendo');
+    setTimeout(() => {
+      el.remove();
+      if (!document.getElementById('modal-catalogo-detail')) document.body.classList.remove('ctg-bloqueo');
+    }, 280);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); cerrar(); } };
+  document.addEventListener('keydown', onKey, true);
+  el.addEventListener('click', (e) => {
+    if (e.target === el || e.target.closest('.ctg-cart-x')) return cerrar();
+    const act = e.target.closest('[data-act]');
+    if (act) {
+      if (act.dataset.act === 'quitar') {
+        const fila = act.closest('.ctg-ci');
+        if (fila) { fila.classList.add('sale'); setTimeout(() => setCant(act.dataset.id, 0), 260); }
+        return;
+      }
+      if (act.dataset.act === 'mas' && cantDe(act.dataset.id) === 0) { setCant(act.dataset.id, 1); return; }
+      return accionCarro(act);
+    }
+    if (e.target.closest('#ctg-cart-vaciar')) {
+      el.querySelectorAll('.ctg-ci').forEach((f, i) => { f.style.transitionDelay = (i * 40) + 'ms'; f.classList.add('sale'); });
+      setTimeout(() => { carro = {}; localStorage.setItem(CARRO_KEY, '{}'); _ctx.onCambio('', 0, 0); document.querySelectorAll('.ctg-ctrl').forEach(c => { const p = _ctx.porId.get(c.dataset.ctrl); if (p) c.innerHTML = controlCarro(p, c.classList.contains('is-grande')); }); }, 300);
+      return;
+    }
+    if (e.target.closest('#ctg-cart-wa')) return compartirWhatsApp();
+    if (e.target.closest('#ctg-cart-ver')) { cerrar(); document.getElementById('modal-catalogo-detail')?.querySelector('#btn-close-catalogo-modal')?.click(); _ctx.verSuplementos(); }
+  });
+  refrescarCarrito(true);
+}
+
+function refrescarCarrito(primeraVez = false) {
+  const body = document.getElementById('ctg-cart-body');
+  if (!body) return;
+  const items = itemsCarro();
+  const u = unidadesCarro();
+  document.getElementById('ctg-cart-sub').textContent = u ? `${u} artículo${u === 1 ? '' : 's'}` : 'Vacío';
+  const foot = document.getElementById('ctg-cart-foot');
+
+  // Sugerencias: suplementos que todavía no están en el carrito
+  const sugeridos = [..._ctx.porId.values()].filter(p => esAgregable(p) && !cantDe(p.id)).slice(0, 8);
+  const htmlSug = sugeridos.length ? `
+    <div class="ctg-sug">
+      <p class="ctg-sug-tit"><i class="fa-solid fa-wand-magic-sparkles"></i> ${items.length ? 'Completa el pedido' : 'Suplementos disponibles'}</p>
+      <div class="ctg-sug-fila">${sugeridos.map(p => `
+        <div class="ctg-sug-item">
+          <span class="ctg-sug-img">${p.foto_url ? `<img data-foto="${esc(p.foto_url)}" alt="">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}</span>
+          <b>${esc(p.nombre)}</b>
+          <small>${formatPrice(precioDe(p, _ctx.priceKey))}</small>
+          <span class="ctg-sug-add" role="button" tabindex="0" data-act="mas" data-id="${esc(p.id)}" aria-label="Agregar"><i class="fa-solid fa-plus"></i></span>
+        </div>`).join('')}</div>
+    </div>` : '';
+
+  if (!items.length) {
+    body.innerHTML = `
+      <div class="ctg-cart-vacio">
+        <span class="ctg-cart-vacio-ic"><i class="fa-solid fa-basket-shopping"></i></span>
+        <b>Tu carrito está vacío</b>
+        <p>Agrega suplementos para armar el pedido del cliente.</p>
+        <button type="button" class="ctg-btn-sec" id="ctg-cart-ver"><i class="fa-solid fa-store"></i> Ver suplementos</button>
+      </div>${htmlSug}`;
+    foot.innerHTML = '';
+    aplicarRecortes(body);
+    return;
+  }
+
+  body.innerHTML = `<div class="ctg-ci-lista">${items.map(({ p, n }, i) => {
+    const unit = Number(precioDe(p, _ctx.priceKey)) || 0;
+    return `
+    <div class="ctg-ci${primeraVez ? ' entra' : ''}" style="--d:${i * 50}ms">
+      <span class="ctg-ci-img">${p.foto_url ? `<img data-foto="${esc(p.foto_url)}" alt="">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}</span>
+      <div class="ctg-ci-info">
+        <b>${esc(p.nombre)}</b>
+        <small>${esc(p.codigo || '')}${p.codigo ? ' · ' : ''}${formatPrice(unit)} c/u</small>
+        <div class="ctg-ci-pie">
+          <span class="ctg-step is-mini">
+            <span role="button" tabindex="0" data-act="menos" data-id="${esc(p.id)}" aria-label="Quitar uno"><i class="fa-solid fa-minus"></i></span>
+            <b>${n}</b>
+            <span role="button" tabindex="0" data-act="mas" data-id="${esc(p.id)}" aria-label="Agregar uno"><i class="fa-solid fa-plus"></i></span>
+          </span>
+          <strong>${formatPrice(unit * n)}</strong>
+        </div>
+      </div>
+      <span class="ctg-ci-x" role="button" tabindex="0" data-act="quitar" data-id="${esc(p.id)}" aria-label="Quitar del carrito"><i class="fa-solid fa-xmark"></i></span>
+    </div>`;
+  }).join('')}</div>${htmlSug}`;
+
+  foot.innerHTML = `
+    <div class="ctg-cart-tot"><span>Total</span><strong>${formatPrice(totalCarro())}</strong></div>
+    <div class="ctg-cart-btns">
+      <button type="button" class="ctg-btn-sec" id="ctg-cart-vaciar"><i class="fa-solid fa-trash-can"></i> Vaciar</button>
+      <button type="button" class="ctg-btn-wa" id="ctg-cart-wa"><i class="fa-brands fa-whatsapp"></i> Compartir pedido</button>
+    </div>`;
+  aplicarRecortes(body);
+}
+
+function compartirWhatsApp() {
+  const items = itemsCarro();
+  if (!items.length) return;
+  const lineas = items.map(({ p, n }) => `• ${n} × ${p.nombre} — ${formatPrice((Number(precioDe(p, _ctx.priceKey)) || 0) * n)}`);
+  const txt = `*Pedido Renew Water*\n\n${lineas.join('\n')}\n\n*Total: ${formatPrice(totalCarro())}*`;
+  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener');
 }
