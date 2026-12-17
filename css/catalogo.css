@@ -278,3 +278,20 @@ body.ctg-bloqueo { overflow: hidden; }
 .ctg-fab.fuera { display: none; }
 .ctg-sug-add { top: 12px; right: 12px; bottom: auto; }
 @media (max-width: 767px) { .ctg { padding-bottom: 96px; } }
+
+/* Extras del sistema (en el detalle) */
+.ctg-extras { margin-top: 18px; }
+.ctg-extras-lista { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
+.ctg-extra { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 8px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-alt); transition: border-color .2s, transform .2s; animation: ctgSube .4s cubic-bezier(.16,1,.3,1) both; }
+.ctg-extra:hover { border-color: color-mix(in srgb, var(--ctg) 45%, var(--border)); transform: translateX(3px); }
+.ctg-extra-img { flex-shrink: 0; width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: radial-gradient(85% 85% at 50% 45%, #fff 0%, #eef5fa 100%); overflow: hidden; }
+.ctg-extra-img img { width: 86%; height: 86%; object-fit: contain; mix-blend-mode: multiply; opacity: 0; transition: opacity .3s; }
+.ctg-extra-img img.ok { opacity: 1; }
+.ctg-extra-img .ctg-sin-foto { font-size: 1.2rem; }
+.ctg-extra-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ctg-extra-txt b { font-size: .8rem; font-weight: 900; text-transform: uppercase; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctg-extra-txt small { font-size: .8rem; font-weight: 800; color: var(--ctg); }
+.ctg-mini-add { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--ctg), var(--ctg-2)); color: #fff; font-size: .8rem; cursor: pointer; box-shadow: 0 6px 14px -6px var(--ctg); transition: transform .25s cubic-bezier(.16,1,.3,1); animation: ctgPopIn .3s cubic-bezier(.16,1,.3,1) both; }
+.ctg-mini-add:hover { transform: scale(1.12) rotate(90deg); }
+.ctg-mini-add:active { transform: scale(.88); }
+.ctg-sug-item { width: 128px; min-width: 0; box-sizing: border-box; }
