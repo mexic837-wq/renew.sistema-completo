@@ -395,16 +395,10 @@ function abrirDetalle(lista, idx, priceKey) {
         </div>` : ''}
       </div>
       <div class="ctg-det-info">
+        <div class="ctg-det-fijo">
         ${prod.categoria ? `<span class="ctg-det-cat">${esc(prod.categoria)}</span>` : ''}
         <h2>${esc(prod.nombre)}</h2>
         ${prod.codigo ? `<p class="ctg-det-cod">Código ${esc(prod.codigo)}</p>` : ''}
-        ${specs.length ? `<div class="ctg-specs">${specs.map(s => `<div><small>${s[0]}</small><b>${esc(s[1])}</b></div>`).join('')}</div>` : ''}
-        ${(prod.garantia || prod.unidad) ? `<div class="ctg-badges">
-          ${prod.garantia ? `<span class="is-ok"><i class="fas fa-shield-alt"></i> Garantía: ${esc(prod.garantia)}</span>` : ''}
-          ${prod.unidad ? `<span><i class="fas fa-box"></i> ${esc(prod.unidad)}</span>` : ''}
-        </div>` : ''}
-        ${prod.descripcion ? `<p class="ctg-det-desc">${esc(prod.descripcion)}</p>` : ''}
-
         <div class="ctg-precio">
           <span class="ctg-precio-lbl">Precio</span>
           <label class="ctg-precio-campo">
@@ -413,7 +407,20 @@ function abrirDetalle(lista, idx, priceKey) {
           </label>
           <p class="ctg-precio-err" id="catalogo-precio-error" hidden><i class="fas fa-exclamation-circle"></i> Precio fuera del rango permitido.</p>
           ${prod.unidad ? `<small class="ctg-precio-uni">precio por ${esc(prod.unidad)}</small>` : ''}
+          ${!esSuplemento(prod) && extras.length ? `
+          <div class="ctg-precio-suma" id="ctg-precio-suma" hidden>
+            <div class="ctg-ps-fila"><span>Extras <b id="ctg-ps-n"></b></span><span id="ctg-ps-extras"></span></div>
+            <div class="ctg-ps-total"><span>Total con extras</span><strong id="ctg-ps-total"></strong></div>
+          </div>` : ''}
         </div>
+
+        </div>
+        ${specs.length ? `<div class="ctg-specs">${specs.map(s => `<div><small>${s[0]}</small><b>${esc(s[1])}</b></div>`).join('')}</div>` : ''}
+        ${(prod.garantia || prod.unidad) ? `<div class="ctg-badges">
+          ${prod.garantia ? `<span class="is-ok"><i class="fas fa-shield-alt"></i> Garantía: ${esc(prod.garantia)}</span>` : ''}
+          ${prod.unidad ? `<span><i class="fas fa-box"></i> ${esc(prod.unidad)}</span>` : ''}
+        </div>` : ''}
+        ${prod.descripcion ? `<p class="ctg-det-desc">${esc(prod.descripcion)}</p>` : ''}
 
         ${!esSuplemento(prod) && extras.length ? `
         <div class="ctg-extras">
@@ -449,7 +456,7 @@ function abrirDetalle(lista, idx, priceKey) {
           localStorage.setItem('catalogo_custom_prices', JSON.stringify(cp));
           const cardPriceEl = document.getElementById(`card-price-${prod.id}`);
           if (cardPriceEl) cardPriceEl.textContent = formatPrice(val);
-          pintarFab(false); refrescarCarrito();
+          pintarFab(false); refrescarCarrito(); pintarSuma();
         }
       });
     }
@@ -488,7 +495,28 @@ function abrirDetalle(lista, idx, priceKey) {
     det.querySelector('#ctg-kit').classList.toggle('con-items', extrasEnCarro.length > 0);
     const totalExtras = extrasEnCarro.reduce((t, x) => t + (Number(precioDe(x.p, priceKey)) || 0) * x.n, 0);
     const tot = det.querySelector('#ctg-kit-total');
-    tot.textContent = extrasEnCarro.length ? `Sistema + extras: ${formatPrice((Number(precioDe(prod, priceKey)) || 0) + totalExtras)}` : '';
+    tot.textContent = extrasEnCarro.length ? `+ ${formatPrice(totalExtras)}` : '';
+    pintarSuma();
+  }
+
+  // El precio del sistema se edita solo (respetando su rango); los extras se
+  // suman aparte, así el rango permitido nunca se mezcla con los extras.
+  function pintarSuma() {
+    const caja = det.querySelector('#ctg-precio-suma');
+    if (!caja) return;
+    const prod = lista[actual];
+    const extrasEnCarro = itemsCarro().filter(x => esSuplemento(x.p));
+    const totalExtras = extrasEnCarro.reduce((t, x) => t + (Number(precioDe(x.p, priceKey)) || 0) * x.n, 0);
+    const unidades = extrasEnCarro.reduce((t, x) => t + x.n, 0);
+    const antes = caja.hidden;
+    caja.hidden = !unidades;
+    if (!unidades) return;
+    if (antes) { caja.classList.remove('entra'); void caja.offsetWidth; caja.classList.add('entra'); }
+    det.querySelector('#ctg-ps-n').textContent = `(${unidades})`;
+    det.querySelector('#ctg-ps-extras').textContent = '+ ' + formatPrice(totalExtras);
+    const totEl = det.querySelector('#ctg-ps-total');
+    const nuevo = formatPrice((Number(precioDe(prod, priceKey)) || 0) + totalExtras);
+    if (totEl.textContent !== nuevo) { totEl.textContent = nuevo; totEl.classList.remove('pulso'); void totEl.offsetWidth; totEl.classList.add('pulso'); }
   }
   _kitHook = (id, antes, ahora) => pintarKit(antes === 0 && ahora > 0 ? id : null);
 
