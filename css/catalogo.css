@@ -295,3 +295,5 @@ body.ctg-bloqueo { overflow: hidden; }
 .ctg-mini-add:hover { transform: scale(1.12) rotate(90deg); }
 .ctg-mini-add:active { transform: scale(.88); }
 .ctg-sug-item { width: 128px; min-width: 0; box-sizing: border-box; }
+.ctg-extras-lista { max-height: none; overflow: visible; }
+.ctg-extras { padding-bottom: 24px; }

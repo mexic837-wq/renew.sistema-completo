@@ -298,7 +298,7 @@ export async function renderCatalogo() {
             <span class="ctg-card-meta">${esc(p.codigo || '')}${specsDe(p).length ? ' · ' + specsDe(p).map(s => esc(s[1])).join(' · ') : ''}</span>
             <span class="ctg-card-pie">
               <span class="ctg-card-precio" id="card-price-${esc(p.id)}">${formatPrice(precioDe(p, activePriceKey))}</span>
-              <span class="ctg-ctrl" data-ctrl="${esc(p.id)}">${controlCarro(p)}</span>
+              <span class="ctg-card-ver">Ver <i class="fa-solid fa-arrow-right"></i></span>
             </span>
           </span>
         </button>`).join('');
@@ -398,8 +398,6 @@ function abrirDetalle(lista, idx, priceKey) {
           ${prod.unidad ? `<small class="ctg-precio-uni">precio por ${esc(prod.unidad)}</small>` : ''}
         </div>
 
-        <div class="ctg-det-carro"><span class="ctg-ctrl is-grande" data-tam="grande" data-ctrl="${esc(prod.id)}">${controlCarro(prod, 'grande')}</span></div>
-
         ${!esSuplemento(prod) && extras.length ? `
         <div class="ctg-extras">
           <p class="ctg-sug-tit"><i class="fa-solid fa-puzzle-piece"></i> Agrega extras a este sistema</p>
@@ -464,7 +462,12 @@ function abrirDetalle(lista, idx, priceKey) {
   modal.addEventListener('click', e => {
     if (e.target === modal) return cerrar();
     const act = e.target.closest('[data-act]');
-    if (act) accionCarro(act, act.closest('.ctg-extra')?.querySelector('.ctg-extra-img') || det.querySelector('.ctg-det-img'));
+    if (act) {
+      // Al sumar el primer extra, el sistema que se está viendo entra al carrito
+      const sistema = lista[actual];
+      if (act.dataset.act === 'mas' && !esSuplemento(sistema) && !cantDe(sistema.id)) setCant(sistema.id, 1);
+      accionCarro(act, act.closest('.ctg-extra')?.querySelector('.ctg-extra-img') || det.querySelector('.ctg-det-img'));
+    }
   });
 
   // Deslizar a los lados sobre la foto para cambiar de producto
