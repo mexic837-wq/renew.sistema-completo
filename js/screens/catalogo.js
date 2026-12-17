@@ -1,11 +1,18 @@
 /* ============================================================
    RENEW OS – screens/catalogo.js
-   Pantalla "Catálogo" (Presentación a clientes)
+   Pantalla "Catálogo": vitrina para presentar los productos a los clientes.
+   Estilos en css/catalogo.css (prefijo .ctg-).
+
+   Lógica de precios (igual que antes):
+   - Precio mostrado: el que el vendedor dejó guardado para ese producto, o el
+     precio mínimo, o el precio de su rango, o el precio full.
+   - El vendedor puede cambiar el precio en el detalle, pero solo se guarda si
+     queda entre precio_minimo y precio_maximo del producto.
    ============================================================ */
-import { getListaPrecios, getCatalogos, getDB } from '../api.js';
+import { getListaPrecios, getDB } from '../api.js';
 import { encabezado } from '../components/encabezado.js';
 import { getCurrentUser, navigate } from '../app.js';
-import { computeUserRank, RANK_CONFIG } from './dashboard.js';
+import { computeUserRank } from './dashboard.js';
 
 function formatPrice(val) {
   if (val == null || val === '') return '—';
@@ -13,6 +20,18 @@ function formatPrice(val) {
   if (isNaN(n)) return '—';
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const preciosGuardados = () => { try { return JSON.parse(localStorage.getItem('catalogo_custom_prices') || '{}'); } catch (e) { return {}; } };
+
+// Precio que se muestra para un producto (misma regla de siempre)
+function precioDe(p, priceKey) {
+  const cp = preciosGuardados();
+  if (cp[p.id] !== undefined) return cp[p.id];
+  const delRango = priceKey ? (p[priceKey] ?? (priceKey === 'precio_dealer' ? p.solo_equipo_grande : null)) : null;
+  return p.precio_minimo || delRango || p.precio_full || 0;
+}
+
+const specsDe = (p) => [['Medida', p.medida], ['Botón', p.boton], ['Color', p.color]].filter(x => x[1]);
 
 export async function renderCatalogo() {
   const screen = document.getElementById('screen-catalogo');
@@ -21,173 +40,59 @@ export async function renderCatalogo() {
   const user = getCurrentUser();
   const db = getDB();
   const activeUnit = localStorage.getItem('active_unit') || 'Renew Water';
-  
+
   let basePriceKey = null;
-  const isAdmin = window.getUserRoles(user).some(r => ['admin','administrador','ceo','desarrollador'].includes(r)); 
-  const isVentas = window.getUserRoles(user).some(r => ['vendedor','representante de ventas','asesor','analista','manager de ventas', 'supervisor', 'supervisión', 'project manager'].includes(r)); 
-  
+  const isAdmin = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'desarrollador'].includes(r));
+  const isVentas = window.getUserRoles(user).some(r => ['vendedor', 'representante de ventas', 'asesor', 'analista', 'manager de ventas', 'supervisor', 'supervisión', 'project manager'].includes(r));
+
   if (!isAdmin && (!isVentas || !window.puedeVerCatalogo(user))) {
     const rankInfo = computeUserRank(user.id, activeUnit, db);
     if (!window.puedeVerCatalogo(user)) {
       screen.innerHTML = `
         ${encabezado({ titulo: 'Catálogo', subtitulo: 'Renew Water', icono: 'fa-book-open', color: '#0ea5e9', atras: 'menu' })}
-        <div style="padding: 60px 20px; text-align: center; color: var(--text-muted);">
-          <i class="fas fa-lock" style="font-size: 3.5rem; opacity: 0.2; margin-bottom: 16px;"></i>
-          <p style="font-weight: 700; font-size: 1.1rem; color: var(--text-primary);">Acceso Restringido</p>
-          <p style="font-size: 0.85rem; opacity: 0.8; margin-top: 8px;">No tienes acceso al catálogo en este momento. Por favor, contacta a administración si crees que esto es un error.</p>
-        </div>
-      `;
+        <div class="ctg-vacio">
+          <i class="fas fa-lock"></i>
+          <p><b>Acceso restringido</b></p>
+          <p>No tienes acceso al catálogo en este momento. Contacta a administración si crees que es un error.</p>
+        </div>`;
       setTimeout(() => {
-        document.getElementById('btn-catalogo-back')?.addEventListener('click', () => {
-          if (window.appNavigate) window.appNavigate('menu');
-          else navigate('menu');
-        });
+        document.getElementById('btn-catalogo-back')?.addEventListener('click', () => (window.appNavigate ? window.appNavigate('menu') : navigate('menu')));
       }, 0);
       return;
     }
-
-    if (rankInfo && rankInfo.cur && rankInfo.cur.priceKey) {
-      basePriceKey = rankInfo.cur.priceKey;
-    } else {
-      basePriceKey = 'precio_subvende'; // fallback
-    }
+    basePriceKey = (rankInfo && rankInfo.cur && rankInfo.cur.priceKey) ? rankInfo.cur.priceKey : 'precio_subvende';
   }
-  
+
+  // Admin / CEO: precio de oficina (el selector de rangos vive en Lista de Precios)
   let activePriceKey = basePriceKey || 'precio_vendedor';
   if (isAdmin && !basePriceKey) activePriceKey = 'precio_oficina';
 
-  // Fetch cloud catalogs
-  const catalogs = await getCatalogos();
-  
-  // Try to find the matching catalog key based on the priceKey
-  let catalogKeyToMatch = basePriceKey ? basePriceKey.replace('precio_', '') : 'vendedor';
-  
-  const catalogRec = catalogs.find(c => String(c.id).toLowerCase() === catalogKeyToMatch.toLowerCase() || String(c.nombre || '').toLowerCase().includes(catalogKeyToMatch.toLowerCase()));
-  const pdfUrl = catalogRec?.pdf_url;
-
   screen.innerHTML = `
-    ${encabezado({
-      titulo: 'Catálogo', subtitulo: 'Renew Water · Opciones para presentar a tus clientes',
-      icono: 'fa-book-open', color: '#0ea5e9', atras: 'menu',
-    })}
+    ${encabezado({ titulo: 'Catálogo', subtitulo: 'Renew Water · Para presentar a tus clientes', icono: 'fa-book-open', color: '#0ea5e9', atras: 'menu' })}
+    <div class="ctg">
+      <section class="ctg-hero">
+        <div class="ctg-hero-burbujas" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<span style="--i:${i}"></span>`).join('')}</div>
+        <div class="ctg-hero-txt">
+          <span class="ctg-hero-kicker"><i class="fa-solid fa-droplet"></i> Renew Water</span>
+          <h2>Agua pura para todo tu hogar</h2>
+          <p id="ctg-hero-sub">Sistemas de filtración y tratamiento de agua</p>
+        </div>
+        <div class="ctg-buscar">
+          <i class="fas fa-search"></i>
+          <input type="text" id="catalogo-search" placeholder="Buscar producto o código..." autocomplete="off">
+          <button type="button" id="ctg-limpiar" aria-label="Limpiar búsqueda" hidden><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <svg class="ctg-ola" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,30 C150,60 350,0 600,30 C850,60 1050,0 1200,30 L1200,60 L0,60 Z"></path>
+        </svg>
+      </section>
 
-    <!-- Search + Filter -->
-    <div class="rs-body" style="padding:12px 16px 0;">
-      <div style="position:relative; margin-bottom:12px;">
-        <i class="fas fa-search" style="position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:0.9rem;"></i>
-        <input type="text" id="catalogo-search" placeholder="Buscar producto o código..."
-          style="width:100%; padding:13px 16px 13px 42px; border-radius:16px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text-primary); font-size:0.9rem; outline:none; box-sizing:border-box;">
+      <div class="ctg-cats-wrap"><div id="catalogo-category-tabs" class="ctg-cats"></div></div>
+
+      <div id="catalogo-grid" class="ctg-grid">
+        ${[1, 2, 3, 4, 5, 6].map(() => '<div class="ctg-skel"></div>').join('')}
       </div>
-
-      <!-- Category filter tabs (populated after load) -->
-      <div id="catalogo-category-tabs" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none;"></div>
-      
-      <!-- Rank Switcher (Admin only) -->
-      <div id="catalogo-rank-switcher-container" style="display:none; gap:8px; overflow-x:auto; scrollbar-width:none; margin-top:12px; padding-bottom:4px;"></div>
-    </div>
-
-    <div id="catalogo-grid" class="rs-body" style="padding:12px 16px 100px; display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px;">
-      ${[1,2,3,4].map(() => `
-        <div class="skeleton" style="height:180px; border-radius:20px;"></div>
-      `).join('')}
-    </div>
-
-    <style>
-      .precio-card {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 20px;
-        overflow: hidden;
-        cursor: pointer;
-        transition: transform 0.18s, box-shadow 0.18s;
-        position: relative;
-      }
-      .precio-card:active { transform: scale(0.97); }
-      .precio-card-img {
-        width: 100%; height: 180px; object-fit: contain;
-        background: #ffffff;
-        display: block; padding: 20px;
-      }
-      .precio-card-img-placeholder {
-        width: 100%; height: 130px;
-        background: linear-gradient(135deg, #0ea5e920, #0284c720);
-        display: flex; align-items: center; justify-content: center;
-        font-size: 2.5rem;
-      }
-      .precio-card-body { padding: 14px; }
-      .precio-cat-badge {
-        font-size: 0.58rem; font-weight: 900; text-transform: uppercase;
-        letter-spacing: 1px; padding: 3px 8px; border-radius: 6px;
-        background: rgba(14,165,233,0.1); color: #0ea5e9;
-        display: inline-block; margin-bottom: 6px;
-      }
-      .precio-name {
-        font-size: 0.95rem; font-weight: 800; color: var(--text-primary);
-        margin: 0 0 2px; line-height: 1.2;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      }
-      .precio-code {
-        font-size: 0.65rem; font-weight: 700; color: var(--text-muted);
-        text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;
-      }
-      .precio-price-row {
-        display: flex; align-items: center; justify-content: space-between;
-        padding-top: 10px; border-top: 1px solid var(--border);
-      }
-      .precio-price-label { font-size: 0.62rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
-      .precio-price-value { font-size: 1.15rem; font-weight: 900; color: #0ea5e9; }
-      .cat-tab {
-        flex-shrink: 0; padding: 7px 14px; border-radius: 12px; font-size: 0.72rem; font-weight: 800;
-        border: 1.5px solid var(--border); background: var(--surface); color: var(--text-muted);
-        cursor: pointer; transition: all 0.18s; white-space: nowrap;
-      }
-      .cat-tab.active { border-color: #0ea5e9; background: rgba(14,165,233,0.1); color: #0ea5e9; }
-      
-      .rank-tab {
-        flex-shrink: 0; padding: 6px 12px; border-radius: 10px; font-size: 0.65rem; font-weight: 800;
-        text-transform: uppercase; letter-spacing: 1px;
-        border: 1px solid var(--border); background: var(--surface-alt); color: var(--text-muted);
-        cursor: pointer; transition: all 0.18s; white-space: nowrap;
-      }
-      .rank-tab.active { background: #0ea5e9; color: white; border-color: #0ea5e9; box-shadow: 0 4px 12px rgba(14,165,233,0.3); }
-
-      /* Responsive Modal Detailed View */
-      .modal-overlay-custom {
-        position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8);
-        backdrop-filter: blur(12px); z-index: 10000;
-        display: flex; align-items: flex-end; justify-content: center;
-        transition: all 0.3s ease;
-      }
-      .modal-sheet-custom {
-        background: var(--surface); width: 100%; max-width: 600px;
-        border-radius: 32px 32px 0 0; max-height: 92vh; overflow-y: auto;
-        box-shadow: 0 -20px 50px rgba(0,0,0,0.2);
-        animation: sheetUp .4s cubic-bezier(0.16, 1, 0.3, 1) both;
-      }
-      .product-detail-container { padding: 24px 24px 48px; }
-      .product-detail-grid { display: flex; flex-direction: column; gap: 20px; }
-      .detail-image-wrapper { width: 100%; border-radius: 20px; overflow: hidden; background: var(--surface-alt); }
-      .detail-image-wrapper img { width: 100%; height: 240px; object-fit: cover; display: block; }
-      .detail-placeholder { width: 100%; height: 180px; display: flex; align-items: center; justify-content: center; font-size: 4rem; background: linear-gradient(135deg, #0ea5e915, #0284c710); }
-
-      @media (min-width: 800px) {
-        .modal-overlay-custom { align-items: center; padding: 40px; }
-        .modal-sheet-custom {
-          max-width: 900px; border-radius: 32px; max-height: 85vh;
-          animation: modalPop 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
-        }
-        .product-detail-grid { flex-direction: row; gap: 40px; align-items: start; }
-        .product-detail-left { flex: 1; position: sticky; top: 0; }
-        .product-detail-right { flex: 1.3; }
-        .detail-image-wrapper img { height: 400px; }
-      }
-
-      @keyframes modalPop {
-        from { opacity: 0; transform: scale(0.92) translateY(20px); }
-        to { opacity: 1; transform: scale(1) translateY(0); }
-      }
-    </style>
-  `;
+    </div>`;
 
   document.getElementById('btn-catalogo-back')?.addEventListener('click', () => navigate('menu'));
 
@@ -195,23 +100,25 @@ export async function renderCatalogo() {
     const allProducts = (await getListaPrecios()).filter(p => p.es_activo !== false);
     const grid = document.getElementById('catalogo-grid');
     const searchInput = document.getElementById('catalogo-search');
-    const catTabsContainer = document.getElementById('catalogo-category-tabs');
+    const btnLimpiar = document.getElementById('ctg-limpiar');
+    const catTabs = document.getElementById('catalogo-category-tabs');
+    document.getElementById('ctg-hero-sub').textContent = `${allProducts.length} producto${allProducts.length === 1 ? '' : 's'} · Sistemas de filtración y tratamiento de agua`;
 
-    // Build category list
     const cats = ['Todos', ...new Set(allProducts.map(p => p.categoria).filter(Boolean))];
     let activeCategory = 'Todos';
+    let visibles = [];
 
     function renderCatTabs() {
-      catTabsContainer.innerHTML = cats.map(c => `
-        <button class="cat-tab ${c === activeCategory ? 'active' : ''}" data-cat="${c}">${c}</button>
-      `).join('');
-      catTabsContainer.querySelectorAll('.cat-tab').forEach(btn => {
-        btn.addEventListener('click', () => {
-          activeCategory = btn.dataset.cat;
-          renderCatTabs();
-          renderCards(searchInput?.value?.trim() || '');
-        });
-      });
+      catTabs.innerHTML = cats.map(c => {
+        const n = c === 'Todos' ? allProducts.length : allProducts.filter(p => p.categoria === c).length;
+        return `<button type="button" class="ctg-cat ${c === activeCategory ? 'active' : ''}" data-cat="${esc(c)}">${esc(c.replace(/^l[ií]nea\s+/i, ''))}<b>${n}</b></button>`;
+      }).join('');
+      catTabs.querySelectorAll('.ctg-cat').forEach(btn => btn.addEventListener('click', () => {
+        activeCategory = btn.dataset.cat;
+        renderCatTabs();
+        renderCards(searchInput.value.trim());
+        btn.scrollIntoView?.({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }));
     }
 
     function renderCards(query = '') {
@@ -219,270 +126,173 @@ export async function renderCatalogo() {
       if (activeCategory !== 'Todos') filtered = filtered.filter(p => p.categoria === activeCategory);
       if (query) {
         const q = query.toLowerCase();
-        filtered = filtered.filter(p =>
-          (p.nombre || '').toLowerCase().includes(q) ||
-          (p.codigo || '').toLowerCase().includes(q) ||
-          (p.descripcion || '').toLowerCase().includes(q)
-        );
+        filtered = filtered.filter(p => [p.nombre, p.codigo, p.descripcion, p.categoria].some(x => String(x || '').toLowerCase().includes(q)));
       }
+      visibles = filtered;
 
       if (!filtered.length) {
-        grid.innerHTML = `
-          <div style="grid-column:1/-1; text-align:center; padding:60px 20px; color:var(--text-muted);">
-            <i class="fas fa-box-open" style="font-size:3.5rem; opacity:0.2; margin-bottom:16px;"></i>
-            <p style="font-weight:700; font-size:1rem;">Sin productos</p>
-            <p style="font-size:0.82rem; opacity:0.7;">Intenta con otros términos.</p>
-          </div>
-        `;
+        grid.innerHTML = `<div class="ctg-vacio"><i class="fas fa-box-open"></i><p><b>Sin productos</b></p><p>Intenta con otros términos.</p></div>`;
         return;
       }
-      
-      const customPrices = JSON.parse(localStorage.getItem('catalogo_custom_prices') || '{}');
 
-      grid.innerHTML = filtered.map((p, i) => {
-        const imgHTML = p.foto_url
-          ? `<img src="${p.foto_url}" class="precio-card-img" alt="${p.nombre}" loading="lazy">`
-          : `<div class="precio-card-img-placeholder">💧</div>`;
+      grid.innerHTML = filtered.map((p, i) => `
+        <button type="button" class="ctg-card" data-idx="${i}" style="--d:${Math.min(i, 14) * 45}ms">
+          <span class="ctg-card-img">
+            ${p.foto_url ? `<img src="${esc(p.foto_url)}" alt="${esc(p.nombre)}" loading="lazy">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
+            ${p.categoria ? `<span class="ctg-chip">${esc(p.categoria.replace(/^l[ií]nea\s+/i, ''))}</span>` : ''}
+          </span>
+          <span class="ctg-card-body">
+            <span class="ctg-card-nombre">${esc(p.nombre)}</span>
+            <span class="ctg-card-meta">${esc(p.codigo || '')}${specsDe(p).length ? ' · ' + specsDe(p).map(s => esc(s[1])).join(' · ') : ''}</span>
+            <span class="ctg-card-pie">
+              <span class="ctg-card-precio" id="card-price-${esc(p.id)}">${formatPrice(precioDe(p, activePriceKey))}</span>
+              <span class="ctg-card-ver">Ver <i class="fa-solid fa-arrow-right"></i></span>
+            </span>
+          </span>
+        </button>`).join('');
 
-        const savedPrice = customPrices[p.id];
-        const displayPrice = savedPrice !== undefined ? savedPrice : (p.precio_minimo || p[activePriceKey] || p.precio_full || 0);
-
-        return `
-          <div class="precio-card animate-fade-in" data-id="${p.id}" style="animation-delay:${i * 0.04}s;">
-            ${imgHTML}
-            <div class="precio-card-body">
-              ${p.categoria ? `<div class="precio-cat-badge">${p.categoria}</div>` : ''}
-              <p class="precio-name">${p.nombre}</p>
-              <p class="precio-code">COD: ${p.codigo || '—'}</p>
-              <div class="precio-price-row">
-                <div>
-                  <div class="precio-price-label">Precio</div>
-                  <div class="precio-price-value" id="card-price-${p.id}">${formatPrice(displayPrice)}</div>
-                </div>
-                <div style="width:32px; height:32px; border-radius:10px; background:rgba(14,165,233,0.1); display:flex; align-items:center; justify-content:center; color:#0ea5e9;">
-                  <i class="fas fa-chevron-right" style="font-size:0.75rem;"></i>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      grid.querySelectorAll('.precio-card').forEach(card => {
-        card.addEventListener('click', () => {
-          const prod = allProducts.find(p => p.id === card.dataset.id);
-          if (prod) _showProductDetail(prod, activePriceKey, isAdmin);
-        });
-      });
-    }
-
-    // Rank Switcher for Admins
-    if (isAdmin) {
-      const rankContainer = document.getElementById('catalogo-rank-switcher-container');
-      rankContainer.style.display = 'flex';
-      const ranks = [
-        { label: 'Oficina',   key: 'precio_oficina' },
-        { label: 'Analista',  key: 'precio_analista' },
-        { label: 'Representante',  key: 'precio_vendedor' },
-        { label: 'Junior',    key: 'precio_junior' },
-        { label: 'Iniciante', key: 'precio_iniciante' },
-        { label: 'Novato',  key: 'precio_subvende' },
-        { label: 'Dealer',  key: 'precio_dealer' }
-      ];
-
-      function renderRankTabs() {
-        rankContainer.innerHTML = ranks.map(r => `
-          <button class="rank-tab ${r.key === activePriceKey ? 'active' : ''}" data-rk="${r.key}">${r.label}</button>
-        `).join('');
-        
-        rankContainer.querySelectorAll('.rank-tab').forEach(btn => {
-          btn.onclick = () => {
-            activePriceKey = btn.dataset.rk;
-            renderRankTabs();
-            renderCards(searchInput?.value?.trim() || '');
-          };
-        });
-      }
-      renderRankTabs();
+      grid.querySelectorAll('.ctg-card').forEach(card => card.addEventListener('click', () => {
+        abrirDetalle(visibles, Number(card.dataset.idx), activePriceKey);
+      }));
     }
 
     renderCatTabs();
     renderCards();
 
-    searchInput?.addEventListener('input', e => renderCards(e.target.value.trim()));
-
+    searchInput.addEventListener('input', e => {
+      btnLimpiar.hidden = !e.target.value;
+      renderCards(e.target.value.trim());
+    });
+    btnLimpiar.addEventListener('click', () => {
+      searchInput.value = ''; btnLimpiar.hidden = true; renderCards(''); searchInput.focus();
+    });
   } catch (err) {
-    console.error('[ListaPrecios]', err);
+    console.error('[Catalogo]', err);
     const grid = document.getElementById('catalogo-grid');
-    if (grid) grid.innerHTML = `
-      <div style="grid-column:1/-1; text-align:center; padding:60px 20px; color:#ef4444;">
-        <i class="fas fa-exclamation-triangle" style="font-size:3rem; margin-bottom:16px;"></i>
-        <p>Error al cargar la lista de precios</p>
-      </div>
-    `;
+    if (grid) grid.innerHTML = `<div class="ctg-vacio is-error"><i class="fas fa-exclamation-triangle"></i><p>Error al cargar el catálogo</p></div>`;
   }
 }
 
-// ── Product Detail Responsive Modal ──────────────────────────
-function _showProductDetail(prod, priceKey, isAdmin) {
-  const existing = document.getElementById('modal-catalogo-detail');
-  if (existing) existing.remove();
-
-  const price = priceKey ? (prod[priceKey] ?? (priceKey === 'precio_dealer' ? prod.solo_equipo_grande : null)) : null;
-
-  const customPrices = JSON.parse(localStorage.getItem('catalogo_custom_prices') || '{}');
-  const initialPrice = customPrices[prod.id] !== undefined ? customPrices[prod.id] : (prod.precio_minimo || price || prod.precio_full || 0);
-  
-  const ranksHTML = `
-    <style>
-      #catalogo-precio-input::-webkit-outer-spin-button,
-      #catalogo-precio-input::-webkit-inner-spin-button {
-        -webkit-appearance: none;
-        margin: 0;
-      }
-      #catalogo-precio-input {
-        -moz-appearance: textfield;
-      }
-    </style>
-    <div style="margin-top:20px; background:linear-gradient(135deg,#0ea5e915,#0284c705); border:1.5px solid #0ea5e930; border-radius:18px; padding:24px; text-align:center;">
-      <p style="font-size:0.65rem; font-weight:900; color:#0ea5e9; text-transform:uppercase; letter-spacing:1.5px; margin:0 0 10px;">Precio</p>
-      
-      <div style="position:relative; max-width:200px; margin:0 auto;">
-        <input type="number" id="catalogo-precio-input" value="${initialPrice}" style="width:100%; padding:12px; border-radius:12px; border:2px solid #0ea5e950; background:var(--surface); color:#0ea5e9; font-size:1.8rem; font-weight:900; outline:none; text-align:center; transition:all 0.2s;" />
-        <div style="position:absolute; left:16px; top:50%; transform:translateY(-50%); font-size:1.5rem; font-weight:900; color:#0ea5e9; pointer-events:none;">$</div>
-      </div>
-      
-      <div id="catalogo-precio-error" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:700; margin-top:12px; background:#ef444415; padding:8px; border-radius:8px;">
-        <i class="fas fa-exclamation-circle"></i> Precio fuera de rango permitido.
-      </div>
-      
-      ${prod.unidad ? `<p style="font-size:0.75rem; color:var(--text-muted); margin:12px 0 0; font-weight:600;">precio por ${prod.unidad}</p>` : ''}
-    </div>
-  `;
-
-  const imgContent = prod.foto_url
-    ? `<img src="${prod.foto_url}" alt="${prod.nombre}">`
-    : `<div class="detail-placeholder">💧</div>`;
+// ── Detalle del producto: hoja inferior en celular, ventana en computadora.
+//    Se puede pasar al siguiente/anterior con flechas, teclado o deslizando. ──
+function abrirDetalle(lista, idx, priceKey) {
+  document.getElementById('modal-catalogo-detail')?.remove();
+  let actual = idx;
 
   const modal = document.createElement('div');
   modal.id = 'modal-catalogo-detail';
-  modal.className = 'modal-overlay-custom';
+  modal.className = 'ctg-modal';
   modal.innerHTML = `
-    <div class="modal-sheet-custom">
-      <div style="width:40px; height:5px; background:rgba(255,255,255,0.1); border-radius:10px; margin:12px auto; display:block;" class="md:hidden"></div>
-      
-      <div class="product-detail-container">
-        <div class="product-detail-grid">
-          
-          <!-- Columna Izquierda: Imagen -->
-          <div class="product-detail-left">
-            <div class="detail-image-wrapper">
-              ${imgContent}
-            </div>
-            
-            <div style="margin-top:20px; display:flex; gap:10px; flex-wrap:wrap;">
-              ${prod.garantia ? `<div style="padding:10px 16px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);border-radius:14px;font-size:0.75rem;font-weight:700;color:#10b981;display:flex;align-items:center;gap:8px;"><i class="fas fa-shield-alt"></i>Garantía: ${prod.garantia}</div>` : ''}
-              ${prod.unidad ? `<div style="padding:10px 16px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);border-radius:14px;font-size:0.75rem;font-weight:700;color:#f59e0b;display:flex;align-items:center;gap:8px;"><i class="fas fa-box"></i>Unidad: ${prod.unidad}</div>` : ''}
-            </div>
-          </div>
-
-          <!-- Columna Derecha: Información -->
-          <div class="product-detail-right">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
-              <div style="flex:1; min-width:0;">
-                ${prod.categoria ? `<div style="font-size:0.65rem;font-weight:900;text-transform:uppercase;letter-spacing:1.5px;color:#0ea5e9;margin-bottom:6px;">${prod.categoria}</div>` : ''}
-                <h2 style="font-size:1.6rem;font-weight:900;color:var(--text-primary);margin:0;line-height:1.1;">${prod.nombre}</h2>
-                <p style="font-size:0.8rem;color:var(--text-muted);margin:8px 0 0;font-weight:700;letter-spacing:1px;">COD: ${prod.codigo || '—'}</p>
-              </div>
-              <button id="btn-close-catalogo-modal" style="background:var(--surface-alt);border:none;border-radius:14px;width:40px;height:40px;color:var(--text-muted);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:16px;transition:0.2s;" onmouseover="this.style.color='#fff';this.style.background='#ef444450'" onmouseout="this.style.color='var(--text-muted)';this.style.background='var(--surface-alt)'">
-                <i class="fas fa-times"></i>
-              </button>
-            </div>
-
-            <!-- Specs Badges -->
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin:20px 0;">
-              ${prod.medida ? `
-                <div style="background:var(--surface-alt); padding:8px 16px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column;">
-                  <span style="font-size:0.55rem; color:var(--text-muted); font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">Medida</span>
-                  <span style="font-size:0.85rem; color:var(--text-primary); font-weight:800;">${prod.medida}</span>
-                </div>
-              ` : ''}
-              ${prod.boton ? `
-                <div style="background:var(--surface-alt); padding:8px 16px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column;">
-                  <span style="font-size:0.55rem; color:var(--text-muted); font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">Botón</span>
-                  <span style="font-size:0.85rem; color:var(--text-primary); font-weight:800;">${prod.boton}</span>
-                </div>
-              ` : ''}
-              ${prod.color ? `
-                <div style="background:var(--surface-alt); padding:8px 16px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column;">
-                  <span style="font-size:0.55rem; color:var(--text-muted); font-weight:800; text-transform:uppercase; letter-spacing:0.5px;">Color</span>
-                  <span style="font-size:0.85rem; color:var(--text-primary); font-weight:800;">${prod.color}</span>
-                </div>
-              ` : ''}
-            </div>
-
-            ${prod.descripcion ? `
-              <div style="border-top:1px solid var(--border); padding-top:16px; margin-bottom:20px;">
-                <p style="font-size:0.9rem;color:var(--text-secondary);line-height:1.6;margin:0;">${prod.descripcion}</p>
-              </div>
-            ` : ''}
-
-            ${ranksHTML}
-
-            <div style="margin-top:20px; display:flex; flex-direction:column; gap:12px;">
-              <!-- (Rango de Venta Sugerido oculto para clientes) -->
-
-
-
-              ${prod.pdf_url ? `
-                <button onclick="window.open('${prod.pdf_url}', '_blank')" style="width:100%; padding:16px; background:#ef444410; border:2px solid #ef444430; border-radius:18px; color:#ef4444; font-size:0.9rem; font-weight:900; display:flex; align-items:center; justify-content:center; gap:10px; cursor:pointer; transition:0.2s; text-transform:uppercase; letter-spacing:1px;" onmouseover="this.style.background='#ef444420'" onmouseout="this.style.background='#ef444410'">
-                  <i class="fa-solid fa-file-pdf"></i> Catálogo Técnico (PDF)
-                </button>
-              ` : ''}
-            </div>
-          </div>
-
-        </div>
-      </div>
-    </div>
-  `;
-
+    <div class="ctg-sheet" role="dialog" aria-modal="true">
+      <span class="ctg-sheet-asa" aria-hidden="true"></span>
+      <button type="button" class="ctg-x" id="btn-close-catalogo-modal" aria-label="Cerrar"><i class="fas fa-times"></i></button>
+      <div class="ctg-det" id="ctg-det"></div>
+      ${lista.length > 1 ? `
+      <div class="ctg-nav">
+        <button type="button" class="ctg-nav-btn" id="ctg-prev" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
+        <span class="ctg-nav-pos" id="ctg-pos"></span>
+        <button type="button" class="ctg-nav-btn" id="ctg-next" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+      </div>` : ''}
+    </div>`;
   document.body.appendChild(modal);
-  
-  // Logic for the interactive price input
-  const inputEl = modal.querySelector('#catalogo-precio-input');
-  const errorEl = modal.querySelector('#catalogo-precio-error');
-  
-  if (inputEl && (prod.precio_minimo || prod.precio_maximo)) {
-    inputEl.addEventListener('input', () => {
-      const val = parseFloat(inputEl.value) || 0;
-      let isInvalid = false;
-      if (prod.precio_minimo && val < prod.precio_minimo) isInvalid = true;
-      if (prod.precio_maximo && val > prod.precio_maximo) isInvalid = true;
-      
-      if (isInvalid) {
-        inputEl.style.borderColor = '#ef4444';
-        inputEl.style.color = '#ef4444';
-        errorEl.style.display = 'block';
-      } else {
-        inputEl.style.borderColor = '#0ea5e950';
-        inputEl.style.color = '#0ea5e9';
-        errorEl.style.display = 'none';
-        
-        if (!isNaN(val)) {
-          const cp = JSON.parse(localStorage.getItem('catalogo_custom_prices') || '{}');
+  document.body.classList.add('ctg-bloqueo');
+
+  const det = modal.querySelector('#ctg-det');
+
+  function pintar(dir = 0) {
+    const prod = lista[actual];
+    const precioIni = precioDe(prod, priceKey);
+    const specs = specsDe(prod);
+    det.classList.remove('entra-izq', 'entra-der');
+    void det.offsetWidth;
+    if (dir) det.classList.add(dir > 0 ? 'entra-der' : 'entra-izq');
+    det.innerHTML = `
+      <div class="ctg-det-img">
+        ${prod.foto_url ? `<img src="${esc(prod.foto_url)}" alt="${esc(prod.nombre)}">` : '<i class="fa-solid fa-droplet ctg-sin-foto"></i>'}
+      </div>
+      <div class="ctg-det-info">
+        ${prod.categoria ? `<span class="ctg-det-cat">${esc(prod.categoria)}</span>` : ''}
+        <h2>${esc(prod.nombre)}</h2>
+        ${prod.codigo ? `<p class="ctg-det-cod">Código ${esc(prod.codigo)}</p>` : ''}
+        ${specs.length ? `<div class="ctg-specs">${specs.map(s => `<div><small>${s[0]}</small><b>${esc(s[1])}</b></div>`).join('')}</div>` : ''}
+        ${(prod.garantia || prod.unidad) ? `<div class="ctg-badges">
+          ${prod.garantia ? `<span class="is-ok"><i class="fas fa-shield-alt"></i> Garantía: ${esc(prod.garantia)}</span>` : ''}
+          ${prod.unidad ? `<span><i class="fas fa-box"></i> ${esc(prod.unidad)}</span>` : ''}
+        </div>` : ''}
+        ${prod.descripcion ? `<p class="ctg-det-desc">${esc(prod.descripcion)}</p>` : ''}
+
+        <div class="ctg-precio">
+          <span class="ctg-precio-lbl">Precio</span>
+          <label class="ctg-precio-campo">
+            <span>$</span>
+            <input type="number" id="catalogo-precio-input" value="${esc(precioIni)}" inputmode="decimal" step="any">
+            <i class="fa-solid fa-pen" aria-hidden="true"></i>
+          </label>
+          <p class="ctg-precio-err" id="catalogo-precio-error" hidden><i class="fas fa-exclamation-circle"></i> Precio fuera del rango permitido.</p>
+          ${prod.unidad ? `<small class="ctg-precio-uni">precio por ${esc(prod.unidad)}</small>` : ''}
+        </div>
+
+        ${prod.pdf_url ? `<a class="ctg-pdf" href="${esc(prod.pdf_url)}" target="_blank" rel="noopener"><i class="fa-solid fa-file-pdf"></i> Ficha técnica (PDF)</a>` : ''}
+      </div>`;
+
+    const pos = modal.querySelector('#ctg-pos');
+    if (pos) pos.textContent = `${actual + 1} de ${lista.length}`;
+
+    // Precio editable: solo se guarda si queda dentro del rango del producto
+    const inputEl = det.querySelector('#catalogo-precio-input');
+    const errorEl = det.querySelector('#catalogo-precio-error');
+    if (inputEl && (prod.precio_minimo || prod.precio_maximo)) {
+      inputEl.addEventListener('input', () => {
+        const val = parseFloat(inputEl.value) || 0;
+        const fuera = (prod.precio_minimo && val < prod.precio_minimo) || (prod.precio_maximo && val > prod.precio_maximo);
+        inputEl.closest('.ctg-precio-campo').classList.toggle('is-error', !!fuera);
+        errorEl.hidden = !fuera;
+        if (!fuera && !isNaN(val)) {
+          const cp = preciosGuardados();
           cp[prod.id] = val;
           localStorage.setItem('catalogo_custom_prices', JSON.stringify(cp));
-          
           const cardPriceEl = document.getElementById(`card-price-${prod.id}`);
-          if (cardPriceEl) {
-            cardPriceEl.textContent = formatPrice(val);
-          }
+          if (cardPriceEl) cardPriceEl.textContent = formatPrice(val);
         }
-      }
-    });
+      });
+    }
   }
 
-  modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
-  document.getElementById('btn-close-catalogo-modal').addEventListener('click', () => modal.remove());
+  const ir = (d) => {
+    if (lista.length < 2) return;
+    actual = (actual + d + lista.length) % lista.length;
+    pintar(d);
+  };
+  const cerrar = () => {
+    document.removeEventListener('keydown', onKey);
+    document.body.classList.remove('ctg-bloqueo');
+    modal.classList.add('saliendo');
+    setTimeout(() => modal.remove(), 220);
+  };
+  const onKey = (e) => {
+    if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Escape') cerrar(); return; }
+    if (e.key === 'Escape') cerrar();
+    else if (e.key === 'ArrowRight') ir(1);
+    else if (e.key === 'ArrowLeft') ir(-1);
+  };
+  document.addEventListener('keydown', onKey);
+  modal.querySelector('#ctg-prev')?.addEventListener('click', () => ir(-1));
+  modal.querySelector('#ctg-next')?.addEventListener('click', () => ir(1));
+  modal.querySelector('#btn-close-catalogo-modal').addEventListener('click', cerrar);
+  modal.addEventListener('click', e => { if (e.target === modal) cerrar(); });
+
+  // Deslizar a los lados sobre la foto para cambiar de producto
+  let x0 = null, y0 = null;
+  det.addEventListener('touchstart', e => {
+    if (!e.target.closest('.ctg-det-img')) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  det.addEventListener('touchend', e => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) ir(dx < 0 ? 1 : -1);
+    x0 = null;
+  }, { passive: true });
+
+  pintar(0);
 }
