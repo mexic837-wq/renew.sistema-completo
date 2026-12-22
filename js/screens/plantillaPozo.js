@@ -334,6 +334,7 @@ export function renderPlantillaPozo(proyIdParam = null) {
           if (client) {
               if (!client.adjuntos_oficina || Array.isArray(client.adjuntos_oficina)) client.adjuntos_oficina = {};
               client.adjuntos_oficina.plantilla_pozo_url = finalPdfUrl;
+              if (result.pozo_datos) client.adjuntos_oficina.pozo_datos = result.pozo_datos;
               client.adjuntos_oficina.ultima_pozo_fecha = new Date().toISOString();
               client.plantilla_pozo_url = finalPdfUrl;
               const { saveGranular } = await import('../api.js');

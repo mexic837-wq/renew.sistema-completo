@@ -48,7 +48,7 @@ import { renderListaPrecios } from './screens/listadeprecios.js';
 import { renderCatalogo } from './screens/catalogo.js?v=10';
 import { renderPlantillas }  from './screens/plantillas.js?v=3';
 import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=6';
-import { renderPlantillaPozo } from './screens/plantillaPozo.js';
+import { renderPlantillaPozo } from './screens/plantillaPozo.js?v=2';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
 import { renderServicios } from './screens/servicios.js?v=10'; // Mantenimientos

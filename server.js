@@ -3054,6 +3054,33 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
     }
 });
 
+// Sube un PDF a Supabase (3 intentos); si no se puede, lo guarda en /uploads de este servidor.
+// Devuelve un enlace público, o null si fallaron los dos.
+async function guardarPdfSeguro(carpeta, prefijo, pdfBytes) {
+    const nombre = `${prefijo}_${Date.now()}_${crypto.randomBytes(8).toString('hex')}.pdf`;
+    for (let i = 1; i <= 3; i++) {
+        try {
+            const { error } = await supabase.storage.from('archivos_renew')
+                .upload(`${carpeta}/${nombre}`, pdfBytes, { contentType: 'application/pdf', upsert: true });
+            if (!error) return supabase.storage.from('archivos_renew').getPublicUrl(`${carpeta}/${nombre}`).data.publicUrl;
+            throw error;
+        } catch (e) {
+            console.error(`[STORAGE ERROR - ${prefijo}] intento ${i}:`, e?.message || e);
+            if (i < 3) await new Promise(r => setTimeout(r, i * 1000));
+        }
+    }
+    try {
+        const dir = path.join(__dirname, 'uploads', carpeta);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, nombre), pdfBytes);
+        console.warn(`[STORAGE] ${nombre} guardado en el servidor porque Supabase no lo aceptó`);
+        return `${PUBLIC_BASE_URL}/uploads/${carpeta}/${nombre}`;
+    } catch (e) {
+        console.error(`[STORAGE ERROR - ${prefijo}] tampoco se pudo guardar en el servidor:`, e.message);
+        return null;
+    }
+}
+
 app.post('/api/generar-plantilla-pozo', async (req, res) => {
     console.log('[/api/generar-plantilla-pozo] Petición recibida.');
     try {
@@ -3067,45 +3094,38 @@ app.post('/api/generar-plantilla-pozo', async (req, res) => {
         console.log('[PDF] Generando plantilla pozo con molde:', moldePath);
         const pdfBytes = await generarPDF(moldePath, d);
 
-        // Subir a Supabase
-        const fileName = `plantillas_pozo/plantilla_pozo_${Date.now()}.pdf`;
-        const { error: uploadError } = await supabase.storage
-            .from('archivos_renew')
-            .upload(fileName, pdfBytes, { contentType: 'application/pdf', upsert: true });
+        // El enlace no debe faltar nunca en el aviso: reintenta y, si no, guarda en este servidor
+        const finalUrl = await guardarPdfSeguro('plantillas_pozo', 'plantilla_pozo', pdfBytes);
 
-        let finalUrl = null;
         let cliente = null;
         let proyecto = null;
-        if (!uploadError) {
-            const { data: { publicUrl } } = supabase.storage.from('archivos_renew').getPublicUrl(fileName);
-            finalUrl = publicUrl;
-
-            let targetClienteId = d.clienteId || null;
-            if (d.proyectoId) {
-                const { data: proy } = await supabase.from('proyectos_dinamicos')
-                    .select('*').eq('id', d.proyectoId).single();
-                if (proy) proyecto = proy;
-                if (!targetClienteId && proy?.cliente_id) targetClienteId = proy.cliente_id;
-            }
-
-            if (targetClienteId) {
-                const { data: cli } = await supabase.from('clientes_maestro')
-                    .select('*').eq('id', targetClienteId).single();
-                if (cli) cliente = cli;
-                let adj = (!cli?.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) ? {} : cli.adjuntos_oficina;
-                adj.plantilla_pozo_url = finalUrl;
-                adj.pozo_datos = {
-                    tanques: d.tanques || '', medidas: d.medidas || '', material: d.material || '',
-                    tds: d.tds || '', dureza: d.dureza || '', ph: d.ph || '', hierro: d.hierro || '',
-                    color: d.color || '', olor: d.olor || '', sulfuro: d.sulfuro || '', tanil: d.tanil || '', nota: d.nota || '',
-                };
-                await supabase.from('clientes_maestro')
-                    .update({ adjuntos_oficina: adj, plantilla_pozo_url: finalUrl })
+        let targetClienteId = d.clienteId || null;
+        if (d.proyectoId) {
+            const { data: proy } = await supabase.from('proyectos_dinamicos')
+                .select('*').eq('id', d.proyectoId).maybeSingle();
+            if (proy) proyecto = proy;
+            if (!targetClienteId && proy?.cliente_id) targetClienteId = proy.cliente_id;
+        }
+        const pozoDatos = {
+            tanques: d.tanques || '', medidas: d.medidas || '', material: d.material || '',
+            tds: d.tds || '', dureza: d.dureza || '', ph: d.ph || '', hierro: d.hierro || '',
+            color: d.color || '', olor: d.olor || '', sulfuro: d.sulfuro || '', tanil: d.tanil || '', nota: d.nota || '',
+        };
+        if (targetClienteId) {
+            const { data: cli, error: cliErr } = await supabase.from('clientes_maestro')
+                .select('*').eq('id', targetClienteId).maybeSingle();
+            // Sin leer la ficha no se guarda: se borrarían sus otros adjuntos
+            if (!cli) console.error(`[PLANTILLA POZO] No se pudo leer el cliente ${targetClienteId}:`, cliErr?.message || 'no existe');
+            else {
+                cliente = cli;
+                const adj = (!cli.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) ? {} : cli.adjuntos_oficina;
+                adj.plantilla_pozo_url = finalUrl || adj.plantilla_pozo_url;
+                adj.pozo_datos = pozoDatos;
+                const { error: updErr } = await supabase.from('clientes_maestro')
+                    .update({ adjuntos_oficina: adj, ...(finalUrl ? { plantilla_pozo_url: finalUrl } : {}) })
                     .eq('id', targetClienteId);
-                console.log(`[PLANTILLA POZO] Cliente ${targetClienteId} actualizado.`);
+                if (updErr) console.error('[PLANTILLA POZO] Error guardando en el cliente:', updErr.message);
             }
-        } else {
-            console.error('[STORAGE ERROR - PLANTILLA POZO]', uploadError);
         }
 
         // Aviso a n8n (grupo de WhatsApp de plantillas de pozo) con todos los datos
@@ -3144,6 +3164,7 @@ app.post('/api/generar-plantilla-pozo', async (req, res) => {
         res.json({ 
             success: true, 
             url: finalUrl,
+            pozo_datos: pozoDatos,
             pdfBase64: Buffer.from(pdfBytes).toString('base64')
         });
     } catch (err) {
