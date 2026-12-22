@@ -301,12 +301,16 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   // ── Documentos: los principales con su estado y luego el resto ──
   const pdEscD = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pdPipLow = (pipeline.nombre || '').toLowerCase();
+  // Especificaciones de Pozo solo cuenta como principal si el equipo es de pozo (o si ya existe el PDF)
+  const pdEsPozo = !!linkedCliente?.adjuntos_oficina?.orden_trabajo_datos?.equipos?.aguaPozo
+      || allGlobalFiles.some(f => f.name === 'Especificaciones de Pozo');
   const pdDocsClave = pdPipLow.includes('water')
-      ? ['Hoja de Aplicación', 'Orden de Trabajo', 'Contrato Firmado', 'Confirmación de Instalación']
+      ? ['Hoja de Aplicación', 'Orden de Trabajo', ...(pdEsPozo ? ['Especificaciones de Pozo'] : []), 'Orden de Instalación', 'Contrato Firmado', 'Confirmación de Instalación']
       : pdPipLow.includes('solar') ? ['Hoja de Aplicación', 'Contrato Firmado'] : [];
   const pdDocIcono = (nombre) => {
       const n = (nombre || '').toLowerCase();
       if (n.includes('aplicaci')) return 'fa-file-invoice-dollar';
+      if (n.includes('orden de instala')) return 'fa-screwdriver-wrench';
       if (n.includes('orden')) return 'fa-clipboard-list';
       if (n.includes('contrato')) return 'fa-file-signature';
       if (n.includes('confirmaci') || n.includes('certificado')) return 'fa-certificate';

@@ -8368,6 +8368,8 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
   
   if (cli.adjuntos_oficina) {
       if (cli.adjuntos_oficina.orden_trabajo_url) combinedFiles.push({ url: cli.adjuntos_oficina.orden_trabajo_url, etiqueta: 'Orden de Trabajo', id: 'sys-orden' });
+      if (cli.adjuntos_oficina.plantilla_pozo_url) combinedFiles.push({ url: cli.adjuntos_oficina.plantilla_pozo_url, etiqueta: 'Especificaciones de Pozo', id: 'sys-pozo' });
+      if (cli.adjuntos_oficina.orden_instalacion_url) combinedFiles.push({ url: cli.adjuntos_oficina.orden_instalacion_url, etiqueta: 'Orden de Instalación', id: 'sys-orden-inst' });
       if (cli.adjuntos_oficina.contrato_url) combinedFiles.push({ url: cli.adjuntos_oficina.contrato_url, etiqueta: 'Contrato Firmado', id: 'sys-contrato' });
       if (cli.adjuntos_oficina.app_url) combinedFiles.push({ url: cli.adjuntos_oficina.app_url, etiqueta: 'Hoja de Aplicación', id: 'sys-app' });
       const rUrl = cli.adjuntos_oficina.recibo_url || cli.adjuntos_oficina.recibo_vendedor_url || cli.adjuntos_oficina.recibo_tecnico_url;
@@ -9963,6 +9965,8 @@ async function showClientDetail(id) {
 
                 if (adj.app_url) pFiles.push({ src: adj.app_url, label: 'Hoja de Aplicación' });
                 if (adj.orden_trabajo_url) pFiles.push({ src: adj.orden_trabajo_url, label: 'Orden de Trabajo' });
+                if (pNameLower.includes('water') && adj.plantilla_pozo_url) pFiles.push({ src: adj.plantilla_pozo_url, label: 'Especificaciones de Pozo' });
+                if (pNameLower.includes('water') && adj.orden_instalacion_url) pFiles.push({ src: adj.orden_instalacion_url, label: 'Orden de Instalación' });
                 const rUrl = adj.recibo_url || adj.recibo_vendedor_url || adj.recibo_tecnico_url;
                 if (rUrl) pFiles.push({ src: rUrl, label: 'Recibo de Pago' });
 

@@ -2994,15 +2994,12 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
         };
 
         const pdfBytes = await generarPDF(moldePath, datos);
-        const fileName = `ordenes_instalacion/orden_instalacion_${Date.now()}_${Math.round(Math.random() * 1e6)}.pdf`;
-        const { error: upErr } = await supabase.storage.from('archivos_renew')
-            .upload(fileName, pdfBytes, { contentType: 'application/pdf', upsert: true });
-        if (upErr) throw new Error('No se pudo guardar el PDF: ' + upErr.message);
-        const { data: { publicUrl: finalUrl } } = supabase.storage.from('archivos_renew').getPublicUrl(fileName);
+        const finalUrl = await guardarPdfSeguro('ordenes_instalacion', 'orden_instalacion', pdfBytes);
+        if (!finalUrl) throw new Error('No se pudo guardar el PDF');
 
         // Guardar en el perfil del cliente (se relee justo antes para no pisar nada)
         const { data: cliNow } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', cli.id).single();
-        const adjNow = (cliNow?.adjuntos_oficina && typeof cliNow.adjuntos_oficina === 'object' && !Array.isArray(cliNow.adjuntos_oficina)) ? cliNow.adjuntos_oficina : {};
+        const adjNow = (cliNow?.adjuntos_oficina && typeof cliNow.adjuntos_oficina === 'object' && !Array.isArray(cliNow.adjuntos_oficina)) ? cliNow.adjuntos_oficina : { ...adj };
         adjNow.orden_instalacion_url = finalUrl;
         adjNow.ultima_orden_instalacion_fecha = new Date().toISOString();
         const fechaIso = servFechaOrden(fecha);
