@@ -5,7 +5,7 @@ import { getCurrentUser, navigate } from '../app.js';
 import { encabezado } from '../components/encabezado.js';
 import { getDB, saveGranular, deleteRecord, getAdminWorkers, genId } from '../api.js';
 import { t } from '../i18n.js';
-import { mostrarCumpleanos } from '../components/cumpleanos.js?v=1';
+import { mostrarCumpleanos } from '../components/cumpleanos.js?v=2';
 
 export async function renderMiCalendario() {
   const user = getCurrentUser();

@@ -39,7 +39,7 @@ import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=9';
 import { renderClients } from './screens/clients.js?v=29';
 import { renderCallCenter } from './screens/callCenter.js?v=3';
-import { renderMiCalendario } from './screens/calendar.js?v=11';
+import { renderMiCalendario } from './screens/calendar.js?v=12';
 import { renderMiMapa } from './screens/mapa.js?v=5';
 import { renderMiEquipo } from './screens/equipo.js?v=14';
 import { renderPartners } from './screens/partners.js';

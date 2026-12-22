@@ -6149,7 +6149,7 @@ function renderCalendario() {
         const u = getCurrentUser();
         const puedeQuitar = !!u && window.getUserRoles(u).some(r => /\b(admin|administrador|ceo|gerente)\b/i.test(r));
         const { id, start } = info.event;
-        if (w) import('./components/cumpleanos.js?v=1').then(m => m.mostrarCumpleanos({
+        if (w) import('./components/cumpleanos.js?v=2').then(m => m.mostrarCumpleanos({
           nombre: `${w.nombre || ''} ${w.apellido || ''}`, foto: w.foto, fecha: start,
           alQuitar: puedeQuitar ? () => window.eliminarEventoCalendarioAdmin(id) : null
         }));

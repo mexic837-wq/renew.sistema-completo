@@ -4,23 +4,24 @@
    globos y confeti. Tocar el pastel sopla o vuelve a encender las velas.
    ============================================================ */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const COLORES = ['#f472b6', '#fbbf24', '#34d399', '#60a5fa', '#a78bfa', '#fb7185'];
+// Paleta de Renew: turquesa, verde lima y ámbar del logo sobre azul noche
+const COLORES = ['#00dfbf', '#84cc16', '#fbbf24', '#5eead4', '#bef264', '#ffffff'];
 const sinMovimiento = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const CSS = `
-.bd-fondo{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(15,5,30,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:bdFade .2s ease;}
-.bd-tarjeta{position:relative;width:100%;max-width:390px;max-height:calc(100vh - 36px);overflow:hidden auto;scrollbar-width:none;border-radius:32px;padding:30px 24px 24px;box-sizing:border-box;text-align:center;color:#fff;background:radial-gradient(circle at 50% 0,#f472b6 0,transparent 58%),linear-gradient(165deg,#db2777,#7c3aed 62%,#4c1d95);box-shadow:0 30px 80px rgba(124,58,237,.5);animation:bdEntra .55s cubic-bezier(.2,1.4,.4,1);}
+.bd-fondo{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,10,16,.76);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:bdFade .2s ease;}
+.bd-tarjeta{position:relative;width:100%;max-width:390px;max-height:calc(100vh - 36px);overflow:hidden auto;scrollbar-width:none;border-radius:32px;padding:30px 24px 24px;box-sizing:border-box;text-align:center;color:#fff;background:radial-gradient(circle at 50% 0,rgba(0,223,191,.6) 0,transparent 60%),radial-gradient(circle at 100% 100%,rgba(132,204,22,.28) 0,transparent 48%),linear-gradient(165deg,#0f766e,#0b3b46 55%,#071a26);border:1px solid rgba(0,223,191,.35);box-shadow:0 30px 80px rgba(0,223,191,.28);animation:bdEntra .55s cubic-bezier(.2,1.4,.4,1);}
 .bd-tarjeta>*{position:relative;}
 .bd-tarjeta .bd-globo{position:absolute;bottom:-90px;width:38px;height:48px;border-radius:50% 50% 48% 48%;opacity:.5;animation:bdSube linear infinite;pointer-events:none;}
 .bd-globo::after{content:'';position:absolute;left:50%;top:100%;width:1px;height:38px;background:rgba(255,255,255,.6);}
 .bd-tarjeta .bd-cerrar{position:absolute;top:16px;right:16px;z-index:2;width:38px;height:38px;border:0;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;}
-.bd-foto{width:104px;height:104px;margin:0 auto 14px;border-radius:50%;border:4px solid #fff;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#fbbf24,#f472b6);font-size:2.2rem;font-weight:900;box-shadow:0 0 0 7px rgba(255,255,255,.18),0 14px 30px rgba(0,0,0,.25);}
+.bd-foto{width:104px;height:104px;margin:0 auto 14px;border-radius:50%;border:4px solid #fff;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#84cc16,#0d9488);font-size:2.2rem;font-weight:900;box-shadow:0 0 0 7px rgba(0,223,191,.3),0 14px 30px rgba(0,0,0,.25);}
 .bd-foto img{width:100%;height:100%;object-fit:cover;}
-.bd-sup{margin:0;font-size:.74rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#fde68a;}
+.bd-sup{margin:0;font-size:.74rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:#bef264;}
 .bd-nombre{margin:6px 0 12px;font-size:1.55rem;font-weight:900;line-height:1.15;color:#fff;overflow-wrap:anywhere;}
 .bd-cuando{display:inline-block;padding:9px 16px;border-radius:99px;background:rgba(255,255,255,.18);font-size:.84rem;font-weight:800;}
 .bd-pastel{display:block;margin:14px auto 0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-.bd-pastel:focus-visible,.bd-cerrar:focus-visible,.bd-quitar:focus-visible{outline:3px solid #fde68a;outline-offset:3px;border-radius:18px;}
+.bd-pastel:focus-visible,.bd-cerrar:focus-visible,.bd-quitar:focus-visible{outline:3px solid #bef264;outline-offset:3px;border-radius:18px;}
 .bd-llama{transform-box:fill-box;transform-origin:50% 100%;animation:bdLlama .5s ease-in-out infinite alternate;transition:opacity .25s;}
 .bd-llama:nth-of-type(2){animation-delay:.17s;}.bd-llama:nth-of-type(3){animation-delay:.3s;}
 .bd-apagado .bd-llama{opacity:0;}
@@ -37,12 +38,12 @@ const CSS = `
 const PASTEL = `
 <svg width="190" height="146" viewBox="0 0 190 146" aria-hidden="true">
   <ellipse cx="95" cy="134" rx="88" ry="10" fill="rgba(255,255,255,.35)"/>
-  <rect x="22" y="86" width="146" height="46" rx="13" fill="#fb7185"/>
-  <path d="M22 99a13 13 0 0 1 13-13h120a13 13 0 0 1 13 13v5c-8 13-17 13-24 0-8 15-17 15-25 0-7 12-17 12-24 0-8 15-17 15-25 0-7 13-17 13-24 0-8 13-16 13-24 0z" fill="#fff1f2"/>
-  <rect x="45" y="50" width="100" height="38" rx="12" fill="#fbbf24"/>
+  <rect x="22" y="86" width="146" height="46" rx="13" fill="#0d9488"/>
+  <path d="M22 99a13 13 0 0 1 13-13h120a13 13 0 0 1 13 13v5c-8 13-17 13-24 0-8 15-17 15-25 0-7 12-17 12-24 0-8 15-17 15-25 0-7 13-17 13-24 0-8 13-16 13-24 0z" fill="#f0fdfa"/>
+  <rect x="45" y="50" width="100" height="38" rx="12" fill="#84cc16"/>
   <path d="M45 61a11 11 0 0 1 11-11h78a11 11 0 0 1 11 11v4c-6 12-14 12-20 0-6 13-14 13-20 0-6 12-14 12-20 0-6 13-14 13-20 0-6 12-14 12-20 0z" fill="#fff"/>
   <g fill="#fff" opacity=".9"><circle cx="44" cy="121" r="3.5"/><circle cx="78" cy="123" r="3.5"/><circle cx="112" cy="123" r="3.5"/><circle cx="146" cy="121" r="3.5"/></g>
-  <rect x="66" y="26" width="7" height="26" rx="3" fill="#60a5fa"/><rect x="92" y="22" width="7" height="30" rx="3" fill="#34d399"/><rect x="117" y="26" width="7" height="26" rx="3" fill="#a78bfa"/>
+  <rect x="66" y="26" width="7" height="26" rx="3" fill="#00dfbf"/><rect x="92" y="22" width="7" height="30" rx="3" fill="#fbbf24"/><rect x="117" y="26" width="7" height="26" rx="3" fill="#00dfbf"/>
   <g><path class="bd-llama" d="M69.500 6c6 8 7 11 7 13a7 7 0 0 1-14 0c0-2 1-5 7-13z" fill="#fde047"/><path class="bd-llama" d="M95.500 2c6 8 7 11 7 13a7 7 0 0 1-14 0c0-2 1-5 7-13z" fill="#fde047"/><path class="bd-llama" d="M120.500 6c6 8 7 11 7 13a7 7 0 0 1-14 0c0-2 1-5 7-13z" fill="#fde047"/></g>
 </svg>`;
 
