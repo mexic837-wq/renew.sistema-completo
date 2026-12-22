@@ -1,13 +1,13 @@
-// Genera FORMULARIO-RENEW-WATER-main/molde_orden_v4.pdf a partir del PDF oficial
-// (orden_trabajo_oficial.pdf), agregando campos de formulario sobre cada línea/casilla.
-// Uso: node scripts/build_molde_orden_v4.js
+// Genera FORMULARIO-RENEW-WATER-main/molde_orden_v5.pdf a partir del PDF oficial
+// (orden_trabajo_oficial_v2.pdf), agregando campos de formulario sobre cada línea/casilla.
+// Uso: node scripts/build_molde_orden_v5.js
 const fs = require('fs');
 const path = require('path');
 const { PDFDocument, TextAlignment } = require('pdf-lib');
 
 const ROOT = path.join(__dirname, '..');
-const SRC = path.join(ROOT, 'orden_trabajo_oficial.pdf');
-const OUT = path.join(ROOT, 'FORMULARIO-RENEW-WATER-main', 'molde_orden_v4.pdf');
+const SRC = path.join(ROOT, 'orden_trabajo_oficial_v2.pdf');
+const OUT = path.join(ROOT, 'FORMULARIO-RENEW-WATER-main', 'molde_orden_v5.pdf');
 
 // [nombre, x, y, ancho, alto, tamañoFuente, alineación]
 // Coordenadas tomadas de las líneas y casillas del PDF oficial (pt, origen abajo-izquierda).
@@ -20,9 +20,7 @@ const TXT = [
   ['ciudad', 376, 665, 54, 10, 8],
   ['estado', 462, 665, 28, 10, 8],
   ['zip', 535, 665, 32, 10, 8],
-  ['tipo_linea', 273, 540, 73, 10, 8],
-  ['producto_especifico', 523, 540, 44, 10, 7],
-  ['equipo_otro_texto', 253, 525.5, 105, 10, 8],
+  ['equipo_otro_texto', 253, 535.9, 312, 10, 8],
   ['fecha_inst', 276, 450.5, 97, 10],
   ['instrucciones', 230, 428.5, 337, 10, 8],
   ['cuota_inicial', 197, 254, 66, 10],
@@ -35,13 +33,11 @@ const TXT = [
 
 // Casillas: [nombre, x, y, lado]
 const BOX = [
-  ['terminos_previos', 30, 609, 8],
-  ['equipo_softener', 30, 583, 8],
-  ['equipo_ro', 30, 569, 8],
-  ['equipo_alkaline', 30, 554, 8],
-  ['agua_ciudad', 30, 540, 8],
-  ['equipo_well', 30, 525, 8],
-  ['equipo_otro', 188, 525, 8],
+  ['equipo_softener', 30, 602.0, 8],
+  ['equipo_ro', 30, 580.0, 8],
+  ['agua_ciudad', 30, 558.0, 8],
+  ['equipo_well', 30, 536.0, 8],
+  ['equipo_otro', 188, 536.0, 8],
   ['hora_9_2', 413, 450, 8],
   ['hora_2_6', 486, 450, 8],
   ['pago_efectivo', 58, 274, 9],

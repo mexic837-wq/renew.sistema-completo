@@ -103,13 +103,13 @@ async function misProyectos() {
 const money = (v) => { const n = parseFloat(String(v === undefined || v === null ? '' : v).replace(/[^0-9.\-]/g, '')); return '$' + (isNaN(n) ? 0 : n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
 const numv = (v) => { const n = parseFloat(String(v === undefined || v === null ? '' : v).replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
 
-// ---------- Orden de Trabajo: campos del PDF oficial (orden_trabajo_oficial.pdf → molde_orden_v4.pdf) ----------
-const tieneEquipo = (d) => d.suavizador || d.osmosis || d.alcalina || d.aguaCiudad || d.pozo || d.otroEquipo;
+// ---------- Orden de Trabajo: campos del PDF oficial (orden_trabajo_oficial_v2.pdf → molde_orden_v5.pdf) ----------
+const tieneEquipo = (d) => d.suavizador || d.osmosis || d.aguaCiudad || d.pozo || d.otroEquipo;
 const FORMAS_PAGO = { Cash: 'Efectivo', Financed: 'Financiado', 'Credit Card': 'Tarjeta de crédito' };
 const OT_REQ = [
   ['Comprador', 'nombre', 'nombre completo del comprador'], ['Comprador', 'telefono', 'teléfono'], ['Comprador', 'email', 'email (o "no tiene")'],
   ['Comprador', 'direccion', 'dirección de instalación'], ['Comprador', 'ciudad', 'ciudad'], ['Comprador', 'estado', 'estado'], ['Comprador', 'zipCode', 'zip code'],
-  ['Equipos', '_equipo', 'equipos (suavizador para toda la casa / ósmosis para la cocina / agua alcalina / agua de ciudad / agua de pozo / otro)'],
+  ['Equipos', '_equipo', 'equipos (suavizador para toda la casa / ósmosis para la cocina / agua de ciudad / agua de pozo / otro)'],
   ['Instalación', 'fechaEstimada', 'fecha estimada de instalación'], ['Instalación', 'horario', 'hora (9:00am-2:00pm o 2:00pm-6:00pm)'],
   ['Forma de pago', '_pago', 'forma de pago (efectivo / financiado / tarjeta de crédito / otro)'], ['Forma de pago', '_inicial', 'pago inicial (monto, o "no")'],
 ];
@@ -127,8 +127,8 @@ function preguntasOT(falt) {
   return Object.entries(g).map(([b, l]) => `*${b}:* ${l.join(', ')}`).join('\n');
 }
 function resumenOT(d, cli) {
-  const eq = [d.terminosPrevios && 'Términos de instalación previos', d.suavizador && 'Suavizador para toda la casa', d.osmosis && 'Ósmosis inversa (cocina)', d.alcalina && 'Agua alcalina',
-    d.aguaCiudad && `Agua de ciudad${d.tipoLinea ? ` (línea ${d.tipoLinea})` : ''}`, d.productoEspecifico && `Producto: ${d.productoEspecifico}`, d.pozo && 'Agua de pozo', d.otroEquipo && `Otro: ${d.otroEquipo}`].filter(Boolean).join(', ');
+  const eq = [d.suavizador && 'Suavizador para toda la casa', d.osmosis && 'Ósmosis inversa (cocina)', 
+    d.aguaCiudad && 'Agua de ciudad', d.pozo && 'Agua de pozo', d.otroEquipo && `Otro: ${d.otroEquipo}`].filter(Boolean).join(', ');
   const pago = [...(d.formaPago || []).map((f) => FORMAS_PAGO[f] || f), d.otroMetodoTexto && `Otro: ${d.otroMetodoTexto}`].filter(Boolean).join(' + ');
   return [`📋 *Resumen de la Orden de Trabajo de ${cli}*`, '',
     `👤 ${d.nombre}${d.segundoNombre ? ' / ' + d.segundoNombre : ''} · ${d.telefono} · ${d.email}`, `📍 ${d.direccion}, ${d.ciudad}, ${d.estado} ${d.zipCode}`,
@@ -147,8 +147,8 @@ function armarDatosOT(proy, d) {
   return {
     fecha: hoyUS(),
     comprador: { nombre: d.nombre, segundoNombre: d.segundoNombre || '', telefono: d.telefono, email: /^no\b/i.test(String(d.email || '')) ? '' : d.email, direccion: d.direccion, ciudad: d.ciudad, estado: d.estado, zipCode: d.zipCode, fotoId: d.fotoId || '', fotoIdUrl: d.fotoIdUrl || '' },
-    equipos: { terminosPrevios: !!d.terminosPrevios, suavizadorCasa: !!d.suavizador, osmosisReversa: !!d.osmosis, osmosisReverso: !!d.osmosis, aguaAlcalina: !!d.alcalina,
-      aguaCiudad: !!d.aguaCiudad, tipoLinea: d.tipoLinea || '', productoEspecifico: d.productoEspecifico || '', aguaPozo: !!d.pozo, otro: !!d.otroEquipo, otro_texto: d.otroEquipo || '' },
+    equipos: { suavizadorCasa: !!d.suavizador, osmosisReversa: !!d.osmosis, osmosisReverso: !!d.osmosis,
+      aguaCiudad: !!d.aguaCiudad, aguaPozo: !!d.pozo, otro: !!d.otroEquipo, otro_texto: d.otroEquipo || '' },
     instalacion: { fechaEstimada: d.fechaEstimada, horario: d.horario, instruccionesEspeciales: d.instruccionesEspeciales || '' },
     finanzas: { formaPago: formas, cuotaInicialMarcada: !!d.cuotaInicialMarcada, cuotaInicial: d.cuotaInicialMarcada ? String(numv(d.cuotaInicial).toFixed(2)) : '', otroMetodo: !!d.otroMetodoTexto, otroMetodoTexto: d.otroMetodoTexto || '' },
     nombre_dealer: `${user.nombre} ${user.apellido || ''}`.replace(/\s+/g, ' ').trim(),
@@ -162,11 +162,9 @@ function armarDatosOT(proy, d) {
 const GLOSARIO_OT = `
 ORDEN DE TRABAJO RENEW WATER (orden_trabajo_oficial):
 - Comprador / segundo comprador: quienes compran y firman. El teléfono, email y dirección son los del cliente donde se instala.
-- Términos de instalación previos: se marca si el comprador ya dio condiciones de instalación antes; si cambian, el comprador paga la diferencia.
 - Suavizador para toda la casa (Whole House Water Softener): sistema que trata el agua de toda la casa.
 - Ósmosis inversa para la cocina (Reverse Osmosis): filtro de agua para beber, se instala en la cocina.
-- Agua alcalina (add-on): complemento que se añade al sistema.
-- Agua de ciudad / agua de pozo: de dónde viene el agua de la casa. Si es de ciudad, se indica el tipo de línea (la tubería de la casa, por ejemplo cobre, PEX o PVC) y se puede especificar el producto.
+- Agua de ciudad / agua de pozo: de dónde viene el agua de la casa.
 - Otro: cualquier otro equipo, se escribe cuál.
 - Fecha estimada y hora de instalación: la fecha aproximada y el bloque horario, 9:00am-2:00pm o 2:00pm-6:00pm.
 - Instrucciones especiales: acceso a la casa, mascotas, lugar preferido para el equipo, horarios, etc.
@@ -228,13 +226,13 @@ async function handleOT(proy) {
   const hoyISO = new Date().toISOString().slice(0, 10);
   const ext0 = await llm(
     `Extraes datos de la Orden de Trabajo de Renew Water desde el mensaje de un vendedor. Responde SOLO JSON: {"datos": {...}, "duda": string|null}.
-"datos" incluye ÚNICAMENTE las claves que el mensaje menciona (NUNCA inventes ni supongas): nombre, segundoNombre, telefono, email ("no tiene" si dice que no tiene), direccion, ciudad, estado (2 letras, ej FL), zipCode, terminosPrevios (bool), suavizador (bool: suavizador o sistema para toda la casa), osmosis (bool: ósmosis inversa / cocina), alcalina (bool), aguaCiudad (bool), tipoLinea (texto), productoEspecifico (texto), pozo (bool: agua de pozo), otroEquipo (texto), fechaEstimada (MM/DD/YYYY; hoy es ${hoyISO}; si no dice el año, la próxima fecha futura), horario ("9:00am-2:00pm" si la hora es antes de las 2pm o dice "en la mañana"; "2:00pm-6:00pm" si es a las 2pm o más tarde), instruccionesEspeciales (texto), formaPago (lista con "Cash" = efectivo/contado, "Financed" = financiado/crédito/financiera, "Credit Card" = tarjeta), cuotaInicialMarcada (true si hay pago inicial/entrada/down payment, false si dice que no hay), cuotaInicial (número: el monto del pago inicial; "2k" = 2000), otroMetodoTexto (texto).
+"datos" incluye ÚNICAMENTE las claves que el mensaje menciona (NUNCA inventes ni supongas): nombre, segundoNombre, telefono, email ("no tiene" si dice que no tiene), direccion, ciudad, estado (2 letras, ej FL), zipCode, suavizador (bool: suavizador o sistema para toda la casa), osmosis (bool: ósmosis inversa / cocina), aguaCiudad (bool), pozo (bool: agua de pozo), otroEquipo (texto), fechaEstimada (MM/DD/YYYY; hoy es ${hoyISO}; si no dice el año, la próxima fecha futura), horario ("9:00am-2:00pm" si la hora es antes de las 2pm o dice "en la mañana"; "2:00pm-6:00pm" si es a las 2pm o más tarde), instruccionesEspeciales (texto), formaPago (lista con "Cash" = efectivo/contado, "Financed" = financiado/crédito/financiera, "Credit Card" = tarjeta), cuotaInicialMarcada (true si hay pago inicial/entrada/down payment, false si dice que no hay), cuotaInicial (número: el monto del pago inicial; "2k" = 2000), otroMetodoTexto (texto).
 El precio total NO es un campo de la orden: no lo guardes en ninguna clave.
 "duda": si el mensaje pregunta qué significa algo o cómo llenarlo, respóndelo en máximo 3 líneas usando SOLO esta información:${GLOSARIO_OT}
 Si no hay pregunta, "duda" es null.`,
     `Mensaje del vendedor:\n${text}`);
   const ext = ext0 && ext0.datos && typeof ext0.datos === 'object' ? ext0.datos : (ext0 || {});
-  const PERMITIDAS = ['nombre', 'segundoNombre', 'telefono', 'email', 'direccion', 'ciudad', 'estado', 'zipCode', 'terminosPrevios', 'suavizador', 'osmosis', 'alcalina', 'aguaCiudad', 'tipoLinea', 'productoEspecifico', 'pozo', 'otroEquipo', 'fechaEstimada', 'horario', 'instruccionesEspeciales', 'formaPago', 'cuotaInicialMarcada', 'cuotaInicial', 'otroMetodoTexto'];
+  const PERMITIDAS = ['nombre', 'segundoNombre', 'telefono', 'email', 'direccion', 'ciudad', 'estado', 'zipCode', 'suavizador', 'osmosis', 'aguaCiudad', 'pozo', 'otroEquipo', 'fechaEstimada', 'horario', 'instruccionesEspeciales', 'formaPago', 'cuotaInicialMarcada', 'cuotaInicial', 'otroMetodoTexto'];
   for (const [k, v] of Object.entries(ext)) {
     if (!PERMITIDAS.includes(k) || v === null || v === '' || v === undefined) continue;
     if (k === 'formaPago') { const l = [].concat(v).filter((f) => FORMAS_PAGO[f]); if (l.length) d.formaPago = [...new Set([...(d.formaPago || []), ...l])]; continue; }

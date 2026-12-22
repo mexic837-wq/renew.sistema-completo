@@ -2360,8 +2360,8 @@ app.post('/api/upsert', requiereSesion(), async (req, res) => {
 });
 
 // ── PDF GENERATION HELPER ──
-// ── ORDEN DE TRABAJO: payload del formulario → campos de molde_orden_v4.pdf ──
-const MOLDE_ORDEN = 'molde_orden_v4.pdf';
+// ── ORDEN DE TRABAJO: payload del formulario → campos de molde_orden_v5.pdf ──
+const MOLDE_ORDEN = 'molde_orden_v5.pdf';
 function buildWorkOrderPdfData(raw, dealerName) {
   const c = raw.comprador || {};
   const e = raw.equipos || {};
@@ -2390,13 +2390,9 @@ function buildWorkOrderPdfData(raw, dealerName) {
     estado: c.estado || '',
     zip: c.zipCode || c.zip || '',
 
-    terminos_previos: X(e.terminosPrevios),
     equipo_softener: X(e.suavizadorCasa_entera || e.suavizadorCasa),
     equipo_ro: X(e.osmosisReversa || e.osmosisReverso),
-    equipo_alkaline: X(e.aguaAlcalina),
     agua_ciudad: X(e.aguaCiudad),
-    tipo_linea: e.tipoLinea || '',
-    producto_especifico: e.productoEspecifico || '',
     equipo_well: X(e.aguaPozo),
     equipo_otro: X(e.otro || e.otros || e.otro_texto),
     equipo_otro_texto: e.otros || e.otro_texto || '',

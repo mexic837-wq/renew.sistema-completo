@@ -34,13 +34,9 @@ function collectWorkOrderData(formEl) {
 
   // ── Objeto equipos ──
   data.equipos = {
-    terminosPrevios: _woChecked('eq_prev_terms'),
     suavizadorCasa:  _woChecked('eq_softener'),
     osmosisReversa:  _woChecked('eq_ro'),
-    aguaAlcalina:    _woChecked('eq_alkaline'),
     aguaCiudad:      _woChecked('eq_city'),
-    tipoLinea:       _woVal('eq_line_type'),
-    productoEspecifico: _woVal('eq_product'),
     aguaPozo:        _woChecked('eq_well'),
     otro:            _woChecked('eq_other'),
     otro_texto:      _woVal('eq_other_text'),

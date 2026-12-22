@@ -76,7 +76,7 @@ En **Chats Agente IA** (panel admin), el botón *Pausar agente* deja a una perso
 
 Para reenviar un enlace: *reenviar enlace <cliente>*.
 
-La Orden de Trabajo sigue el PDF oficial (`orden_trabajo_oficial.pdf` → `molde_orden_v4.pdf`): comprador, equipos (suavizador, ósmosis, alcalina, agua de ciudad con tipo de línea y producto, pozo, otro, términos previos), fecha y hora (9-2 / 2-6), instrucciones especiales y forma de pago (efectivo / financiado / tarjeta, pago inicial, otro). Ya no pide personas en casa, piso, refrigerador, términos de pago ni APR.
+La Orden de Trabajo sigue el PDF oficial (`orden_trabajo_oficial_v2.pdf` → `molde_orden_v5.pdf`): comprador, equipos (suavizador, ósmosis, agua de ciudad, pozo, otro), fecha y hora (9-2 / 2-6), instrucciones especiales y forma de pago (efectivo / financiado / tarjeta, pago inicial, otro). Ya no pide personas en casa, piso, refrigerador, términos de pago ni APR.
 **Dudas:** si el vendedor pregunta qué significa algo ("¿qué es APR?", "¿qué es tipo de línea?"), el agente responde con la información de la orden y del proceso, sin inventar precios ni políticas.
 
 ## Insistencia (como un coordinador de RR.HH.)
