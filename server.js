@@ -2106,6 +2106,26 @@ app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async
     }
 });
 
+// Editar una nota de las fases (tarjeta "Notas"): solo Admin/CEO. Vacía = se quita
+app.put('/api/proyectos/:id/notas/:nota', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        if (typeof req.body?.texto !== 'string') return res.status(400).json({ error: 'Falta el texto de la nota' });
+        const { data: resp, error } = await supabase.from('respuestas_dinamicas').select('*').eq('id', req.params.nota).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!resp || String(resp.proyecto_id) !== String(req.params.id)) return res.status(404).json({ error: 'Esa nota ya no existe' });
+        const { data: campo, error: e2 } = await supabase.from('admin_campos_formulario').select('*').eq('id', resp.campo_id).maybeSingle();
+        if (e2) throw new Error(e2.message);
+        if (!/nota|observaci|comentario/i.test(campo?.etiqueta || '')) return res.status(400).json({ error: 'Eso no es una nota' });
+        const valor = req.body.texto.trim().slice(0, 5000);
+        const { error: e3 } = await supabase.from('respuestas_dinamicas').update({ valor }).eq('id', resp.id);
+        if (e3) throw new Error(e3.message);
+        res.json({ success: true, id: resp.id, valor });
+    } catch (e) {
+        console.error('[NOTAS]', e.message);
+        res.status(500).json({ error: 'No se pudo guardar. Intenta de nuevo.' });
+    }
+});
+
 // Datos de la tarjeta "Resumen" de un proyecto (contacto del cliente y descripción): solo Admin/CEO
 app.put('/api/proyectos/:id/resumen', requiereSesion({ soloAdmin: true }), async (req, res) => {
     try {

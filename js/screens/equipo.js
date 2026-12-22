@@ -7,6 +7,7 @@ import { computeUserRank } from './dashboard.js?v=23';
 import { getCurrentUser, navigate } from '../app.js';
 import { t } from '../i18n.js';
 import { encabezado } from '../components/encabezado.js';
+import { clientesPorRepresentante, abrirClientesDe } from '../components/clientes-vendedor.js?v=1';
 
 let activeTeamDept = 'Todos';
 let activeTeamSede = null; // clave de sede, 'todas' (admin/CEO) o 'general'
@@ -169,6 +170,11 @@ export async function renderMiEquipo() {
         gap: 8px;
         margin-top: auto;
       }
+      .team-ventas {
+        display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 12px; padding: 0 16px;
+        border: 0; border-radius: 10px; background: var(--primary); color: #0f172a; font: inherit; font-size: 0.8rem; font-weight: 800; cursor: pointer;
+      }
+      .team-ventas:hover { filter: brightness(.94); }
       .contact-icon {
         width: 32px;
         height: 32px;
@@ -349,6 +355,15 @@ function _renderTeamGrid() {
       return chips.length ? `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:-6px 0 14px;">${chips.join('')}</div>` : '';
     };
 
+    // Ventas (clientes de cada persona): Admin/CEO de todos; Manager de Venta solo de su equipo
+    const deMiEquipo = new Set(window.isSupervisorUser && window.isSupervisorUser(me) ? window.getTeamIds(me) : []);
+    const cartera = verRangos || deMiEquipo.size ? clientesPorRepresentante() : new Map();
+    const ventasHtml = (w) => {
+      const n = (cartera.get(String(w.id)) || []).length;
+      if (!(verRangos || deMiEquipo.has(String(w.id))) || !(n || tieneRango(w))) return '';
+      return `<button type="button" class="team-ventas" data-ventas="${w.id}" title="Ver sus clientes"><i class="fa-solid fa-chart-line"></i> Ventas</button>`;
+    };
+
     grid.innerHTML = filtered.map((w, idx) => {
       const initials = (w.nombre?.[0] || '') + (w.apellido?.[0] || '');
       const photoUrl = w.foto || w.photo || null;
@@ -384,6 +399,7 @@ function _renderTeamGrid() {
           </div>
           
           ${rangosHtml(w)}
+          ${ventasHtml(w)}
           <div class="team-contact">
             ${w.email ? `
               <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(w.email)}" target="_blank" rel="noopener noreferrer" class="contact-icon" title="Enviar correo a ${w.email}">
@@ -399,4 +415,8 @@ function _renderTeamGrid() {
         </div>
       `;
     }).join('');
+    grid.querySelectorAll('[data-ventas]').forEach(b => b.addEventListener('click', () => {
+      const w = filtered.find(x => String(x.id) === b.dataset.ventas);
+      if (w) abrirClientesDe(w);
+    }));
 }

@@ -410,7 +410,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       const txt = (r.valor == null ? '' : String(r.valor)).trim();
       if (!txt || pdNotaVacia.test(txt) || isFileUrl(txt)) return null;
       const fase = fases[pdFaseOrden.get(String(campo.fase_id))];
-      return { fase: fase?.nombre || '', orden: pdFaseOrden.get(String(campo.fase_id)), etiqueta: campo.etiqueta, txt };
+      return { id: r.id, fase: fase?.nombre || '', orden: pdFaseOrden.get(String(campo.fase_id)), etiqueta: campo.etiqueta, txt };
   }).filter(Boolean).sort((a, b) => a.orden - b.orden);
   const pdNotasHtml = pdNotas.length ? `
       <div class="pd-card slide-in-bottom" id="pd-notas">
@@ -420,8 +420,8 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
         <div class="pd-card-body">
           <div class="pd-notas">
             ${pdNotas.map(n => `
-            <div class="pd-nota">
-              <div class="pd-nota-head"><span class="pd-nota-fase">${pdEscD(n.fase)}</span>${/^notas?$/i.test((n.etiqueta || '').trim()) ? '' : `<small>${pdEscD(n.etiqueta)}</small>`}</div>
+            <div class="pd-nota" data-nota="${pdEscD(n.id)}">
+              <div class="pd-nota-head"><span class="pd-nota-fase">${pdEscD(n.fase)}</span>${/^notas?$/i.test((n.etiqueta || '').trim()) ? '' : `<small>${pdEscD(n.etiqueta)}</small>`}${pdPuedeBorrar ? '<button type="button" class="pd-lapiz" data-editar-nota aria-label="Editar nota"><i class="fa-solid fa-pen"></i></button>' : ''}</div>
               <p>${pdEscD(n.txt).replace(/\n/g, '<br>')}</p>
             </div>`).join('')}
           </div>
@@ -795,6 +795,40 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       Object.assign((base.Clientes_Maestro || []).find(c => String(c.id) === String(deal.cliente_id)) || {}, out.cliente);
       Object.assign((base.Proyectos_Dinamicos || []).find(x => x.id === deal.id) || {}, out.proyecto);
   };
+  // Notas: Admin y CEO las editan ahí mismo
+  screen.querySelectorAll('[data-editar-nota]').forEach(b => b.addEventListener('click', () => {
+      const caja = b.closest('.pd-nota');
+      const nota = pdNotas.find(n => String(n.id) === caja.dataset.nota);
+      if (!nota || caja.querySelector('form')) return;
+      const p = caja.querySelector('p');
+      const form = document.createElement('form');
+      form.className = 'pd-nota-form';
+      form.innerHTML = `<textarea rows="4" maxlength="5000" aria-label="Nota">${pdEsc(nota.txt)}</textarea>
+        <div><button type="button">Cancelar</button><button type="submit">Guardar</button></div>`;
+      const alternar = (editando) => { p.hidden = editando; b.style.visibility = editando ? 'hidden' : ''; };
+      alternar(true);
+      caja.appendChild(form);
+      const area = form.querySelector('textarea');
+      area.focus();
+      form.querySelector('[type=button]').onclick = () => { form.remove(); alternar(false); };
+      form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!area.value.trim() && !confirm('La nota está vacía. ¿Quieres borrarla?')) return;
+          const btn = form.querySelector('[type=submit]');
+          btn.disabled = true;
+          try {
+              const r = await fetch(`/api/proyectos/${encodeURIComponent(deal.id)}/notas/${encodeURIComponent(nota.id)}`, {
+                  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto: area.value }),
+              });
+              const out = await r.json().catch(() => ({}));
+              if (!r.ok) throw new Error(out.error || `Error ${r.status}`);
+              window.__rsLastLocalWrite = Date.now(); // que la sincronización de fondo no traiga la versión anterior
+              (getDB().Respuestas_Dinamicas || []).forEach(x => { if (String(x.id) === String(out.id)) x.valor = out.valor; });
+              showToast(out.valor ? 'Nota actualizada' : 'Nota borrada', 'success');
+              renderDetail(deal.id);
+          } catch (err) { btn.disabled = false; showToast(err.message, 'error'); }
+      });
+  }));
   document.getElementById('btn-cambiar-rep')?.addEventListener('click', async () => {
       const { _abrirAsignarVendedor } = await import('./clients.js?v=36'); // misma versión que en app.js
       _abrirAsignarVendedor(linkedCliente, () => renderDetail(deal.id));
