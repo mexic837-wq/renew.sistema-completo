@@ -351,8 +351,13 @@ a.pd-doc:hover { border-color: var(--pc); background: var(--pd-soft); transform:
 .pd-resumen-cab h3 { margin: 0; font-size: 1.05rem; font-weight: 800; }
 .pd-resumen-cab button { width: 40px; height: 40px; border: 0; background: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer; }
 .pd-resumen-caja label { display: flex; flex-direction: column; gap: 6px; font-size: .8rem; font-weight: 700; color: var(--text-muted); }
-.pd-resumen-caja input, .pd-resumen-caja textarea { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); color: var(--text-primary); font: inherit; font-size: 16px; font-weight: 600; resize: vertical; }
+.pd-resumen-caja input, .pd-resumen-caja select, .pd-resumen-caja textarea { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); color: var(--text-primary); font: inherit; font-size: 16px; font-weight: 600; resize: vertical; }
 .pd-resumen-pie { display: flex; gap: 10px; }
 .pd-resumen-pie button { flex: 1; min-height: 48px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); font: inherit; font-weight: 800; cursor: pointer; }
 .pd-resumen-pie button[type=submit] { background: var(--primary); border-color: var(--primary); color: #0f172a; }
 .pd-resumen-pie button:disabled { opacity: .6; }
+.pd-lapiz { border: 0; background: none; color: var(--pc); font-size: .72rem; padding: 6px 8px; margin: -6px 0; cursor: pointer; }
+.pd-colab-item { display: inline-flex; align-items: center; padding-left: 12px; border-radius: 999px; background: var(--pd-alt); color: var(--pd-tx); font-size: .8rem; font-weight: 700; }
+.pd-colab-item button { width: 34px; height: 34px; border: 0; background: none; color: var(--pd-mu); font-size: 1.1rem; cursor: pointer; }
+.pd-colab-item button:hover { color: #dc2626; }
+body.dark-theme .pd-resumen-caja input[type=date] { color-scheme: dark; }

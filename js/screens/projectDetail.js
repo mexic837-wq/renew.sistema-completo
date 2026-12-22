@@ -224,6 +224,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   const assigneeUser = allWorkers.find(w => String(w.id) === String(assigneeId));
   const assigneeName = assigneeUser ? `${assigneeUser.nombre} ${assigneeUser.apellido || ''}`.trim() : 'Sin asignar';
 
+  const pdLapiz = (campo, nombre) => (puedeEditarResumen && linkedCliente ? ` <button type="button" class="pd-lapiz" data-editar="${campo}" aria-label="Editar ${nombre}"><i class="fa-solid fa-pen"></i></button>` : '');
   const colaboradores = Array.isArray(deal.colaboradores) ? deal.colaboradores : [];
   const obsHtml = colaboradores.map(o => {
       const oi = ((o.nombre || '?')[0]).toUpperCase();
@@ -665,9 +666,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
             <div class="pd-sep"></div>
 
             <div class="pd-grid2">
-              <div><small>Asignado a</small><span><i class="fa-solid fa-user-tie"></i> ${pdEsc(assigneeName)}</span></div>
-              <div><small>Proyecto</small><span><i class="fa-solid fa-circle" style="color:${pipeline.color};font-size:.5rem"></i> ${pdEsc(pipeline.nombre)}</span></div>
-              <div><small>Creado el</small><span>${pdFmtFecha(deal.fecha) || '—'}</span></div>
+              <div><small>Asignado a${puedeEditarResumen && linkedCliente ? ' <button type="button" id="btn-cambiar-rep" class="pd-lapiz" aria-label="Cambiar representante"><i class="fa-solid fa-pen"></i></button>' : ''}</small><span><i class="fa-solid fa-user-tie"></i> ${pdEsc(assigneeName)}</span></div>
+              <div><small>Proyecto${pdLapiz('pipeline_id', 'proyecto')}</small><span><i class="fa-solid fa-circle" style="color:${pipeline.color};font-size:.5rem"></i> ${pdEsc(pipeline.nombre)}</span></div>
+              <div><small>Creado el${pdLapiz('fecha', 'fecha de creación')}</small><span>${pdFmtFecha(deal.fecha) || '—'}</span></div>
               <div><small>Fecha límite</small>
                 ${puedeEditarResumen
                   ? `<input type="text" id="pd-deadline-input" class="pd-fecha" inputmode="numeric" maxlength="10" placeholder="MM/DD/YYYY" value="${pdFmtFecha(deal.fecha_finalizacion ? deal.fecha_finalizacion.substring(0, 10) : '')}" />`
@@ -675,7 +676,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
               </div>
             </div>
 
-            <div class="pd-desc"><small>Descripción</small>${deal.descripcion ? `<p>${pdEsc(deal.descripcion)}</p>` : '<span class="pd-vacio">Sin descripción</span>'}</div>
+            <div class="pd-desc"><small>Descripción${pdLapiz('descripcion', 'descripción')}</small>${deal.descripcion ? `<p>${pdEsc(deal.descripcion)}</p>` : '<span class="pd-vacio">Sin descripción</span>'}</div>
 
             <div class="pd-sep"></div>
 
@@ -685,7 +686,8 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                 ${puedeEditarResumen ? `<button id="btn-manage-obs" class="pd-link-btn"><i class="fa-solid fa-user-plus"></i> Añadir</button>` : ''}
               </div>
               <div class="pd-colab-list">
-                ${obsHtml || `<span class="pd-vacio">Nadie más en este proyecto todavía</span>`}
+                ${(puedeEditarResumen && colaboradores.length ? colaboradores.map(o => `
+                <span class="pd-colab-item">${pdEsc(o.nombre || 'Sin nombre')}<button type="button" data-quitar-colab="${pdEsc(o.id)}" aria-label="Quitar a ${pdEsc(o.nombre || 'colaborador')}">&times;</button></span>`).join('') : obsHtml) || `<span class="pd-vacio">Nadie más en este proyecto todavía</span>`}
               </div>
             </div>
           </div>
@@ -757,14 +759,42 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
     });
   }
 
-  document.getElementById('btn-editar-resumen')?.addEventListener('click', () => {
+  // Guarda cambios del Resumen y los refleja en los datos ya cargados
+  const guardarResumen = async (datos) => {
+      const r = await fetch(`/api/proyectos/${encodeURIComponent(deal.id)}/resumen`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.error || `Error ${r.status}`);
+      window.__rsLastLocalWrite = Date.now(); // que la sincronización de fondo no traiga la versión anterior
+      const base = getDB();
+      Object.assign((base.Clientes_Maestro || []).find(c => String(c.id) === String(deal.cliente_id)) || {}, out.cliente);
+      Object.assign((base.Proyectos_Dinamicos || []).find(x => x.id === deal.id) || {}, out.proyecto);
+  };
+  document.getElementById('btn-cambiar-rep')?.addEventListener('click', async () => {
+      const { _abrirAsignarVendedor } = await import('./clients.js?v=36'); // misma versión que en app.js
+      _abrirAsignarVendedor(linkedCliente, () => renderDetail(deal.id));
+  });
+  screen.querySelectorAll('[data-quitar-colab]').forEach(b => b.addEventListener('click', async () => {
+      const quien = colaboradores.find(c => String(c.id) === b.dataset.quitarColab);
+      if (!confirm(`¿Quitar a ${quien?.nombre || 'esta persona'} de este proyecto?`)) return;
+      b.disabled = true;
+      try {
+          await guardarResumen({ quitarColaborador: b.dataset.quitarColab });
+          showToast('Colaborador quitado', 'success');
+          renderDetail(deal.id);
+      } catch (err) { b.disabled = false; showToast(err.message, 'error'); }
+  }));
+  const abrirEditarResumen = (enfocar) => {
       const campos = [
           ['email', 'Email', 'email', linkedCliente.email],
           ['telefono', 'Teléfono', 'tel', linkedCliente.telefono],
           ['direccion', 'Dirección', 'text', linkedCliente.direccion],
           ['licencia', 'ID / Licencia de conducir', 'text', linkedCliente.licencia === '-' ? '' : linkedCliente.licencia],
+          ['pipeline_id', 'Proyecto', 'select', deal.pipeline_id],
+          ['fecha', 'Creado el', 'date', String(deal.fecha || '').slice(0, 10)],
           ['descripcion', 'Descripción', 'textarea', deal.descripcion],
-      ].filter(([k]) => k in (k === 'descripcion' ? deal : linkedCliente));
+      ].filter(([k]) => k in (['descripcion', 'pipeline_id', 'fecha'].includes(k) ? deal : linkedCliente));
       const div = document.createElement('div');
       div.id = 'pd-resumen-modal';
       div.innerHTML = `
@@ -772,26 +802,25 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
           <div class="pd-resumen-cab"><h3>Editar resumen</h3><button type="button" data-cerrar aria-label="Cerrar">&times;</button></div>
           ${campos.map(([k, t, tipo, v]) => `<label>${t}${tipo === 'textarea'
               ? `<textarea name="${k}" rows="3" maxlength="2000">${pdEsc(v)}</textarea>`
+              : tipo === 'select' ? `<select name="${k}">${(dbFull.Admin_Pipelines || []).map(x => `<option value="${pdEsc(x.id)}" ${String(x.id) === String(v) ? 'selected' : ''}>${pdEsc(x.nombre)}</option>`).join('')}</select>`
               : `<input name="${k}" type="${tipo}" autocomplete="off" value="${pdEsc(v)}">`}</label>`).join('')}
           <div class="pd-resumen-pie"><button type="button" data-cerrar>Cancelar</button><button type="submit">Guardar</button></div>
         </form>`;
       document.body.appendChild(div);
       const form = div.querySelector('form');
+      if (enfocar) form.elements[enfocar]?.focus();
       div.addEventListener('click', (e) => { if (e.target === div || e.target.closest('[data-cerrar]')) div.remove(); });
       form.addEventListener('submit', async (e) => {
           e.preventDefault();
+          const datos = Object.fromEntries(new FormData(form));
+          if (datos.pipeline_id && String(datos.pipeline_id) !== String(deal.pipeline_id)) {
+              const nuevo = (dbFull.Admin_Pipelines || []).find(x => String(x.id) === datos.pipeline_id);
+              if (!confirm(`¿Pasar este proyecto de ${pipeline.nombre} a ${nuevo?.nombre}?\n\nEmpezará en la primera fase de ${nuevo?.nombre}. Lo llenado en las fases de ${pipeline.nombre} dejará de verse en el proyecto.`)) return;
+          }
           const btn = form.querySelector('[type=submit]');
           btn.disabled = true;
           try {
-              const r = await fetch(`/api/proyectos/${encodeURIComponent(deal.id)}/resumen`, {
-                  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))),
-              });
-              const out = await r.json().catch(() => ({}));
-              if (!r.ok) throw new Error(out.error || `Error ${r.status}`);
-              window.__rsLastLocalWrite = Date.now(); // que la sincronización de fondo no traiga la versión anterior
-              const base = getDB();
-              Object.assign((base.Clientes_Maestro || []).find(c => String(c.id) === String(deal.cliente_id)) || {}, out.cliente);
-              Object.assign((base.Proyectos_Dinamicos || []).find(x => x.id === deal.id) || {}, out.proyecto);
+              await guardarResumen(datos);
               div.remove();
               showToast('Resumen actualizado', 'success');
               renderDetail(deal.id);
@@ -800,7 +829,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
               showToast(err.message, 'error');
           }
       });
-  });
+  };
+  document.getElementById('btn-editar-resumen')?.addEventListener('click', () => abrirEditarResumen());
+  screen.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => abrirEditarResumen(b.dataset.editar)));
 
   // Deadline logic
   const deadlineInput = document.getElementById('pd-deadline-input');

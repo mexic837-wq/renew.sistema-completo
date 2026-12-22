@@ -2848,7 +2848,7 @@ function _representanteHtml(client, user, db) {
 }
 
 // alTerminar: qué volver a pintar además de la lista (la ficha, si se abrió desde ahí)
-function _abrirAsignarVendedor(client, alTerminar) {
+export function _abrirAsignarVendedor(client, alTerminar) {
   _estilosAsignarRep();
   const db = getDB();
   const roles = (u) => (window.getUserRoles ? window.getUserRoles(u) : [].concat(u.rol || [])).join(' ').toLowerCase();

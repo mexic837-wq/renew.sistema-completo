@@ -2120,6 +2120,42 @@ app.put('/api/proyectos/:id/resumen', requiereSesion({ soloAdmin: true }), async
         const tomar = (fila, campos) => Object.fromEntries(Object.entries(campos).filter(([k]) => typeof b[k] === 'string' && k in fila).map(([k, max]) => [k, b[k].trim().slice(0, max)]));
         const cliente = tomar(cli, { email: 160, telefono: 30, direccion: 300, licencia: 60 });
         const proyecto = tomar(proy, { descripcion: 2000 });
+        // Fecha de creación: YYYY-MM-DD. Si se guarda con hora, a mediodía para que no cambie de día según la zona
+        if (b.fecha && b.fecha !== String(proy.fecha || '').slice(0, 10)) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(b.fecha) || isNaN(new Date(b.fecha + 'T12:00:00Z')) || new Date(b.fecha + 'T12:00:00Z').toISOString().slice(0, 10) !== b.fecha) return res.status(400).json({ error: 'La fecha de creación no es válida' });
+            proyecto.fecha = String(proy.fecha || '').length > 10 ? `${b.fecha}T12:00:00.000Z` : b.fecha;
+        }
+        // Cambiar de proyecto (Water, Solar...): empieza en la primera fase del nuevo, porque las fases son otras
+        if (b.pipeline_id && String(b.pipeline_id) !== String(proy.pipeline_id)) {
+            if (proyCerrado(proy)) return res.status(400).json({ error: 'Este proyecto ya está cerrado: no se puede cambiar de tipo' });
+            const [{ data: pip, error: e3 }, { data: fases, error: e4 }, { data: otros, error: e5 }] = await Promise.all([
+                supabase.from('admin_pipelines').select('*').eq('id', String(b.pipeline_id)).maybeSingle(),
+                supabase.from('admin_fases').select('*').eq('pipeline_id', String(b.pipeline_id)),
+                supabase.from('proyectos_dinamicos').select('*').eq('cliente_id', cli.id),
+            ]);
+            if (e3 || e4 || e5) throw new Error((e3 || e4 || e5).message);
+            const primera = (fases || []).sort((x, y) => Number(x.orden) - Number(y.orden))[0];
+            if (!pip || !primera) return res.status(400).json({ error: 'Ese proyecto no existe o no tiene fases' });
+            if ((otros || []).some(p => p.id !== proy.id && String(p.pipeline_id) === String(pip.id))) return res.status(409).json({ error: `Este cliente ya tiene un proyecto ${pip.nombre}` });
+            Object.assign(proyecto, { pipeline_id: pip.id, fase_id: primera.id });
+            // El cliente deja la unidad anterior (si no le queda otro proyecto ahí) y queda activo en la nueva
+            const unidad = (n) => ['Solar', 'Water', 'Home'].find(d => String(n || '').toLowerCase().includes(d.toLowerCase()));
+            const nueva = unidad(pip.nombre);
+            if (nueva) {
+                const { data: viejo } = await supabase.from('admin_pipelines').select('*').eq('id', String(proy.pipeline_id)).maybeSingle();
+                const antes = unidad(viejo?.nombre);
+                const sigue = (otros || []).some(p => p.id !== proy.id && String(p.pipeline_id) === String(proy.pipeline_id));
+                const deptos = (Array.isArray(cli.departamentos_activos) ? cli.departamentos_activos : []).filter(d => unidad(d) !== nueva && (sigue || !antes || unidad(d) !== antes));
+                cliente.departamentos_activos = [...deptos, nueva];
+                if (!sigue && 'departamento' in cli) cliente.departamento = /renew/i.test(cli.departamento || '') ? `Renew ${nueva}` : nueva;
+            }
+        }
+        if (b.quitarColaborador) {
+            const id = String(b.quitarColaborador), lista = Array.isArray(proy.colaboradores) ? proy.colaboradores : [];
+            const quitado = lista.find(c => String(c?.id) === id);
+            proyecto.colaboradores = lista.filter(c => String(c?.id) !== id);
+            if (quitado && Array.isArray(proy.discusion)) proyecto.discusion = [...proy.discusion, { type: 'system', text: `${nombreUsr(req.usuario)} quitó a ${quitado.nombre || 'alguien'} de los colaboradores.`, date: new Date().toISOString() }];
+        }
         if (cliente.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cliente.email)) return res.status(400).json({ error: 'El email no es válido' });
         if (cliente.telefono && cliente.telefono.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'El teléfono no es válido' });
         if ('direccion' in cliente && cliente.direccion !== (cli.direccion || '')) {
