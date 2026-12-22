@@ -27,8 +27,12 @@ function filtroRecibos(recibos, campos, ids) {
     const visibles = new Set((ids || []).map(String));
     const deVisible = (r) => !!r?.trabajador_id && visibles.has(String(r.trabajador_id));
     const duenos = new Map();
+    // Un recibo de la sección "Recibos" manda sobre el registro automático de una subida (rec_up_…)
+    const subida = (r) => String(r.id || '').startsWith('rec_up_');
+    const originales = new Set((recibos || []).filter(r => !subida(r)).flatMap(r => lista(r.pdf_url)).map(archivo));
     (recibos || []).forEach(r => lista(r.pdf_url).forEach(u => {
         const k = archivo(u);
+        if (subida(r) && originales.has(k)) return;
         if (!duenos.has(k)) duenos.set(k, new Set());
         duenos.get(k).add(String(r.trabajador_id || ''));
     }));

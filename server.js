@@ -307,7 +307,7 @@ async function filtroRecibosDe(usuario) {
     const ids = trabajadoresVisibles(usuario);
     if (!ids) return null;
     const [rec, cam] = await Promise.all([
-        supabase.from('recibos_pagos').select('trabajador_id, pdf_url').limit(20000),
+        supabase.from('recibos_pagos').select('id, trabajador_id, pdf_url').limit(20000),
         supabase.from('admin_campos_formulario').select('id, etiqueta'),
     ]);
     if (rec.error || cam.error) throw new Error('No se pudieron revisar los recibos. Intenta de nuevo.');

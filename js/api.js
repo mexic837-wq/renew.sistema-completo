@@ -1002,6 +1002,13 @@ async function _syncReceiptToClient(projectId, url, label, forceTipo = null, cam
     const clienteNom = cli.nombre || cli.nombre_completo || `Cliente ${cli.id}`;
 
     const reciboId = `rec_up_${projectId}_${isVendedor ? 'v' : 't'}`;
+    // Los que ya están en "Recibos" (a nombre de quien los cobra) no se registran otra vez:
+    // la fase los trae puestos desde la ficha y quedarían repetidos y a nombre de otra persona
+    const archivo = u => String(u).split('?')[0].split('/').pop();
+    const registrados = new Set((db.Recibos_Pagos || []).filter(r => r.id !== reciboId)
+        .flatMap(r => String(r.pdf_url || '').split(',')).map(u => u.trim()).filter(Boolean).map(archivo));
+    const sinRegistrar = String(url).startsWith('data:') ? [url] : String(url).split(',').map(u => u.trim()).filter(u => u && !registrados.has(archivo(u)));
+    if (!sinRegistrar.length) return;
     // Cada guardado de la fase vuelve a pasar por aquí con todos sus recibos: si este no se acaba
     // de subir, conserva el monto y la fecha que ya tenía
     const previo = nuevos ? null : (db.Recibos_Pagos || []).find(r => r.id === reciboId);
@@ -1020,7 +1027,7 @@ async function _syncReceiptToClient(projectId, url, label, forceTipo = null, cam
       cliente_nombre: clienteNom,
       direccion: cli.direccion || null,
       fecha_recibo: nuevos?.fecha || previo?.fecha_recibo || new Date().toLocaleDateString('en-CA'),
-      pdf_url: url,
+      pdf_url: sinRegistrar.join(','),
       datos_json: datosJson
     };
 
