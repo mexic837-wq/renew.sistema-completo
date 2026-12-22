@@ -3,7 +3,7 @@
 -- Ejecutar una sola vez en el editor SQL de Supabase (repetirlo no hace daño).
 --
 --   - Las crean Admin/CEO: quién la recibe, colaboradores, nota, fecha y hora.
---   - La completa quien la recibe o quien la asignó.
+--   - La completa quien la recibe, quien la asignó o Admin/CEO.
 --   - La ven sus participantes y Admin/CEO.
 -- La app nunca escribe esta tabla directamente: todo pasa por /api/tareas en el
 -- servidor, que valida los permisos, avisa por WhatsApp e invita en Google Calendar.

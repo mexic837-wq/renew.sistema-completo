@@ -3285,7 +3285,7 @@ async function generarPozoPDF(moldePath, datos) {
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TAREAS — tabla tareas (supabase_tareas.sql)
-//   - Crear, editar y eliminar: Admin/CEO. Completar o reabrir: quien la recibe o quien la asignó.
+//   - Crear, editar y eliminar: Admin/CEO. Completar o reabrir: quien la recibe, quien la asignó o Admin/CEO.
 //   - Ver: participantes (asigna, recibe, colaboradores) y Admin/CEO.
 //   - WhatsApp a los participantes, con una copia al grupo de administración (flujo n8n "tareas") e invitación de Google Calendar.
 //   - Recordatorio por WhatsApp un día antes. La fecha y hora siempre son de Florida.
@@ -3297,7 +3297,7 @@ const TAR_DIA_MS = 24 * 3600 * 1000;
 
 const tarColabs = (t) => (Array.isArray(t?.colaborador_ids) ? t.colaborador_ids : []).map(String);
 const tarParticipantes = (t) => [...new Set([String(t.asignada_a), String(t.asignada_por), ...tarColabs(t)])];
-const tarPuedeCompletar = (sesion, t) => [String(t.asignada_a), String(t.asignada_por)].includes(String(sesion.id));
+const tarPuedeCompletar = (sesion, t) => esAdmin(sesion) || [String(t.asignada_a), String(t.asignada_por)].includes(String(sesion.id));
 const tarError = (e) => (/tareas/.test(e.message || '') && /(does not exist|schema cache|find the table)/i.test(e.message)
     ? 'Falta crear la tabla de tareas en Supabase (supabase_tareas.sql)' : (e.message || 'Error'));
 // Con menos de un día de anticipación no hay recordatorio del día anterior: se marca como resuelto
@@ -3491,11 +3491,11 @@ app.put('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, res)
     } catch (e) { console.error('[TAREAS] PUT:', e.message); res.status(500).json({ error: tarError(e) }); }
 });
 
-// Completar / reabrir: quien la recibe o quien la asignó
+// Completar / reabrir: quien la recibe, quien la asignó o Admin/CEO
 async function tarCambiarEstado(req, res, hecha) {
     try {
         const antes = await tarCargar(req, res); if (!antes) return;
-        if (!tarPuedeCompletar(req.usuario, antes)) return res.status(403).json({ error: 'Solo quien recibe la tarea o quien la asignó puede hacer esto' });
+        if (!tarPuedeCompletar(req.usuario, antes)) return res.status(403).json({ error: 'Solo quien recibe la tarea, quien la asignó o Admin/CEO puede hacer esto' });
         const ahora = new Date().toISOString();
         const { data, error } = await supabase.from('tareas').update({
             estado: hecha ? 'Completada' : 'Pendiente', fecha_completada: hecha ? ahora : null,

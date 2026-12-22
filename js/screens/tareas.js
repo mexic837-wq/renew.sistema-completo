@@ -1,7 +1,7 @@
 /* ============================================================
    RENEW OS – screens/tareas.js
    Tareas: quién la asigna, quién la recibe, colaboradores, nota, fecha y hora.
-   - Admin/CEO crean, editan y eliminan. Completa quien la recibe o quien la asignó.
+   - Admin/CEO crean, editan y eliminan. Completa quien la recibe, quien la asignó o Admin/CEO.
    - Todo pasa por /api/tareas (permisos, WhatsApp y Google Calendar en el servidor).
    - Fechas y horas siempre en hora de Florida.
    ============================================================ */
