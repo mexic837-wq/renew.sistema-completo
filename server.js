@@ -2153,6 +2153,55 @@ app.post('/api/proyectos/:id/atencion', requiereSesion(), async (req, res) => {
     }
 });
 
+// Edición rápida de los datos de una fase (técnico, fechas, opciones, textos): solo Admin/CEO.
+// Corrige el dato y nada más: no avanza la fase, no avisa al técnico ni cambia el calendario.
+app.put('/api/proyectos/:id/fase-datos', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        const b = req.body?.respuestas;
+        const ids = b && typeof b === 'object' && !Array.isArray(b) ? Object.keys(b) : [];
+        if (!ids.length || ids.length > 60 || ids.some(id => typeof b[id] !== 'string')) return res.status(400).json({ error: 'No hay cambios para guardar' });
+        const { data: proy, error } = await supabase.from('proyectos_dinamicos').select('id, pipeline_id, tecnico_id').eq('id', req.params.id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!proy) return res.status(404).json({ error: 'Proyecto no encontrado' });
+        const [cam, fas, pre] = await Promise.all([
+            supabase.from('admin_campos_formulario').select('id, fase_id, tipo').in('id', ids),
+            supabase.from('admin_fases').select('id').eq('pipeline_id', proy.pipeline_id),
+            supabase.from('respuestas_dinamicas').select('*').eq('proyecto_id', proy.id).in('campo_id', ids),
+        ]);
+        for (const r of [cam, fas, pre]) if (r.error) throw new Error(r.error.message);
+        const fases = new Set((fas.data || []).map(f => String(f.id)));
+        const campos = (cam.data || []).filter(c => fases.has(String(c.fase_id)));
+        if (campos.length !== ids.length) return res.status(400).json({ error: 'Uno de los campos ya no existe. Recarga la página.' });
+        if (campos.some(c => /^(Archivo|Contrato|Aplicación de Crédito|Orden de Trabajo|Recibo )/.test(c.tipo || ''))) return res.status(400).json({ error: 'Los archivos no se guardan aquí' });
+
+        const extra = {};
+        const campoTec = campos.find(c => c.tipo === 'Técnico');
+        if (campoTec) {
+            const tec = b[campoTec.id].trim();
+            if (tec) {
+                const { data: u, error: eU } = await supabase.from('usuarios').select('id').eq('id', tec).maybeSingle();
+                if (eU) throw new Error(eU.message);
+                if (!u) return res.status(400).json({ error: 'Ese técnico ya no existe' });
+            }
+            extra.tecnico_id = tec || null;
+        }
+        const filas = campos.map(c => {
+            const antes = (pre.data || []).find(r => String(r.campo_id) === String(c.id));
+            return { ...(antes || { id: `resp_ef_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`, proyecto_id: proy.id, campo_id: c.id }), valor: b[c.id].trim().slice(0, 5000) };
+        });
+        const { error: e2 } = await supabase.from('respuestas_dinamicas').upsert(filas, { onConflict: 'id' });
+        if (e2) throw new Error(e2.message);
+        if (campoTec) {
+            const { error: e3 } = await supabase.from('proyectos_dinamicos').update(extra).eq('id', proy.id);
+            if (e3) throw new Error(e3.message);
+        }
+        res.json({ success: true, filas, ...extra });
+    } catch (e) {
+        console.error('[FASE-DATOS]', e.message);
+        res.status(500).json({ error: 'No se pudo guardar. Intenta de nuevo.' });
+    }
+});
+
 // Editar una nota de las fases (tarjeta "Notas"): solo Admin/CEO. Vacía = se quita
 app.put('/api/proyectos/:id/notas/:nota', requiereSesion({ soloAdmin: true }), async (req, res) => {
     try {

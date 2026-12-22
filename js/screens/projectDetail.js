@@ -10,6 +10,7 @@ import {
 import { showToast } from '../components/toast.js';
 import { pedirDatosRecibo } from '../components/monto-recibo.js?v=3';
 import { borrarRecibo, esCampoRecibo, reciboDeFicha } from '../components/borrar-recibo.js?v=1';
+import { editarFase } from '../components/editar-fase.js?v=1';
 import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=2';
 import { navigate, getCurrentUser } from '../app.js';
 
@@ -270,7 +271,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       { keys: ['recibo_url', 'recibo_vendedor_url', 'recibo_tecnico_url'], name: 'Recibo de Pago' },
       { keys: ['id_photo_url'], name: 'Identificación', type: 'image' },
   ];
-  const isFileUrl = (v) => typeof v === 'string' && (v.startsWith('http') || v.startsWith('/api/'));
+  const isFileUrl = (v) => typeof v === 'string' && (v.startsWith('http') || v.startsWith('/api/') || v.startsWith('/uploads/'));
   const addSysFiles = (obj) => {
       if (!obj) return;
       const adj = (obj.adjuntos_oficina && !Array.isArray(obj.adjuntos_oficina)) ? obj.adjuntos_oficina : {};
@@ -287,6 +288,10 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
   // Cualquier archivo subido/generado en las fases del proyecto (respuestas con URL)
   const camposById = new Map((db.Admin_Campos_Formulario || []).map(c => [String(c.id), c]));
+  // Documento principal que corresponde a un campo de archivo ('' = ninguno)
+  const pdDocDeCampo = (c) => ({ 'Aplicación de Crédito': 'Hoja de Aplicación', 'Orden de Trabajo': 'Orden de Trabajo', Contrato: 'Contrato Firmado' }[c?.tipo]
+      || (c?.tipo !== 'Archivo' ? '' : /contrato/i.test(c.etiqueta || '') ? 'Contrato Firmado'
+          : /certificado de instalaci/i.test(fases.find(f => String(f.id) === String(c.fase_id))?.nombre || '') && !/extra|foto/i.test(c.etiqueta || '') ? 'Confirmación de Instalación' : ''));
   (respuestas || []).forEach(r => {
       let vals = [r.valor];
       if (typeof r.valor === 'string' && r.valor.trim().startsWith('[')) {
@@ -298,8 +303,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       const campo = camposById.get(String(r.campo_id));
       const fileVals = vals.filter(isFileUrl);
       fileVals.forEach((u, i) => {
-          let lbl = (u.toLowerCase().includes('pozo') ? 'Especificaciones de Pozo' : (campo?.etiqueta || 'Archivo'));
-          if (fileVals.length > 1) lbl += ' ' + (i + 1);
+          const principal = pdDocDeCampo(campo);
+          let lbl = (u.toLowerCase().includes('pozo') ? 'Especificaciones de Pozo' : (principal || campo?.etiqueta || 'Archivo'));
+          if (fileVals.length > 1 && !(principal && i === 0)) lbl += ' ' + (i + 1);
           allGlobalFiles.push({ url: u, name: lbl, campoId: r.campo_id });
       });
   });
@@ -372,7 +378,11 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   const pdClaveHtml = pdDocsClave.map(nombre => {
       const f = allGlobalFiles.find(x => x.name === nombre && !pdUsados.has(x.url));
       if (f) { pdUsados.add(f.url); return pdFila(f).replace('class="pd-doc"', 'class="pd-doc is-ok"'); }
-      return `<div class="pd-doc is-falta"><span class="pd-doc-ico"><i class="fa-solid ${pdDocIcono(nombre)}"></i></span><span class="pd-doc-name">${pdEscD(nombre)}<small>Pendiente</small></span><i class="fa-regular fa-clock pd-doc-open"></i></div>`;
+      const dentro = `<span class="pd-doc-ico"><i class="fa-solid ${pdDocIcono(nombre)}"></i></span><span class="pd-doc-name">${pdEscD(nombre)}<small>Pendiente</small></span>`;
+      // Admin y CEO lo suben desde aquí: abre la fase que lo pide, si ya se llegó a ella
+      const fase = pdPuedeBorrar && fases.find((f, i) => (isCompleted || i <= curFidx) && (db.Admin_Campos_Formulario || []).some(c => String(c.fase_id) === String(f.id) && pdDocDeCampo(c) === nombre));
+      if (fase) return `<button type="button" class="pd-doc is-falta" onclick="window._previewFase('${fase.id}','${encodeURIComponent(fase.nombre).replace(/'/g, '%27')}','${deal.id}')">${dentro}<span class="pd-doc-subir">Subir</span></button>`;
+      return `<div class="pd-doc is-falta">${dentro}<i class="fa-regular fa-clock pd-doc-open"></i></div>`;
   }).join('');
   const pdOtros = allGlobalFiles.filter(f => !pdUsados.has(f.url));
   // Las fotos se agrupan por nombre ("Fotos de la Instalación 1..5" → una sola galería)
@@ -3079,6 +3089,9 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
               <small style="font-size:0.7rem;margin-top:6px;display:block;">Se avanza directamente al completarse.</small>
            </div>`;
 
+    // Admin y CEO editan ahí mismo; los demás solo ven
+    const puedeEditar = visibleCampos.length > 0 && window.getUserRoles(getCurrentUser()).some(r => ['admin', 'administrador', 'ceo'].includes(r));
+
     const isDesktop = window.innerWidth >= 768;
     const drawer = document.createElement('div');
     drawer.id = 'fase-preview-drawer';
@@ -3116,7 +3129,7 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
                 <div>
                     <h3 style="margin:0;font-size:${isDesktop?'1.15rem':'1rem'};font-weight:900;color:var(--text-primary);">${faseNombre}</h3>
                     <p style="margin:0;font-size:0.65rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:${pipeline.color};">
-                        Solo Lectura &nbsp;·&nbsp; ${pipeline.nombre || ''}
+                        ${puedeEditar ? 'Puedes editar' : 'Solo Lectura'} &nbsp;·&nbsp; ${pipeline.nombre || ''}
                     </p>
                 </div>
             </div>
@@ -3128,11 +3141,17 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
         </div>
 
         <!-- Body -->
-        <div style="flex:1;overflow-y:auto;padding:${isDesktop?'0 28px 32px':'0 20px 32px'};-webkit-overflow-scrolling:touch;">
+        <div id="fase-preview-cuerpo" style="flex:1;overflow-y:auto;padding:${isDesktop?'0 28px 32px':'0 20px 32px'};-webkit-overflow-scrolling:touch;">
             ${rowsHtml}
         </div>
     </div>`;
 
+
+    if (puedeEditar) editarFase({
+        cuerpo: drawer.querySelector('#fase-preview-cuerpo'), deal, campos: visibleCampos, verValor: renderValue,
+        notaFase: visibleCampos.some(c => c.tipo === 'Técnico') ? 'Aquí solo se corrige el dato: no se le avisa al técnico ni se mueve el calendario.' : '',
+        alCambiar: () => renderDetail(dealId), cerrar: () => drawer.remove(),
+    });
 
     // Close on backdrop click
     drawer.addEventListener('click', e => {

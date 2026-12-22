@@ -385,3 +385,7 @@ body.dark-theme .pd-resumen-caja input[type=date] { color-scheme: dark; }
 
 /* Nombre del técnico en la barra de fases */
 .pd-step-tag.is-nombre { max-width: 100%; box-sizing: border-box; font-size: .68rem; letter-spacing: 0; line-height: 1.25; text-transform: none; border-radius: 10px; padding: 3px 8px; overflow-wrap: anywhere; }
+
+/* Documento pendiente que Admin y CEO pueden subir */
+button.pd-doc { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.pd-doc-subir { flex-shrink: 0; margin-left: auto; padding: 6px 12px; border-radius: 9px; background: var(--primary); color: #0f172a; font-size: .74rem; font-weight: 800; }
