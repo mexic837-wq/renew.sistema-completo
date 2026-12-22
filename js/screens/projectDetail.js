@@ -262,7 +262,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       const adj = (obj.adjuntos_oficina && !Array.isArray(obj.adjuntos_oficina)) ? obj.adjuntos_oficina : {};
       SYS_DOCS.forEach(doc => {
           doc.keys.forEach(k => {
-              [adj[k], obj[k]].forEach(u => {
+              [adj[k], obj[k]].flatMap(v => (typeof v === 'string' && doc.name === 'Recibo de Pago' ? v.split(',').map(s => s.trim()) : [v])).forEach(u => {
                   if (isFileUrl(u)) allGlobalFiles.push({ url: u, name: doc.name, type: doc.type === 'image' ? 'image' : 'application/pdf' });
               });
           });
@@ -1737,7 +1737,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
        let textLabel = ((c.etiqueta || "").toLowerCase().includes('subir') ? c.etiqueta : `Subir ${c.etiqueta}`) + (c.es_opcional ? ' (Opcional)' : '');
 
        // A field is "done" if it has a previously saved value (any format: base64 or URL)
-       const hasFile = !!(val && val !== 'No subido' && val !== 'No provisto' && (val.startsWith('data:') || val.startsWith('http') || val.startsWith('/api/')));
+       const hasFile = !!(val && val !== 'No subido' && val !== 'No provisto' && (val.startsWith('data:') || val.startsWith('http') || val.startsWith('/api/') || val.includes('Recibo privado')));
        if (hasFile) fileAnswers[c.id] = val;
 
        // Also auto-fill from client's id_photo for ID photo fields
@@ -1765,7 +1765,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
 
        if (isDone) {
          // Render gallery of thumbnails and allow adding more
-         const parts = (fileAnswers[c.id] || val || '').split(',').map(s=>s.trim()).filter(s=>s && s !== 'No subido' && s !== 'No provisto');
+         const parts = (fileAnswers[c.id] || val || '').split(',').map(s=>s.trim()).filter(s=>s && s !== 'No subido' && s !== 'No provisto' && s !== 'Recibo privado');
          
          const thumbnailsHtml = parts.map((fUrl, i) => {
              const isImg = fUrl.startsWith('data:image') || fUrl.match(/\.(jpg|jpeg|png|gif|webp|svg)/i);
@@ -1802,6 +1802,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
             
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                ${thumbnailsHtml}
+               ${val && val.includes('Recibo privado') ? `<p style="font-size:0.75rem;color:var(--text-muted);margin:0;"><i class="fa-solid fa-lock"></i> Recibo subido (privado)</p>` : ''}
             </div>
             <p id="ulbl_${c.id}" style="display:none;"></p>
           </div>
@@ -2756,7 +2757,8 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
             }
         }
         if (campo.tipo === 'Archivo' || (val.includes('http') || val.includes('/api/')) && val.includes(',')) {
-            const urls = val.split(',').map(s=>s.trim()).filter(s=>s && s !== 'No subido' && s !== 'No provisto');
+            const urls = val.split(',').map(s=>s.trim()).filter(s=>s && s !== 'No subido' && s !== 'No provisto' && s !== 'Recibo privado');
+            if (!urls.length) return `<span style="font-size:0.8rem;color:var(--text-muted);"><i class="fa-solid fa-lock"></i> Recibo subido (privado)</span>`;
             return `<div style="display:flex; gap:8px; flex-wrap:wrap;">` + urls.map(u => {
                 if (u.match(/\.(pdf)$/i) || u.includes('pdf')) {
                     return `<a href="${u}" target="_blank" style="display:inline-flex;align-items:center;gap:6px;background:${pipeline.color}15;color:${pipeline.color};border:1px solid ${pipeline.color}40;border-radius:8px;padding:5px 12px;font-size:0.75rem;font-weight:700;text-decoration:none;">

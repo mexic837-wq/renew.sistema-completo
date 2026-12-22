@@ -24,6 +24,7 @@ const supabaseStorage = supabase;
 
 const cron = require('node-cron');
 const { syncPreciosFromSheets } = require('./google-sheets-sync.js');
+const { filtroRecibos, trabajadoresVisibles, CLAVES_RECIBO } = require('./recibos-privados.js');
 
 // Sincronización Automática de Precios a las 10:00 AM todos los días
 cron.schedule('0 10 * * *', async () => {
@@ -189,7 +190,7 @@ function requiereSesion({ soloAdmin = false } = {}) {
             if (!token) return rechazar('Inicia sesión de nuevo');
             let datos;
             try { datos = jwt.verify(token, AUTH_SECRET); } catch (e) { return rechazar('Tu sesión expiró. Inicia sesión de nuevo.'); }
-            const { data: u } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended').eq('id', datos.sub).maybeSingle();
+            const { data: u } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended, equipo_ids').eq('id', datos.sub).maybeSingle();
             if (!u || u.is_suspended) return rechazar('Tu cuenta no está activa');
             if (soloAdmin && !ROLES_ADMIN.test(rolesTexto(u))) return res.status(403).json({ error: 'Solo Admin o CEO' });
             req.usuario = u;
@@ -287,7 +288,7 @@ async function usuarioOpcional(req) {
         const token = cab.startsWith('Bearer ') ? cab.slice(7) : String(req.query.t || '');
         if (!token) return null;
         const datos = jwt.verify(token, AUTH_SECRET);
-        const { data: u } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended').eq('id', datos.sub).maybeSingle();
+        const { data: u } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended, equipo_ids').eq('id', datos.sub).maybeSingle();
         return u && !u.is_suspended ? u : null;
     } catch (e) {
         return null;
@@ -299,6 +300,39 @@ function filtrarAdelantos(lista, sesion) {
     if (!sesion) return [];
     if (esAdmin(sesion)) return lista;
     return lista.filter(a => String(a.trabajador_id) === String(sesion.id));
+}
+
+// Recibos de pago (js y reglas en recibos-privados.js). null = ve todos.
+async function filtroRecibosDe(usuario) {
+    const ids = trabajadoresVisibles(usuario);
+    if (!ids) return null;
+    const [rec, cam] = await Promise.all([
+        supabase.from('recibos_pagos').select('trabajador_id, pdf_url').limit(20000),
+        supabase.from('admin_campos_formulario').select('id, etiqueta'),
+    ]);
+    if (rec.error || cam.error) throw new Error('No se pudieron revisar los recibos. Intenta de nuevo.');
+    return filtroRecibos(rec.data, cam.data, ids);
+}
+
+const sinRecibosAjenos = async (cliente, usuario) => {
+    const filtro = await filtroRecibosDe(usuario);
+    return filtro ? filtro.cliente(cliente) : cliente;
+};
+
+// Quien no puede ver todos los recibos no recibe los ajenos: al guardar se conservan los que ya estaban.
+async function conservarRecibosAjenos(table, records, usuario) {
+    if (!['clientes_maestro', 'respuestas_dinamicas', 'recibos_pagos'].includes(table) || !records.length) return records;
+    const filtro = await filtroRecibosDe(usuario);
+    if (!filtro) return records;
+    const ids = [...new Set(records.map(r => r && r.id).filter(Boolean))], previos = new Map();
+    const columnas = { clientes_maestro: 'id, adjuntos_oficina', respuestas_dinamicas: 'id, campo_id, valor', recibos_pagos: 'id, trabajador_id, pdf_url, datos_json' }[table];
+    for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await supabase.from(table).select(columnas).in('id', ids.slice(i, i + 200));
+        if (error) throw new Error('No se pudo guardar sin perder los recibos. Intenta de nuevo.');
+        (data || []).forEach(f => previos.set(f.id, f));
+    }
+    const restaurar = { clientes_maestro: filtro.restaurarCliente, respuestas_dinamicas: filtro.restaurarRespuesta, recibos_pagos: filtro.restaurarRecibo }[table];
+    return records.map(r => restaurar(r, previos.get(r.id)));
 }
 
 // Calendario: Admin/CEO ven todos los eventos; cada quien solo aquellos en los que participa; sin sesión, ninguno.
@@ -437,6 +471,15 @@ app.get('/api/db', async (req, res) => {
             usuarioOpcional(req)
         ]);
         
+        // Recibos: Admin/CEO y managers ven todos; supervisores, los de su equipo; los demás, solo los suyos
+        const idsRecibos = trabajadoresVisibles(sesion);
+        if (idsRecibos) {
+            const filtro = filtroRecibos(results[13].data, results[2].data, idsRecibos);
+            results[3].data = (results[3].data || []).map(filtro.cliente);
+            results[5].data = (results[5].data || []).map(filtro.respuesta);
+            results[13].data = (results[13].data || []).filter(filtro.deVisible);
+        }
+
         const maxId = (arr, prefix) => {
             if (!arr || !arr.length) return `${prefix}1`;
             const nums = arr.map(i => {
@@ -689,7 +732,9 @@ app.get('/api/project-info', async (req, res) => {
 
         // 3. Limpiar URLs si existen
         if (cliente) {
-            // No cleaning needed for standard Supabase setup
+            // Los recibos de pago no se entregan por esta ruta (no pide sesión)
+            const adj = cliente.adjuntos_oficina;
+            if (adj && typeof adj === 'object') CLAVES_RECIBO.forEach(k => delete adj[k]);
         }
 
         res.json({ proyecto, cliente });
@@ -1759,7 +1804,7 @@ app.post('/api/proyectos/:id/declinar', requiereSesion(), async (req, res) => {
             return res.status(500).json({ error: e2.message });
         }
         console.log(`[APLICACION] Declinada ${c.p.id} (cliente ${c.cli.id}) por ${req.usuario.id}`);
-        res.json({ success: true, proyecto: { id: c.p.id, estado: 'Declinado' }, cliente: { id: c.cli.id, ...cambiosCli } });
+        res.json({ success: true, proyecto: { id: c.p.id, estado: 'Declinado' }, cliente: await sinRecibosAjenos({ id: c.cli.id, ...cambiosCli }, req.usuario) });
     } catch (e) {
         console.error('[APLICACION] declinar:', e);
         res.status(500).json({ error: e.message });
@@ -1777,7 +1822,7 @@ app.post('/api/proyectos/:id/reactivar', requiereSesion(), async (req, res) => {
         const cambiosCli = { macro_estado: 'En Proceso', estado: 'En Proceso', motivo_declinado: null, adjuntos_oficina: adj };
         const { error: e2 } = await supabase.from('clientes_maestro').update(cambiosCli).eq('id', c.cli.id);
         if (e2) return res.status(500).json({ error: e2.message });
-        res.json({ success: true, proyecto: { id: c.p.id, estado: 'Activo' }, cliente: { id: c.cli.id, ...cambiosCli } });
+        res.json({ success: true, proyecto: { id: c.p.id, estado: 'Activo' }, cliente: await sinRecibosAjenos({ id: c.cli.id, ...cambiosCli }, req.usuario) });
     } catch (e) {
         console.error('[APLICACION] reactivar:', e);
         res.status(500).json({ error: e.message });
@@ -1790,6 +1835,8 @@ app.post('/api/recibos/borrar-archivo', requiereSesion(), async (req, res) => {
     try {
         const clienteId = String(req.body?.clienteId || ''), url = String(req.body?.url || '').trim();
         if (!clienteId || !url) return res.status(400).json({ error: 'Faltan datos del recibo' });
+        const filtro = await filtroRecibosDe(req.usuario);
+        if (filtro && !filtro.mio(url)) return res.status(403).json({ error: 'No puedes eliminar el recibo de otra persona' });
         const falla = (error) => { if (error) throw new Error(textoErrorSupabase(error)); };
         const sinUrl = (v) => String(v || '').split(',').map(s => s.trim()).filter(s => s && s !== url).join(',');
         const contiene = (v) => String(v || '').split(',').some(s => s.trim() === url);
@@ -1834,7 +1881,7 @@ app.post('/api/recibos/borrar-archivo', requiereSesion(), async (req, res) => {
         falla((await supabase.from('clientes_maestro').update({ adjuntos_oficina: adj }).eq('id', clienteId)).error);
 
         console.log(`[RECIBO] Archivo borrado del cliente ${clienteId} por ${req.usuario.id}`);
-        res.json({ success: true, adjuntos_oficina: adj, respuestas, recibos });
+        res.json({ success: true, adjuntos_oficina: filtro ? filtro.cliente({ adjuntos_oficina: adj }).adjuntos_oficina : adj, respuestas, recibos });
     } catch (e) {
         console.error('[RECIBO] borrar:', e);
         res.status(500).json({ error: 'No se pudo borrar el recibo: ' + e.message });
@@ -2015,7 +2062,7 @@ app.post('/api/db', requiereSesion(), async (req, res) => {
                 }
                 return mapped;
             });
-            syncTasks.push(preservarDocsServidor('clientes_maestro', cli).then(rows => supabase.from('clientes_maestro').upsert(rows, { onConflict: 'id' })));
+            syncTasks.push(conservarRecibosAjenos('clientes_maestro', cli, req.usuario).then(rows => preservarDocsServidor('clientes_maestro', rows)).then(rows => supabase.from('clientes_maestro').upsert(rows, { onConflict: 'id' })));
         }
 
         if (db.Proyectos_Dinamicos?.length) {
@@ -2035,7 +2082,7 @@ app.post('/api/db', requiereSesion(), async (req, res) => {
                 r.campo_id !== 'null' && r.proyecto_id !== 'null'
             );
             if (cleanResps.length > 0) {
-                syncTasks.push(supabase.from('respuestas_dinamicas').upsert(cleanResps, { onConflict: 'id' }));
+                syncTasks.push(conservarRecibosAjenos('respuestas_dinamicas', cleanResps, req.usuario).then(rows => supabase.from('respuestas_dinamicas').upsert(rows, { onConflict: 'id' })));
             }
         }
         if (db.Admin_Pipelines?.length) {
@@ -2223,7 +2270,7 @@ app.post('/api/db', requiereSesion(), async (req, res) => {
                 datos_json:       r.datos_json       || {},
                 pdf_url:          r.pdf_url          || null
             }));
-            syncTasks.push(supabase.from('recibos_pagos').upsert(mappedRec, { onConflict: 'id' }));
+            syncTasks.push(conservarRecibosAjenos('recibos_pagos', mappedRec, req.usuario).then(rows => supabase.from('recibos_pagos').upsert(rows, { onConflict: 'id' })));
         }
         if (db.mensajes_internos?.length) {
             syncTasks.push(supabase.from('mensajes_internos').upsert(db.mensajes_internos, { onConflict: 'id' }));
@@ -2419,6 +2466,7 @@ app.post('/api/upsert', requiereSesion(), async (req, res) => {
         let conflictObj = { onConflict: 'id' };
         if (table === 'historial_inventario') conflictObj.onConflict = 'fecha';
         
+        sanitizedRecords = await conservarRecibosAjenos(table, sanitizedRecords, req.usuario);
         sanitizedRecords = await preservarDocsServidor(table, sanitizedRecords);
 
         let { error, data } = await supabase.from(table).upsert(sanitizedRecords, conflictObj).select();
@@ -2435,6 +2483,13 @@ app.post('/api/upsert', requiereSesion(), async (req, res) => {
             return res.status(500).json({ error: error.message, details: error });
         }
         
+        // La respuesta tampoco lleva recibos ajenos
+        if (Array.isArray(data) && ['clientes_maestro', 'respuestas_dinamicas', 'recibos_pagos'].includes(table)) {
+            const filtro = await filtroRecibosDe(req.usuario);
+            if (filtro) data = table === 'clientes_maestro' ? data.map(filtro.cliente)
+                : table === 'respuestas_dinamicas' ? data.map(filtro.respuesta)
+                : data.filter(filtro.deVisible);
+        }
         res.json({ success: true, count: records.length, data: table === 'usuarios' && Array.isArray(data) ? data.map(u => usuarioParaSesion(u, req.usuario)) : data });
     } catch (error) {
         console.error('[CRITICAL ERROR] api/upsert:', error);

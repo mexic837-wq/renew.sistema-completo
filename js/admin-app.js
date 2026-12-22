@@ -8097,7 +8097,7 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
   const combinedFiles = [];
   fileRespuestas.forEach(r => {
       const campo = campos.find(c => String(c.id) === String(r.campo_id));
-      const urls = r.valor.split(',').map(s=>s.trim()).filter(s=>s && s !== 'No subido' && s !== 'No provisto');
+      const urls = r.valor.split(',').map(s=>s.trim()).filter(s=>s && s !== 'No subido' && s !== 'No provisto' && s !== 'Recibo privado');
       urls.forEach((u, i) => {
           combinedFiles.push({ 
               url: u, 
@@ -8455,8 +8455,9 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
               let fieldHtml = '';
               
               if (c.tipo === 'Archivo' || c.tipo === 'Orden de Trabajo' || c.tipo === 'Aplicación de Crédito' || c.tipo === 'Contrato') {
-                const files = val ? val.split(',').map(s=>s.trim()).filter(s=>s) : [];
-                const hasFile = files.length > 0;
+                const files = val ? val.split(',').map(s=>s.trim()).filter(s=>s && s !== 'Recibo privado') : [];
+                const privado = (val || '').includes('Recibo privado'); // recibo de otra persona: solo se avisa
+                const hasFile = files.length > 0 || privado;
                 const safeLabel = c.etiqueta.replace(/'/g, "\\'");
                 
                 const previewHtml = hasFile ? `
@@ -8491,7 +8492,7 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
                          ondragleave="event.preventDefault(); this.style.transform='none'; this.style.borderColor='${hasFile ? pipeline.color : '#e2e8f0'}';"
                          ondrop="event.preventDefault(); this.style.transform='none'; this.style.borderColor='${hasFile ? pipeline.color : '#e2e8f0'}'; window.handleDrawerFileDrop('${p.id}', '${c.id}', event)">
                        <i class="fas ${hasFile ? 'fa-check-circle' : 'fa-cloud-upload'}" style="color:${hasFile ? pipeline.color : '#94a3b8'};font-size:14px;"></i>
-                       <span style="font-size:10px; font-weight:600; flex:1; color:${hasFile ? pipeline.color : '#94a3b8'}">${hasFile ? files.length + ' archivo(s)' : 'Pendiente'}</span>
+                       <span style="font-size:10px; font-weight:600; flex:1; color:${hasFile ? pipeline.color : '#94a3b8'}">${files.length ? files.length + ' archivo(s)' : privado ? 'Recibo subido (privado)' : 'Pendiente'}</span>
                        <input type="file" id="dfd_${c.id}" style="display:none" accept="image/*,.pdf" multiple onchange="window.handleDrawerFileUpload('${p.id}', '${c.id}', this)">
                        <label for="dfd_${c.id}" style="background:${hasFile ? '#e2e8f0' : pipeline.color}; color:${hasFile ? '#475569' : 'white'}; padding:4px 8px; border-radius:4px; font-size:9px; font-weight:800; cursor:pointer; text-transform:uppercase;">
                          ${hasFile ? 'Añadir' : 'Subir'}
@@ -9343,7 +9344,7 @@ async function showClientDetail(id) {
     updateBtn('adj-bill', state.currentDetAdjBill, 'Bill Eléctrico');
     updateBtn('adj-seguro', state.currentDetAdjSeguro, 'Póliza de Seguro');
     updateBtn('ofi-app', state.currentDetOfiApp, 'Hoja Aplicación');
-    updateBtn('ofi-recibo', state.currentDetOfiRecibo, 'Recibo de Pago');
+    updateBtn('ofi-recibo', recibosDeFicha({ recibo_url: state.currentDetOfiRecibo })[0] || null, 'Recibo de Pago');
     
     // Handle specific contracts
     const contractArea = document.getElementById('drop-det-ofi-contrato')?.parentElement;
@@ -9729,8 +9730,7 @@ async function showClientDetail(id) {
                 if (adj.orden_trabajo_url) pFiles.push({ src: adj.orden_trabajo_url, label: 'Orden de Trabajo' });
                 if (pNameLower.includes('water') && adj.plantilla_pozo_url) pFiles.push({ src: adj.plantilla_pozo_url, label: 'Especificaciones de Pozo' });
                 if (pNameLower.includes('water') && adj.orden_instalacion_url) pFiles.push({ src: adj.orden_instalacion_url, label: 'Orden de Instalación' });
-                const rUrl = adj.recibo_url || adj.recibo_vendedor_url || adj.recibo_tecnico_url;
-                if (rUrl) pFiles.push({ src: rUrl, label: 'Recibo de Pago' });
+                recibosDeFicha(adj).forEach(src => pFiles.push({ src, label: 'Recibo de Pago' }));
 
                 const filesGrid = pFiles.length > 0 ? pFiles.map((f, i) => {
                     const isImage = f.src.startsWith('data:image') || f.src.match(/\.(jpg|jpeg|png|gif|webp)/i);

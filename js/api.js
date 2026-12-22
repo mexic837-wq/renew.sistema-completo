@@ -879,7 +879,10 @@ export async function saveGranular(table, records) {
 
     // ── SIDE EFFECT: Sync Receipt Uploads to Client Profile ──
     if (table === 'respuestas_dinamicas' && records.length > 0) {
-      for (const r of records) {
+      for (const rec of records) {
+        // 'Recibo privado' marca un recibo ajeno que esta persona no puede ver: no es un archivo
+        const r = typeof rec.valor === 'string' && rec.valor.includes('Recibo privado')
+          ? { ...rec, valor: rec.valor.split(',').map(s => s.trim()).filter(s => s && s !== 'Recibo privado').join(',') } : rec;
         // FIX: Accept both absolute URLs (http/https) AND relative storage-proxy paths (/api/storage-proxy/...)
         const isFileValue = r.valor && (
           r.valor.startsWith('http') ||

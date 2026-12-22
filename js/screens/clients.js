@@ -1126,7 +1126,7 @@ function _plantillasClienteHtml(client) {
   const docs = [];
   DOCS_CLIENTE.forEach((d) => {
     d.keys.forEach((k) => {
-      [adj[k], client[k]].forEach((u) => {
+      [adj[k], client[k]].flatMap((v) => (typeof v === 'string' && d.name === 'Recibo de Pago' ? v.split(',').map((s) => s.trim()) : [v])).forEach((u) => {
         if (esUrl(u) && !vistos.has(u)) { vistos.add(u); docs.push({ ...d, url: u }); }
       });
     });
