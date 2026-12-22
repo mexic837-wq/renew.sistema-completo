@@ -28,7 +28,7 @@ import { initDB, getCurrentUser, logout } from './api.js';
 import { iniciarEnlacePago } from './components/datos-pago.js?v=3'; // Info de pago del trabajador (enlace ?completar=pago)
 export { getCurrentUser, logout }; // Re-export for compatibility
 
-import { renderLogin }    from './screens/login.js';
+import { renderLogin }    from './screens/login.js?v=2';
 import { renderHub }       from './screens/hub.js';
 import { renderDashboard } from './screens/dashboard.js?v=23';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
@@ -37,7 +37,7 @@ import { renderDetail }     from './screens/projectDetail.js?v=24';
 import { renderAcademy }    from './screens/academy.js?v=4';
 import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=9';
-import { renderClients } from './screens/clients.js?v=30';
+import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=31';
 import { renderCallCenter } from './screens/callCenter.js?v=3';
 import { renderMiCalendario } from './screens/calendar.js?v=14';
 import { renderMiMapa } from './screens/mapa.js?v=5';
@@ -1028,6 +1028,10 @@ document.addEventListener('click', (e) => {
 
 // ── Bootstrap ───────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
+  // Enlace a un cliente: se recuerda por si primero hay que iniciar sesión (login.js lo retoma)
+  const clienteEnlace = new URLSearchParams(window.location.search).get('deepCliente');
+  if (clienteEnlace) sessionStorage.setItem('rs_enlace_cliente', JSON.stringify({ id: clienteEnlace, t: Date.now() }));
+
   await initDB(); // Sync with local server
   
   const user = getCurrentUser();
@@ -1057,6 +1061,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       // New format: ?deepProyecto=ID&deepCliente=CLIENT_ID
       navigate('dashboard');
       setTimeout(() => navigate('detail', deepProyecto), 400);
+    } else if (deepCliente && user) {
+      // Solo el cliente (aviso de asignación): ?deepCliente=CLIENT_ID
+      navigate('clients');
+      setTimeout(() => abrirClienteDesdeEnlace(deepCliente), 400);
     } else if (legacyProyectoId && user) {
       // Legacy format: #proyecto?id=ID
       navigate('dashboard');

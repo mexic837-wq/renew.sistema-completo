@@ -1829,6 +1829,91 @@ app.post('/api/proyectos/:id/reactivar', requiereSesion(), async (req, res) => {
     }
 });
 
+// ── Representante del cliente: asignar o reasignar (solo Admin/CEO) ──
+// Cada cambio queda en adjuntos_oficina.historial_asignaciones; solo el servidor escribe esa lista.
+const _objAdj = (a) => (a && typeof a === 'object' && !Array.isArray(a) ? a : {});
+function conAsignacion(cli, nuevo, usuario) {
+    const previo = _objAdj(cli.adjuntos_oficina);
+    const historial = Array.isArray(previo.historial_asignaciones) ? previo.historial_asignaciones : [];
+    return { ...previo, historial_asignaciones: [...historial, {
+        fecha: new Date().toISOString(),
+        a_id: String(nuevo.id), a: nuevo.nombre,
+        antes: cli.vendedor_asignado_id ? (cli.vendedor_asignado_nombre || '') : '',
+        por_id: String(usuario.id), por: nombreUsr(usuario),
+    }] };
+}
+
+// Aviso por el flujo n8n de notificaciones generales, que además lo copia al grupo de administración
+async function avisarAsignacion(cli, rep, usuario) {
+    const telefono = _whatsappNumero(rep.telefono);
+    if (telefono.length < 11) return { enviado: false, motivo: 'no tiene un teléfono válido en su perfil' };
+    const declinado = cli.macro_estado === 'Declinado';
+    const mensaje = [
+        declinado ? '👤 *Te asignaron un cliente declinado*' : '👤 *Te asignaron un nuevo cliente*',
+        '',
+        `*Cliente:* ${cli.nombre || 'Sin nombre'}`,
+        cli.telefono ? `*Teléfono:* ${cli.telefono}` : null,
+        cli.direccion ? `*Dirección:* ${cli.direccion}` : null,
+        cli.departamento ? `*Unidad:* ${cli.departamento}` : null,
+        declinado && cli.motivo_declinado ? `*Motivo por el que declinó:* ${cli.motivo_declinado}` : null,
+        `*Asignado por:* ${nombreUsr(usuario)}`,
+        '',
+        'Abre su ficha aquí:',
+    ].filter(l => l !== null).join('\n');
+    try {
+        const r = await fetch(SERV_N8N_NOTIF, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                event: 'notificacion_general', destinatario_nombre: nombreUsr(rep), destinatario_telefono: telefono,
+                mensaje_directo: mensaje, mensaje_admin: `[Notificación para ${nombreUsr(rep)}] ${mensaje}`,
+                link: `${PUBLIC_BASE_URL}/index.html?deepCliente=${encodeURIComponent(cli.id)}`,
+                timestamp: new Date().toISOString(), is_admin_only: false,
+            }),
+            signal: AbortSignal.timeout(20000),
+        });
+        if (!r.ok) throw new Error(`n8n respondió ${r.status}`);
+        return { enviado: true };
+    } catch (e) {
+        console.error('[ASIGNACION] aviso no enviado:', e.message);
+        return { enviado: false, motivo: 'el servicio de WhatsApp no respondió' };
+    }
+}
+
+app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        const [{ data: cli, error: e1 }, { data: rep, error: e2 }] = await Promise.all([
+            supabase.from('clientes_maestro').select(`${SERV_CAMPOS_CLIENTE}, motivo_declinado, adjuntos_oficina`).eq('id', req.params.id).maybeSingle(),
+            supabase.from('usuarios').select('id, nombre, apellido, telefono, is_suspended').eq('id', String(req.body?.usuarioId || '')).maybeSingle(),
+        ]);
+        if (e1 || e2) throw new Error((e1 || e2).message);
+        if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
+        if (!rep || rep.is_suspended) return res.status(400).json({ error: 'Ese representante no está activo' });
+        const anteriores = idsVendedor(cli);
+        if (anteriores.length === 1 && anteriores[0] === String(rep.id)) return res.status(400).json({ error: `${nombreUsr(rep)} ya es su representante` });
+
+        const cambios = {
+            vendedor_asignado_id: String(rep.id), vendedor_asignado_nombre: nombreUsr(rep),
+            adjuntos_oficina: conAsignacion(cli, { id: rep.id, nombre: nombreUsr(rep) }, req.usuario),
+        };
+        const { error } = await supabase.from('clientes_maestro').update(cambios).eq('id', cli.id);
+        if (error) throw new Error(error.message);
+
+        // Las aplicaciones declinadas del representante anterior pasan al nuevo, para que pueda retomarlas
+        let proyectos = [];
+        if (anteriores.length) {
+            const { data, error: eP } = await supabase.from('proyectos_dinamicos').update({ responsable_id: String(rep.id) })
+                .eq('cliente_id', cli.id).eq('estado', 'Declinado').in('responsable_id', anteriores).select('id');
+            if (eP) console.error('[ASIGNACION] proyectos:', eP.message);
+            proyectos = (data || []).map(p => p.id);
+        }
+        const aviso = await avisarAsignacion(cli, rep, req.usuario);
+        res.json({ success: true, cliente: await sinRecibosAjenos({ id: cli.id, ...cambios }, req.usuario), proyectos, aviso });
+    } catch (e) {
+        console.error('[ASIGNACION]', e.message);
+        res.status(500).json({ error: 'No se pudo asignar. Intenta de nuevo.' });
+    }
+});
+
 // Borrar un recibo de pago subido. Tiene que hacerse aquí: /api/upsert conserva a propósito los
 // documentos de la ficha (preservarDocsServidor), así que la app no puede quitarlos guardando el cliente.
 app.post('/api/recibos/borrar-archivo', requiereSesion(), async (req, res) => {
@@ -2062,7 +2147,7 @@ app.post('/api/db', requiereSesion(), async (req, res) => {
                 }
                 return mapped;
             });
-            syncTasks.push(conservarRecibosAjenos('clientes_maestro', cli, req.usuario).then(rows => preservarDocsServidor('clientes_maestro', rows)).then(rows => supabase.from('clientes_maestro').upsert(rows, { onConflict: 'id' })));
+            syncTasks.push(conservarRecibosAjenos('clientes_maestro', cli, req.usuario).then(rows => preservarDocsServidor('clientes_maestro', rows, req.usuario)).then(rows => supabase.from('clientes_maestro').upsert(rows, { onConflict: 'id' })));
         }
 
         if (db.Proyectos_Dinamicos?.length) {
@@ -2330,7 +2415,7 @@ function zipDeCliente(c) {
     return enDireccion || cinco(c?.zip) || cinco(c?.adjuntos_oficina?.orden_trabajo_datos?.comprador?.zipCode) || '';
 }
 
-async function preservarDocsServidor(table, records) {
+async function preservarDocsServidor(table, records, usuario) {
     if (!['clientes_maestro', 'proyectos_dinamicos'].includes(table) || !Array.isArray(records) || !records.length) return records;
     const ids = [...new Set(records.map(r => r && r.id).filter(Boolean))];
     if (!ids.length) return records;
@@ -2360,6 +2445,16 @@ async function preservarDocsServidor(table, records) {
             const merged = { ...prevAdj };
             Object.keys(inAdj).forEach(k => { if (!_vacio(inAdj[k]) || !(k in merged)) merged[k] = inAdj[k]; });
             out.adjuntos_oficina = merged;
+        }
+        // Historial de representantes: manda el del servidor, y un cambio hecho desde otra pantalla también se anota
+        if (table === 'clientes_maestro') {
+            const historial = prevAdj?.historial_asignaciones;
+            if (historial && out.adjuntos_oficina) out.adjuntos_oficina = { ...out.adjuntos_oficina, historial_asignaciones: historial };
+            if (usuario && out.vendedor_asignado_id && String(out.vendedor_asignado_id) !== String(prev.vendedor_asignado_id || '')) {
+                const base = _objAdj(out.adjuntos_oficina || prevAdj);
+                out.adjuntos_oficina = conAsignacion({ ...prev, adjuntos_oficina: { ...base, historial_asignaciones: historial } },
+                    { id: out.vendedor_asignado_id, nombre: out.vendedor_asignado_nombre || '' }, usuario);
+            }
         }
         return out;
     });
@@ -2467,7 +2562,7 @@ app.post('/api/upsert', requiereSesion(), async (req, res) => {
         if (table === 'historial_inventario') conflictObj.onConflict = 'fecha';
         
         sanitizedRecords = await conservarRecibosAjenos(table, sanitizedRecords, req.usuario);
-        sanitizedRecords = await preservarDocsServidor(table, sanitizedRecords);
+        sanitizedRecords = await preservarDocsServidor(table, sanitizedRecords, req.usuario);
 
         let { error, data } = await supabase.from(table).upsert(sanitizedRecords, conflictObj).select();
         

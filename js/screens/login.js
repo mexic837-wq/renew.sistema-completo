@@ -98,6 +98,15 @@ export function renderLogin() {
       const user = await loginUser(email, password);
       localStorage.setItem('rs_user', JSON.stringify(user));
       
+      // Si entró desde un enlace de WhatsApp, seguir a lo que quería ver
+      const enlace = JSON.parse(sessionStorage.getItem('rs_enlace_cliente') || 'null');
+      sessionStorage.removeItem('rs_enlace_cliente');
+      if (enlace && Date.now() - enlace.t < 30 * 60000) {
+        if (user.unidades?.length) localStorage.setItem('active_unit', user.unidades[0]);
+        window.location.href = `index.html?deepCliente=${encodeURIComponent(enlace.id)}`;
+        return;
+      }
+
       // Admin Redirection
       if (window.getUserRoles(user).some(r => ['admin', 'manager'].includes(r))) {
         window.location.href = 'admin.html';

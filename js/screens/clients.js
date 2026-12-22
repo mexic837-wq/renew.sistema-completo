@@ -824,9 +824,10 @@ async function _renderListaTurno(user, container, vigente) {
       const cityName = getClientCity(c);
       const repHtml = `
         <div class="deal-meta-row">
-          <span class="deal-meta-item"><i class="fa-solid fa-user-tie"></i> Rep: <strong data-rep-nombre>${repName}</strong>${isDeletableRole && !repUser && !(c.vendedor_asignado_nombre || c.origen_nombre) ? ` <button type="button" class="btn-asignar-rep" data-client-id="${c.id}" title="Asignar un vendedor"><i class="fa-solid fa-user-plus"></i> Asignar</button>` : ''}</span>
+          <span class="deal-meta-item"><i class="fa-solid fa-user-tie"></i> Rep: <strong data-rep-nombre>${repName}</strong>${isDeletableRole && (repName === 'Sin asignar' || ['prospectos', 'declinados'].includes(currentClientsTab)) ? _btnAsignarRep(c.id, repName !== 'Sin asignar') : ''}</span>
           ${cityName ? `<span class="deal-meta-item"><i class="fa-solid fa-location-dot" style="color:var(--primary);"></i> <strong style="color:var(--text-secondary);">${cityName}</strong></span>` : ''}
         </div>
+        ${['prospectos', 'declinados'].includes(currentClientsTab) ? _ultimaAsignacionHtml(c) : ''}
       `;
 
       const notesHtml = String(c.notas || '').trim() ? `<span class="deal-icon-btn" title="${String(c.notas).trim().slice(0, 300).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" style="background:rgba(245,158,11,0.12); color:#f59e0b;"><i class="fa-solid fa-note-sticky"></i></span>` : '';
@@ -924,7 +925,7 @@ async function _renderListaTurno(user, container, vigente) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const client = misClientes.find(c => String(c.id) === String(btn.dataset.clientId));
-      if (client) _abrirAsignarVendedor(client, btn);
+      if (client) _abrirAsignarVendedor(client);
     });
   });
 
@@ -1153,6 +1154,17 @@ function _plantillasClienteHtml(client) {
 }
 
 // ── Prospecto Info Modal (Minimalist) ────────────────────────
+// Enlace de WhatsApp (?deepCliente=ID): abre su proyecto o, si no tiene, su ficha
+export function abrirClienteDesdeEnlace(id) {
+  const db = getDB();
+  const client = (db.Clientes_Maestro || []).find(c => String(c.id) === String(id));
+  if (!client) { showToast('Este cliente ya no existe o no está disponible', 'error'); return; }
+  const suyos = (db.Proyectos_Dinamicos || []).filter(p => String(p.cliente_id) === String(id))
+    .sort((a, b) => isProjectFinished(a) - isProjectFinished(b) || new Date(b.created_at || b.fecha || 0) - new Date(a.created_at || a.fecha || 0));
+  if (suyos.length) window.appNavigate('detail', suyos[0].id);
+  else _showProspectoModal(client, getCurrentUser(), db);
+}
+
 function _showProspectoModal(client, user, db) {
   const existing = document.getElementById('modal-prospecto-info');
   if (existing) existing.remove();
@@ -1212,6 +1224,8 @@ function _showProspectoModal(client, user, db) {
 
       ${_plantillasClienteHtml(client)}
 
+      ${_representanteHtml(client, user, db)}
+
       <!-- Notas -->
       <div style="margin:16px 24px 0;flex-shrink:0;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -1251,6 +1265,9 @@ function _showProspectoModal(client, user, db) {
   `;
 
   document.body.appendChild(modal);
+
+  _estilosAsignarRep();
+  modal.querySelector('.btn-asignar-rep')?.addEventListener('click', () => _abrirAsignarVendedor(client, () => _showProspectoModal(client, user, db)));
 
   const notesEl = modal.querySelector('#prospecto-notes');
   const telEl = modal.querySelector('#prospecto-telefono');
@@ -2729,7 +2746,13 @@ function _estilosAsignarRep() {
   .btn-asignar-rep{margin-left:6px;border:1px dashed var(--primary);background:transparent;color:var(--primary-dark);font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;cursor:pointer;transition:var(--transition);vertical-align:middle}
   .btn-asignar-rep:hover{background:var(--primary-glow);border-style:solid}
   body.dark-theme .btn-asignar-rep{color:var(--primary)}
-  #asig-rep-fondo{position:fixed;inset:0;z-index:9990;background:rgba(2,6,23,.5);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px}
+  .rep-asignado{margin-top:4px;font-size:12px;color:var(--text-muted)}
+  .rep-hist{list-style:none;margin:12px 0 0;padding:12px 0 0;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px;max-height:220px;overflow:auto}
+  .rep-hist li{position:relative;padding-left:18px;font-size:13px;line-height:1.4;color:var(--text-primary)}
+  .rep-hist li::before{content:'';position:absolute;left:2px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--border)}
+  .rep-hist li:first-child::before{background:var(--primary)}
+  .rep-hist small{display:block;font-size:12px;color:var(--text-muted)}
+  #asig-rep-fondo{position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,.5);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px}
   #asig-rep-caja{width:100%;max-width:420px;max-height:80vh;display:flex;flex-direction:column;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);overflow:hidden}
   #asig-rep-caja .ar-cab{padding:18px 20px 12px}
   #asig-rep-caja h3{margin:0;font-size:16px;font-weight:800}
@@ -2747,12 +2770,44 @@ function _estilosAsignarRep() {
   document.head.appendChild(st);
 }
 
-function _abrirAsignarVendedor(client, btn) {
+const _btnAsignarRep = (clientId, tieneRep) => ` <button type="button" class="btn-asignar-rep" data-client-id="${clientId}" title="${tieneRep ? 'Cambiar el representante' : 'Asignar un representante'}"><i class="fa-solid ${tieneRep ? 'fa-people-arrows' : 'fa-user-plus'}"></i> ${tieneRep ? 'Reasignar' : 'Asignar'}</button>`;
+
+// Historial de representantes, del más reciente al más viejo (lo escribe el servidor)
+const _asignaciones = (c) => (Array.isArray(c?.adjuntos_oficina?.historial_asignaciones) ? [...c.adjuntos_oficina.historial_asignaciones].reverse() : []);
+const _fechaAsignacion = (f) => new Date(f).toLocaleString('es-US', { timeZone: 'America/New_York', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+function _ultimaAsignacionHtml(c) {
+  const [u] = _asignaciones(c);
+  return u ? `<div class="rep-asignado"><i class="fa-solid fa-clock-rotate-left"></i> Asignado por ${_escRep(u.por)} · ${_fechaAsignacion(u.fecha)}</div>` : '';
+}
+function _representanteHtml(client, user, db) {
+  const id = String(client.vendedor_asignado_id || client.responsable_id || client.creador_id || client.origen_id || '').split(',')[0].trim();
+  const u = (db.Usuarios || []).find(x => String(x.id) === id);
+  const nombre = u ? `${u.nombre || ''} ${u.apellido || ''}`.trim() : (client.vendedor_asignado_nombre || client.origen_nombre || '');
+  const puede = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo'].includes(r));
+  const hist = _asignaciones(client);
+  return `
+      <div style="margin:16px 24px 0;flex-shrink:0;">
+        <p style="font-size:0.75rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin:0 0 8px;">Representante</p>
+        <div style="background:var(--surface-alt);border-radius:16px;padding:14px 16px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--text-primary);font-size:0.95rem;font-weight:700;">
+            <i class="fa-solid fa-user-tie" style="color:var(--primary);"></i> ${_escRep(nombre || 'Sin asignar')}${puede ? _btnAsignarRep(client.id, !!nombre) : ''}
+          </div>
+          ${hist.length ? `<ul class="rep-hist">${hist.map(h => `
+            <li><b>${_escRep(h.a || 'Representante')}</b>${h.antes ? ` <span style="color:var(--text-muted)">(antes: ${_escRep(h.antes)})</span>` : ''}
+              <small>Asignado por ${_escRep(h.por)} · ${_fechaAsignacion(h.fecha)}</small></li>`).join('')}</ul>`
+    : '<p style="margin:8px 0 0;font-size:12px;color:var(--text-muted);">Todavía no hay cambios de representante registrados.</p>'}
+        </div>
+      </div>`;
+}
+
+// alTerminar: qué volver a pintar además de la lista (la ficha, si se abrió desde ahí)
+function _abrirAsignarVendedor(client, alTerminar) {
   _estilosAsignarRep();
   const db = getDB();
   const roles = (u) => (window.getUserRoles ? window.getUserRoles(u) : [].concat(u.rol || [])).join(' ').toLowerCase();
   const esVentas = (u) => /vendedor|representante|supervisor|manager/.test(roles(u)) || /ventas/i.test(u.department || '');
-  const activos = (db.Usuarios || []).filter(u => !u.is_suspended && (u.nombre || u.apellido));
+  const actual = String(client.vendedor_asignado_id || '');
+  const activos = (db.Usuarios || []).filter(u => !u.is_suspended && String(u.id) !== actual && (u.nombre || u.apellido));
   const lista = (activos.some(esVentas) ? activos.filter(esVentas) : activos)
     .map(u => ({ u, nombre: `${u.nombre || ''} ${u.apellido || ''}`.trim() }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -2762,9 +2817,9 @@ function _abrirAsignarVendedor(client, btn) {
   fondo.innerHTML = `
     <div id="asig-rep-caja" role="dialog" aria-modal="true">
       <div class="ar-cab">
-        <h3>Asignar vendedor</h3>
-        <p>Cliente: <b>${_escRep(client.nombre)}</b></p>
-        <input type="text" placeholder="Buscar vendedor..." autocomplete="off">
+        <h3>${actual ? 'Reasignar representante' : 'Asignar representante'}</h3>
+        <p>Cliente: <b>${_escRep(client.nombre)}</b>${actual && client.vendedor_asignado_nombre ? ` · Ahora: ${_escRep(client.vendedor_asignado_nombre)}` : ''}</p>
+        <input type="text" placeholder="Buscar representante..." autocomplete="off">
       </div>
       <div class="ar-lista"></div>
     </div>`;
@@ -2800,16 +2855,23 @@ function _abrirAsignarVendedor(client, btn) {
     cont.style.pointerEvents = 'none';
     cont.style.opacity = '.6';
     try {
-      await updateClientMaestro(client.id, { vendedor_asignado_id: String(elegido.u.id), vendedor_asignado_nombre: elegido.nombre });
-      client.vendedor_asignado_id = String(elegido.u.id);
-      client.vendedor_asignado_nombre = elegido.nombre;
-      // Actualizar la tarjeta sin recargar la lista
-      const meta = btn.closest('.deal-meta-item');
-      const strong = meta?.querySelector('[data-rep-nombre]');
-      if (strong) strong.textContent = elegido.nombre;
-      btn.remove();
+      const r = await fetch(`/api/clientes/${encodeURIComponent(client.id)}/asignar`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuarioId: elegido.u.id }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.error || `Error ${r.status}`);
+      window.__rsLastLocalWrite = Date.now(); // que la sincronización de fondo no traiga la versión anterior
+      const base = getDB();
+      const enDb = (base.Clientes_Maestro || []).find(c => String(c.id) === String(client.id));
+      [client, enDb].forEach(c => c && Object.assign(c, out.cliente, { responsable_id: out.cliente.vendedor_asignado_id }));
+      (base.Proyectos_Dinamicos || []).forEach(p => { if (out.proyectos.includes(p.id)) p.responsable_id = out.cliente.vendedor_asignado_id; });
       cerrar();
+      const cont2 = document.getElementById('lista-clientes-movil');
+      if (cont2) _renderList(getCurrentUser(), cont2);
+      if (alTerminar) alTerminar();
       showToast(`${elegido.nombre} ahora es el representante de ${client.nombre}`, 'success');
+      if (out.aviso.enviado) showToast(`Se le avisó por WhatsApp a ${elegido.nombre}`, 'success');
+      else showToast(`Quedó asignado, pero no se pudo avisar por WhatsApp a ${elegido.nombre}: ${out.aviso.motivo}`, 'error');
     } catch (err) {
       console.error('[Asignar vendedor]', err);
       cont.style.pointerEvents = '';
