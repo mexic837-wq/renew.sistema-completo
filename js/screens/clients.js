@@ -825,10 +825,10 @@ async function _renderListaTurno(user, container, vigente) {
       const cityName = getClientCity(c);
       const repHtml = `
         <div class="deal-meta-row">
-          <span class="deal-meta-item"><i class="fa-solid fa-user-tie"></i> Rep: <strong data-rep-nombre>${repName}</strong>${isDeletableRole && (repName === 'Sin asignar' || ['prospectos', 'declinados'].includes(currentClientsTab)) ? _btnAsignarRep(c.id, repName !== 'Sin asignar') : ''}</span>
+          <span class="deal-meta-item"><i class="fa-solid fa-user-tie"></i> Rep: <strong data-rep-nombre>${repName}</strong>${isDeletableRole ? _btnAsignarRep(c.id, repName !== 'Sin asignar') : ''}</span>
           ${cityName ? `<span class="deal-meta-item"><i class="fa-solid fa-location-dot" style="color:var(--primary);"></i> <strong style="color:var(--text-secondary);">${cityName}</strong></span>` : ''}
         </div>
-        ${['prospectos', 'declinados'].includes(currentClientsTab) ? _ultimaAsignacionHtml(c) : ''}
+        ${_ultimaAsignacionHtml(c)}
       `;
 
       const notesHtml = String(c.notas || '').trim() ? `<span class="deal-icon-btn" title="${String(c.notas).trim().slice(0, 300).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" style="background:rgba(245,158,11,0.12); color:#f59e0b;"><i class="fa-solid fa-note-sticky"></i></span>` : '';
@@ -1161,13 +1161,16 @@ function _plantillasClienteHtml(client) {
 }
 
 // ── Prospecto Info Modal (Minimalist) ────────────────────────
+// Proyectos del cliente: primero los que siguen abiertos y los más recientes
+const _proyectosDe = (id, db) => (db.Proyectos_Dinamicos || []).filter(p => String(p.cliente_id) === String(id))
+  .sort((a, b) => isProjectFinished(a) - isProjectFinished(b) || new Date(b.created_at || b.fecha || 0) - new Date(a.created_at || a.fecha || 0));
+
 // Enlace de WhatsApp (?deepCliente=ID): abre su proyecto o, si no tiene, su ficha
 export function abrirClienteDesdeEnlace(id) {
   const db = getDB();
   const client = (db.Clientes_Maestro || []).find(c => String(c.id) === String(id));
   if (!client) { showToast('Este cliente ya no existe o no está disponible', 'error'); return; }
-  const suyos = (db.Proyectos_Dinamicos || []).filter(p => String(p.cliente_id) === String(id))
-    .sort((a, b) => isProjectFinished(a) - isProjectFinished(b) || new Date(b.created_at || b.fecha || 0) - new Date(a.created_at || a.fecha || 0));
+  const suyos = _proyectosDe(id, db);
   // Con una asignación por responder (o rechazada) se abre la ficha: ahí se contesta o se reasigna
   const [ult] = _asignaciones(client);
   const enFicha = ult?.pide && !ult.respuesta?.acepta;
@@ -1178,6 +1181,7 @@ export function abrirClienteDesdeEnlace(id) {
 function _showProspectoModal(client, user, db) {
   const existing = document.getElementById('modal-prospecto-info');
   if (existing) existing.remove();
+  const proyecto = _proyectosDe(client.id, db).find(p => p.estado !== 'Declinado');
 
   const modal = document.createElement('div');
   modal.id = 'modal-prospecto-info';
@@ -1263,6 +1267,10 @@ function _showProspectoModal(client, user, db) {
                <i class="fa-solid fa-rotate-left"></i> Revertir a Prospecto
              </button>`}
             ` 
+          : proyecto ? `
+             <button id="btn-abrir-proyecto" style="width:100%;background:var(--primary);color:#0f172a;border:none;border-radius:12px;padding:16px;font-size:1rem;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">
+               <i class="fa-solid fa-folder-open"></i> Abrir proyecto
+             </button>`
           : `
              <button id="btn-create-project" style="width:100%;background:var(--primary);color:#0f172a;border:none;border-radius:12px;padding:16px;font-size:1rem;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all 0.2s;box-shadow:0 8px 16px rgba(0,245,212,0.2);">
                <i class="fa-solid fa-bolt"></i> Crear Proyecto
@@ -1278,6 +1286,7 @@ function _showProspectoModal(client, user, db) {
 
   document.body.appendChild(modal);
 
+  modal.querySelector('#btn-abrir-proyecto')?.addEventListener('click', () => { modal.remove(); window.appNavigate('detail', proyecto.id); });
   _estilosAsignarRep();
   _activarPregunta(modal, client, () => _showProspectoModal(client, user, db));
   modal.querySelector('.btn-asignar-rep')?.addEventListener('click', () => _abrirAsignarVendedor(client, () => _showProspectoModal(client, user, db)));
@@ -2889,7 +2898,8 @@ function _abrirAsignarVendedor(client, alTerminar) {
     if (!item) return;
     const elegido = lista.find(x => String(x.u.id) === String(item.dataset.id));
     if (!elegido) return;
-    if (!confirm(`¿Asignar a ${elegido.nombre} como representante de ${client.nombre}?`)) return;
+    const cerrada = client.macro_estado !== 'Declinado' && _proyectosDe(client.id, db).some(p => p.estado !== 'Declinado' && isProjectFinished(p, db));
+    if (!confirm(`¿Asignar a ${elegido.nombre} como representante de ${client.nombre}?${cerrada ? '\n\nEste cliente ya tiene una venta cerrada: en las estadísticas contará para el nuevo representante.' : ''}`)) return;
     cont.style.pointerEvents = 'none';
     cont.style.opacity = '.6';
     try {
@@ -2902,7 +2912,7 @@ function _abrirAsignarVendedor(client, alTerminar) {
       const base = getDB();
       const enDb = (base.Clientes_Maestro || []).find(c => String(c.id) === String(client.id));
       [client, enDb].forEach(c => c && Object.assign(c, out.cliente, { responsable_id: out.cliente.vendedor_asignado_id }));
-      (base.Proyectos_Dinamicos || []).forEach(p => { if (out.proyectos.includes(p.id)) p.responsable_id = out.cliente.vendedor_asignado_id; });
+      (base.Proyectos_Dinamicos || []).forEach(p => { const nuevo = out.proyectos.find(x => x.id === p.id); if (nuevo) p.responsable_id = nuevo.responsable_id; });
       cerrar();
       const cont2 = document.getElementById('lista-clientes-movil');
       if (cont2) _renderList(getCurrentUser(), cont2);

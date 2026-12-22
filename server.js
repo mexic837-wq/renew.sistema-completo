@@ -1348,15 +1348,15 @@ function servAvisarTecnicos(tecnicos, texto, s = null) {
 
 function servMensajeNuevo(s, cli, cambio = false) {
     return [
-        cambio ? '🔁 *Servicio de mantenimiento actualizado*' : '🔧 *Nuevo servicio de mantenimiento asignado*',
-        `Cliente: ${cli?.nombre || ''}`,
-        `Unidad: ${s.unidad}`,
-        `Tipo: ${s.tipo || 'Mantenimiento'}`,
-        `Fecha: ${servFechaLegible(s.fecha_programada)}`,
-        cli?.direccion ? `Dirección: ${cli.direccion}` : '',
-        cli?.telefono ? `Teléfono del cliente: ${cli.telefono}` : '',
-        s.monto_cobrar != null ? `Monto a cobrar: $${Number(s.monto_cobrar).toFixed(2)}` : '',
-        s.descripcion ? `Notas para el técnico: ${s.descripcion}` : '',
+        cambio ? '*Servicio de mantenimiento actualizado*\n' : '*Nuevo servicio de mantenimiento asignado*\n',
+        `*Cliente:* ${cli?.nombre || ''}`,
+        `*Unidad:* ${s.unidad}`,
+        `*Tipo:* ${s.tipo || 'Mantenimiento'}`,
+        `*Fecha:* ${servFechaLegible(s.fecha_programada)}`,
+        cli?.direccion ? `*Dirección:* ${cli.direccion}` : '',
+        cli?.telefono ? `*Teléfono del cliente:* ${cli.telefono}` : '',
+        s.monto_cobrar != null ? `*Monto a cobrar:* $${Number(s.monto_cobrar).toFixed(2)}` : '',
+        s.descripcion ? `*Notas para el técnico:* ${s.descripcion}` : '',
     ].filter(Boolean).join('\n');
 }
 
@@ -1659,7 +1659,7 @@ app.post('/api/servicios/:id/responder', requiereSesion(), async (req, res) => {
         if (!r.acepta) {
             const cli = await servCliente(r.fila.cliente_id);
             aviso = { enviado: await servAvisarAdmin([
-                '❌ *Un técnico no aceptó el servicio*',
+                '*Un técnico no aceptó el servicio*',
                 '',
                 `*Técnico:* ${nombreUsr(req.usuario)}`,
                 `*Motivo:* ${r.motivo}`,
@@ -1707,11 +1707,11 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
         // Aviso al vendedor del cliente (si no fue él quien lo marcó)
         const vendedores = (await servUsuarios(idsVendedor(c.cli))).filter(v => String(v.id) !== String(req.usuario.id));
         servAvisarTecnicos(vendedores, [
-            '✅ *Servicio realizado a tu cliente*',
-            `Cliente: ${c.cli?.nombre || ''}`,
-            `Servicio: ${data.tipo} (${data.unidad})`,
-            `Realizado por: ${nombreUsr(req.usuario)}`,
-            `Trabajo: ${trabajo.slice(0, 300)}`,
+            '*Servicio realizado a tu cliente*\n',
+            `*Cliente:* ${c.cli?.nombre || ''}`,
+            `*Servicio:* ${data.tipo} (${data.unidad})`,
+            `*Realizado por:* ${nombreUsr(req.usuario)}`,
+            `*Trabajo:* ${trabajo.slice(0, 300)}`,
         ].join('\n'));
 
         // Próximo mantenimiento: se programa solo, a los meses elegidos, a la misma hora
@@ -1737,7 +1737,7 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
             else {
                 proximo = creado;
                 servSincronizar('crear', creado, c.cli, tecnicos);
-                servAvisarTecnicos(tecnicos, `📅 *Próximo mantenimiento programado*\nCliente: ${c.cli?.nombre || ''}\nFecha: ${servFechaLegible(creado.fecha_programada)}`, creado);
+                servAvisarTecnicos(tecnicos, `*Próximo mantenimiento programado*\n\n*Cliente:* ${c.cli?.nombre || ''}\n*Fecha:* ${servFechaLegible(creado.fecha_programada)}`, creado);
             }
         }
         res.json({ success: true, servicio: data, proximo });
@@ -1786,8 +1786,8 @@ async function servResumenTecnicos() {
     const tecnicos = await servUsuarios([...porTecnico.keys()]);
     for (const t of tecnicos) {
         const lista = porTecnico.get(String(t.id)) || [];
-        const lineas = lista.map(({ s, cli }, i) => `${i + 1}. ${horaFlorida(s.fecha_programada)} · ${cli?.nombre || 'Cliente'} (${s.unidad.replace('Renew ', '')})${cli?.direccion ? `\n   📍 ${cli.direccion}` : ''}`);
-        servAvisarTecnicos([t], `☀️ *Tus servicios de hoy* (${lista.length})\n\n${lineas.join('\n')}`);
+        const lineas = lista.map(({ s, cli }, i) => `${i + 1}. ${horaFlorida(s.fecha_programada)} · ${cli?.nombre || 'Cliente'} (${s.unidad.replace('Renew ', '')})${cli?.direccion ? `\n   ${cli.direccion}` : ''}`);
+        servAvisarTecnicos([t], `*Tus servicios de hoy* (${lista.length})\n\n${lineas.join('\n')}`);
     }
     console.log(`[SERVICIOS] Resumen del día enviado a ${tecnicos.length} técnico(s)`);
 }
@@ -1802,7 +1802,7 @@ async function servAvisoAtrasados() {
         return `• ${new Date(s.fecha_programada).toLocaleDateString('es-US', { timeZone: SERV_ZONA, day: 'numeric', month: 'short' })} · ${cli?.nombre || 'Cliente'} (${s.unidad.replace('Renew ', '')}) · ${tecs}`;
     });
     if (atrasados.length > 25) lineas.push(`… y ${atrasados.length - 25} más`);
-    servAvisarAdmin(`⚠️ *Servicios atrasados* (${atrasados.length})\n\n${lineas.join('\n')}`);
+    servAvisarAdmin(`*Servicios atrasados* (${atrasados.length})\n\n${lineas.join('\n')}`);
     console.log(`[SERVICIOS] Aviso de ${atrasados.length} atrasado(s) enviado a administración`);
 }
 
@@ -1835,7 +1835,7 @@ app.delete('/api/servicios/:id', requiereSesion(), async (req, res) => {
         const tecnicos = await servUsuarios(servTecnicos(c.s));
         if (c.s.google_event_id) servSincronizar('eliminar', c.s, c.cli, tecnicos);
         if (c.s.estado === 'Pendiente') {
-            servAvisarTecnicos(tecnicos, `❌ *Servicio cancelado*\nCliente: ${c.cli?.nombre || ''}\nFecha: ${servFechaLegible(c.s.fecha_programada)}`);
+            servAvisarTecnicos(tecnicos, `*Servicio cancelado*\n\n*Cliente:* ${c.cli?.nombre || ''}\n*Fecha:* ${servFechaLegible(c.s.fecha_programada)}`);
         }
         res.json({ success: true });
     } catch (e) {
@@ -1953,7 +1953,7 @@ async function avisarAsignacion(cli, rep, usuario) {
     if (_whatsappNumero(rep.telefono).length < 11) return { enviado: false, motivo: 'no tiene un teléfono válido en su perfil' };
     const declinado = cli.macro_estado === 'Declinado';
     const mensaje = [
-        declinado ? '👤 *Te asignaron un cliente declinado*' : '👤 *Te asignaron un nuevo cliente*',
+        declinado ? '*Te asignaron un cliente declinado*' : '*Te asignaron un nuevo cliente*',
         '',
         `*Cliente:* ${cli.nombre || 'Sin nombre'}`,
         cli.telefono ? `*Teléfono:* ${cli.telefono}` : null,
@@ -1990,7 +1990,7 @@ app.post('/api/clientes/:id/responder-asignacion', requiereSesion(), async (req,
 
         let aviso = null;
         if (!acepta) aviso = await avisarPorCliente(cli, null, [
-            '❌ *Un representante no aceptó el cliente*',
+            '*Un representante no aceptó el cliente*',
             '',
             `*Representante:* ${nombreUsr(req.usuario)}`,
             `*Motivo:* ${motivo}`,
@@ -2024,7 +2024,7 @@ app.post('/api/clientes/:id/revertir-prospecto', requiereSesion(), async (req, r
         const ids = idsVendedor(cli);
         const reps = ids.length ? ((await supabase.from('usuarios').select('id, nombre, apellido, telefono, is_suspended').in('id', ids)).data || []).filter(u => !u.is_suspended) : [];
         const mensaje = [
-            '🔄 *Un cliente declinado volvió a Prospecto*',
+            '*Un cliente declinado volvió a Prospecto*',
             '',
             `*Cliente:* ${cli.nombre || 'Sin nombre'}`,
             cli.telefono ? `*Teléfono:* ${cli.telefono}` : null,
@@ -2064,13 +2064,21 @@ app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async
         const { error } = await supabase.from('clientes_maestro').update(cambios).eq('id', cli.id);
         if (error) throw new Error(error.message);
 
-        // Las aplicaciones declinadas del representante anterior pasan al nuevo, para que pueda retomarlas
-        let proyectos = [];
-        if (anteriores.length) {
-            const { data, error: eP } = await supabase.from('proyectos_dinamicos').update({ responsable_id: String(rep.id) })
-                .eq('cliente_id', cli.id).eq('estado', 'Declinado').in('responsable_id', anteriores).select('id');
-            if (eP) console.error('[ASIGNACION] proyectos:', eP.message);
-            proyectos = (data || []).map(p => p.id);
+        // Sus proyectos abiertos (y las aplicaciones declinadas) pasan al nuevo, para que pueda seguirlos.
+        // Los ya cerrados se quedan con quien los trabajó, que así conserva su historial.
+        const proyectos = [];
+        const { data: suyos, error: eP } = await supabase.from('proyectos_dinamicos').select('*').eq('cliente_id', cli.id);
+        if (eP) console.error('[ASIGNACION] proyectos:', eP.message);
+        for (const p of suyos || []) {
+            const cerrado = p.fecha_cierre || !p.fase_id || /^(completado|finalizado|finished|cerrado|closed|venta|liquidado)$/i.test(p.estado || '');
+            if (cerrado && p.estado !== 'Declinado') continue;
+            const resp = String(p.responsable_id || '').split(',').map(x => x.trim()).filter(Boolean);
+            // Si hay varios responsables, solo se cambia al representante anterior
+            if (resp.length && !resp.some(x => anteriores.includes(x)) && anteriores.length) continue;
+            const responsable_id = [...new Set([String(rep.id), ...resp.filter(x => !anteriores.includes(x) && anteriores.length)])].join(',');
+            const { error: eR } = await supabase.from('proyectos_dinamicos').update({ responsable_id }).eq('id', p.id);
+            if (eR) console.error('[ASIGNACION] proyecto', p.id, eR.message);
+            else proyectos.push({ id: p.id, responsable_id });
         }
         const aviso = await avisarAsignacion(cli, rep, req.usuario);
         res.json({ success: true, cliente: await sinRecibosAjenos({ id: cli.id, ...cambios }, req.usuario), proyectos, aviso });
@@ -3755,18 +3763,18 @@ function tarDetalle(t, mapa) {
     const n = (id) => nombreUsr(mapa.get(String(id))) || 'Sin nombre';
     const colabs = tarColabs(t).map(n);
     return [
-        `📝 *Nota:* ${t.nota}`,
-        `📅 *Fecha:* ${servFechaLegible(t.fecha)} (hora de Florida)`,
-        `👤 *Asignada por:* ${n(t.asignada_por)}`,
-        `🎯 *La recibe:* ${n(t.asignada_a)}`,
-        colabs.length ? `🤝 *Colaboradores:* ${colabs.join(', ')}` : '',
+        `*Nota:* ${t.nota}`,
+        `*Fecha:* ${servFechaLegible(t.fecha)} (hora de Florida)`,
+        `*Asignada por:* ${n(t.asignada_por)}`,
+        `*La recibe:* ${n(t.asignada_a)}`,
+        colabs.length ? `*Colaboradores:* ${colabs.join(', ')}` : '',
     ].filter(Boolean).join('\n');
 }
 // Título según el papel de cada quien al avisar de una tarea nueva
 function tarTituloNueva(t, id) {
-    if (String(t.asignada_a) === id) return '📋 *Tienes una nueva tarea*';
-    if (String(t.asignada_por) === id) return '✅ *Tarea asignada correctamente*';
-    return '🤝 *Te agregaron como colaborador en una tarea*';
+    if (String(t.asignada_a) === id) return '*Tienes una nueva tarea*';
+    if (String(t.asignada_por) === id) return '*Tarea asignada correctamente*';
+    return '*Te agregaron como colaborador en una tarea*';
 }
 async function tarMapa(ids) {
     return new Map((await servUsuarios(ids.filter(Boolean))).map(u => [String(u.id), u]));
@@ -3880,7 +3888,7 @@ app.post('/api/tareas', requiereSesion({ soloAdmin: true }), async (req, res) =>
         const mapa = await tarMapa(tarParticipantes(t));
         tarSincronizar(t.id);
         const whatsapp = await tarWhatsApp('nueva', [...mapa].map(([id, usuario]) => ({ usuario, texto: `${tarTituloNueva(t, id)}\n\n${tarDetalle(t, mapa)}${respTexto(t, id)}` })),
-            `📋 *Nueva tarea asignada*\n\n${tarDetalle(t, mapa)}`, t);
+            `*Nueva tarea asignada*\n\n${tarDetalle(t, mapa)}`, t);
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
     } catch (e) { console.error('[TAREAS] POST:', e.message); res.status(500).json({ error: tarError(e) }); }
 });
@@ -3921,9 +3929,9 @@ app.put('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, res)
             tarSincronizar(t.id);
             const detalle = tarDetalle(t, mapa);
             whatsapp = await tarWhatsApp('actualizada', [...mapa].map(([id, usuario]) => {
-                if (!nuevos.includes(id)) return { usuario, texto: `ℹ️ *Ya no participas en esta tarea*\n\n📝 *Nota:* ${antes.nota}` };
-                return { usuario, texto: `${estrena(id) ? tarTituloNueva(t, id) : '🔁 *Tarea actualizada*'}\n\n${detalle}${respTexto(t, id)}` };
-            }), `🔁 *Tarea actualizada*\n\n${detalle}`, t);
+                if (!nuevos.includes(id)) return { usuario, texto: `*Ya no participas en esta tarea*\n\n*Nota:* ${antes.nota}` };
+                return { usuario, texto: `${estrena(id) ? tarTituloNueva(t, id) : '*Tarea actualizada*'}\n\n${detalle}${respTexto(t, id)}` };
+            }), `*Tarea actualizada*\n\n${detalle}`, t);
         }
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
     } catch (e) { console.error('[TAREAS] PUT:', e.message); res.status(500).json({ error: tarError(e) }); }
@@ -3938,7 +3946,7 @@ app.post('/api/tareas/:id/responder', requiereSesion(), async (req, res) => {
         if (!r.acepta) {
             const mapa = await tarMapa(tarParticipantes(r.fila));
             aviso = { enviado: await tarWhatsApp('respuesta', [],
-                `❌ *${nombreUsr(req.usuario)} no aceptó una tarea*\n\n*Motivo:* ${r.motivo}\n\n${tarDetalle(r.fila, mapa)}\n\nEntra aquí para asignarla a otra persona:`, r.fila) };
+                `*${nombreUsr(req.usuario)} no aceptó una tarea*\n\n*Motivo:* ${r.motivo}\n\n${tarDetalle(r.fila, mapa)}\n\nEntra aquí para asignarla a otra persona:`, r.fila) };
         }
         res.json({ success: true, aviso });
     } catch (e) { console.error('[TAREAS] responder:', e.message); res.status(500).json({ error: 'No se pudo guardar tu respuesta. Intenta de nuevo.' }); }
@@ -3960,7 +3968,7 @@ async function tarCambiarEstado(req, res, hecha) {
         const mapa = await tarMapa([...tarParticipantes(t), req.usuario.id]);
         tarSincronizar(t.id);
         const quien = nombreUsr(mapa.get(String(req.usuario.id)));
-        const texto = `${hecha ? `🎉 *${quien} completó una tarea*` : `↩️ *${quien} reabrió una tarea*`}\n\n${tarDetalle(t, mapa)}`;
+        const texto = `${hecha ? `*${quien} completó una tarea*` : `*${quien} reabrió una tarea*`}\n\n${tarDetalle(t, mapa)}`;
         const whatsapp = await tarWhatsApp(hecha ? 'completada' : 'reabierta',
             [...mapa].filter(([id]) => id !== String(req.usuario.id)).map(([, usuario]) => ({ usuario, texto })), texto);
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp });
@@ -3979,7 +3987,7 @@ app.delete('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, r
         let whatsapp = true;
         if (t.estado === 'Pendiente') {
             const mapa = await tarMapa(tarParticipantes(t));
-            const texto = `❌ *Tarea cancelada*\n\n${tarDetalle(t, mapa)}`;
+            const texto = `*Tarea cancelada*\n\n${tarDetalle(t, mapa)}`;
             whatsapp = await tarWhatsApp('cancelada', [...mapa].filter(([id]) => id !== String(req.usuario.id)).map(([, usuario]) => ({ usuario, texto })), texto);
         }
         res.json({ success: true, whatsapp });
@@ -4000,7 +4008,7 @@ async function tarRecordatorios() {
         const t = (tomada || [])[0];
         if (!t) continue;
         const mapa = await tarMapa(tarParticipantes(t));
-        const texto = `⏰ *Recordatorio de tarea*\n\n${tarDetalle(t, mapa)}`;
+        const texto = `*Recordatorio de tarea*\n\n${tarDetalle(t, mapa)}`;
         const ok = await tarWhatsApp('recordatorio', [...mapa.values()].map(usuario => ({ usuario, texto })), texto);
         if (!ok) await supabase.from('tareas').update({ recordatorio_en: null }).eq('id', t.id); // se reintenta en 5 minutos
     }

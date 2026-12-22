@@ -72,7 +72,7 @@
             },
             {
               "name": "text",
-              "value": "=Hola {{ ($('Webhook').item.json.body.cliente.nombre || '').split(' ')[0] }} 👋, te escribimos de *Renew Water*.\n\nTu *{{ $('Webhook').item.json.body.documento }}* está lista. Revísala y fírmala desde tu teléfono aquí:\n{{ $('Webhook').item.json.body.url }}\n\nEl enlace es personal y vence en {{ $('Webhook').item.json.body.vigencia }}."
+              "value": "=Hola {{ ($('Webhook').item.json.body.cliente.nombre || '').split(' ')[0] }}, te escribimos de *Renew Water*.\n\nTu *{{ $('Webhook').item.json.body.documento }}* está lista. Revísala y fírmala desde tu teléfono aquí:\n{{ $('Webhook').item.json.body.url }}\n\nEl enlace es personal y vence en {{ $('Webhook').item.json.body.vigencia }}."
             }
           ]
         },
@@ -109,7 +109,7 @@
             },
             {
               "name": "text",
-              "value": "=✅ *¡{{ $('Webhook').item.json.body.documento }} firmada!* ✅\n\n👤 *Cliente:* {{ $('Webhook').item.json.body.cliente.nombre || '-' }}\n📞 *Teléfono:* {{ $('Webhook').item.json.body.cliente.telefono || '-' }}\n📍 *Dirección:* {{ $('Webhook').item.json.body.cliente.direccion || '-' }}\n\n🔧 *Instalador:* {{ $('Webhook').item.json.body.instalacion.instalador || '-' }}\n📅 *Fecha de instalación:* {{ $('Webhook').item.json.body.instalacion.fecha || '-' }}\n💧 *Equipos:* {{ $('Webhook').item.json.body.instalacion.equipos || '-' }}\n🤝 *Representante:* {{ $('Webhook').item.json.body.representante || '-' }}{{ $('Webhook').item.json.body.extras ? '\\n💵 *Extras:* ' + $('Webhook').item.json.body.extras : '' }}\n\n✍️ *Firmó:* {{ $('Webhook').item.json.body.firmante || '-' }} ({{ $('Webhook').item.json.body.firmado_en }})\n{{ $('Webhook').item.json.body.conforme === 'Sí' ? '👍 El cliente confirmó que está conforme.' : '⚠️ *El cliente respondió NO en la confirmación. Hay que llamarlo.*' }}\n\n📄 *PDF firmado:*\n{{ $('Webhook').item.json.body.pdf_url }}{{ $('Webhook').item.json.body.proyecto_url ? '\\n\\n🔗 *Proyecto:*\\n' + $('Webhook').item.json.body.proyecto_url : '' }}"
+              "value": "=*¡{{ $('Webhook').item.json.body.documento }} firmada!*\n\n*Cliente:* {{ $('Webhook').item.json.body.cliente.nombre || '-' }}\n*Teléfono:* {{ $('Webhook').item.json.body.cliente.telefono || '-' }}\n*Dirección:* {{ $('Webhook').item.json.body.cliente.direccion || '-' }}\n\n*Instalador:* {{ $('Webhook').item.json.body.instalacion.instalador || '-' }}\n*Fecha de instalación:* {{ $('Webhook').item.json.body.instalacion.fecha || '-' }}\n*Equipos:* {{ $('Webhook').item.json.body.instalacion.equipos || '-' }}\n*Representante:* {{ $('Webhook').item.json.body.representante || '-' }}{{ $('Webhook').item.json.body.extras ? '\\n*Extras:* ' + $('Webhook').item.json.body.extras : '' }}\n\n*Firmó:* {{ $('Webhook').item.json.body.firmante || '-' }} ({{ $('Webhook').item.json.body.firmado_en }})\n{{ $('Webhook').item.json.body.conforme === 'Sí' ? 'El cliente confirmó que está conforme.' : '*El cliente respondió NO en la confirmación. Hay que llamarlo.*' }}\n\n*PDF firmado:*\n{{ $('Webhook').item.json.body.pdf_url }}{{ $('Webhook').item.json.body.proyecto_url ? '\\n\\n*Proyecto:*\\n' + $('Webhook').item.json.body.proyecto_url : '' }}"
             }
           ]
         },
