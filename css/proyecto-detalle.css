@@ -382,3 +382,6 @@ body.dark-theme .pd-resumen-caja input[type=date] { color-scheme: dark; }
 .pd-nota-form button { min-height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: .84rem; font-weight: 800; cursor: pointer; }
 .pd-nota-form button[type=submit] { background: var(--primary); border-color: var(--primary); color: #0f172a; }
 .pd-nota-form button:disabled { opacity: .6; }
+
+/* Nombre del técnico en la barra de fases */
+.pd-step-tag.is-nombre { max-width: 100%; box-sizing: border-box; font-size: .68rem; letter-spacing: 0; line-height: 1.25; text-transform: none; border-radius: 10px; padding: 3px 8px; overflow-wrap: anywhere; }

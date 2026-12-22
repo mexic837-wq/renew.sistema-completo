@@ -200,6 +200,15 @@ export async function renderDetail(dealId) {
   }
 }
 
+// Nombre del técnico según lo respondido en la fase o, si no hay, el del proyecto. '' = sin asignar
+function nombreTecnico(valor, tecnicoId, usuarios) {
+  const completo = (id) => { const u = id && (usuarios || []).find(x => String(x.id) === String(id).trim()); return u ? `${u.nombre || ''} ${u.apellido || ''}`.trim() : ''; };
+  const texto = String(valor || '').trim();
+  // Respuestas antiguas guardaron el nombre escrito en lugar del usuario
+  const escrito = /^[\p{L}][\p{L} .'-]+$/u.test(texto) && !/^(no|n\/a|sin |ningun|completado|pendiente|undefined|null)/i.test(texto) ? texto : '';
+  return completo(texto) || escrito || completo(tecnicoId);
+}
+
 async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respuestas = []) {
   const isCompleted = curFidx === -1;
   const currentFaseObj = isCompleted ? fases[fases.length - 1] : fases[curFidx];
@@ -337,6 +346,14 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       poner(cambios);
       Object.assign(deal, cambios);
   };
+
+  // Fase de asignación de técnico: en la barra de pasos se muestra el nombre del técnico en vez del estado
+  const pdCamposTec = (db.Admin_Campos_Formulario || []).filter(c => c.tipo === 'Técnico');
+  const pdFaseTec = fases.find(f => /asignaci/i.test(f.nombre || '') && /t[eé]cnic/i.test(f.nombre || ''))
+      || fases.find(f => pdCamposTec.some(c => String(c.fase_id) === String(f.id)));
+  const pdTecnico = pdFaseTec ? nombreTecnico(
+      (respuestas || []).find(r => r.valor && pdCamposTec.some(c => String(c.fase_id) === String(pdFaseTec.id) && String(c.id) === String(r.campo_id)))?.valor,
+      deal.tecnico_id, allWorkers) : '';
 
   // Borrar archivos: solo Admin y CEO, y solo lo subido (los documentos que genera el sistema no)
   const pdPuedeBorrar = window.getUserRoles(currentUser).some(r => ['admin', 'administrador', 'ceo'].includes(r));
@@ -602,7 +619,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
               }
           }
 
-          const isPend = btnText === 'Pending';
+          const esFaseTec = f === pdFaseTec;
+          const isPend = esFaseTec ? isClickable && !pdTecnico : btnText === 'Pending';
+          const etiquetaPaso = isPend ? 'Pendiente' : esFaseTec ? pdEsc(pdTecnico) : isActive ? 'Actual' : 'Ver';
           return `
           <div class="progress-step pd-step ${isDone ? 'done' : isActive ? 'active' : ''} ${isPend ? 'pending' : ''} ${isClickable ? 'clickable' : ''}"
                data-fase-id="${f.id}" data-fase-nombre="${f.nombre}" data-fase-idx="${i}"
@@ -610,7 +629,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                ${isClickable ? `onclick="window._previewFase('${f.id}','${encodeURIComponent(f.nombre)}','${deal.id}')"` : ''}>
             <div class="pd-step-dot">${isDone ? '<i class="fa-solid fa-check"></i>' : (i + 1)}${isPend ? '<span class="pd-step-alert"></span>' : ''}</div>
             <div class="pd-step-label">${f.nombre}</div>
-            ${isClickable ? `<div class="pd-step-tag">${isPend ? 'Pendiente' : isActive ? 'Actual' : 'Ver'}</div>` : ''}
+            ${isClickable ? `<div class="pd-step-tag${esFaseTec && !isPend ? ' is-nombre' : ''}">${etiquetaPaso}</div>` : ''}
           </div>`;
         }).join('')}
       </div>
@@ -2914,6 +2933,13 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
             }
         }
 
+        // Técnico: siempre su nombre; si no hay ninguno, pendiente
+        if (campo.tipo === 'Técnico') {
+            const nombre = nombreTecnico(val, deal.tecnico_id, allWorkers).replace(/[&<>"']/g, '');
+            return nombre
+                ? `<span style="font-size:0.9rem;font-weight:600;color:var(--text-primary);"><i class="fa-solid fa-user-gear" style="margin-right:6px;"></i>${nombre}</span>`
+                : `<span style="font-size:0.8rem;font-weight:700;color:#b45309;">Pendiente</span>`;
+        }
         if (!val || val === 'No provisto' || val === 'No subido') {
             return `<span style="color:#94a3b8;font-style:italic;font-size:0.8rem;">Sin respuesta</span>`;
         }
