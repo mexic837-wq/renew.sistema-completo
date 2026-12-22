@@ -1272,10 +1272,64 @@ function servSincronizar(accion, s, cli, tecnicos) {
         .catch(e => console.error(`[SERVICIOS] Error de calendario (${accion} ${s.id}):`, e.message));
 }
 
-// WhatsApp a los técnicos (mismo flujo de n8n de notificaciones generales)
-function servAvisarTecnicos(tecnicos, mensaje) {
+// ── Respuesta "Sí / No" de cada persona asignada (Servicios y Tareas) ──
+// Se guarda en la columna respuestas (supabase_respuestas.sql): { idUsuario: { pedida, por, acepta, motivo, fecha } }.
+// Quien no está en el objeto no tiene nada que responder (asignaciones anteriores o las que uno se hace a sí mismo).
+function respArmar(previas, ids, preguntar, actor) {
+    const out = {};
+    for (const id of ids) {
+        if (preguntar.includes(id)) { if (id !== String(actor.id)) out[id] = { pedida: new Date().toISOString(), por: nombreUsr(actor) }; }
+        else if (previas?.[id]) out[id] = previas[id];
+    }
+    return out;
+}
+const respDe = (fila, id) => {
+    const r = fila?.respuestas?.[String(id)];
+    return r ? { acepta: r.acepta ?? null, motivo: r.motivo || '', fecha: r.fecha || r.pedida, por: r.por || '' } : null;
+};
+const respPendiente = (fila, id) => fila?.estado === 'Pendiente' && respDe(fila, id)?.acepta === null;
+const respTexto = (fila, id) => (respPendiente(fila, id) ? '\n\n¿Aceptas? Entra aquí y marca *Sí* o *No*:' : '');
+// Mientras no se haya creado la columna, se guarda sin ella y no se pregunta
+async function respGuardar(valores, guardar) {
+    const r = await guardar(valores);
+    if (!r.error || !/respuestas/.test(r.error.message || '')) return r;
+    console.warn('[RESPUESTAS] Falta la columna respuestas en Supabase (supabase_respuestas.sql)');
+    const { respuestas, ...resto } = valores;
+    return guardar(resto);
+}
+// Guarda la respuesta de la sesión. Devuelve { fila, acepta, motivo } o { status, error }
+async function respResponder(tabla, id, usuario, body) {
+    const acepta = body?.acepta;
+    const motivo = String(body?.motivo || '').trim().slice(0, 500);
+    if (typeof acepta !== 'boolean') return { status: 400, error: 'Marca Sí o No' };
+    if (!acepta && motivo.length < 3) return { status: 400, error: 'Escribe por qué no aceptas' };
+    const yo = String(usuario.id);
+    for (let intento = 0; intento < 4; intento++) {
+        const { data: f, error } = await supabase.from(tabla).select('*').eq('id', id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!f) return { status: 404, error: 'Ya no existe' };
+        const mia = f.respuestas?.[yo];
+        if (!mia) return { status: 403, error: 'Esto ya no está asignado a ti' };
+        if (typeof mia.acepta === 'boolean') return { status: 409, error: 'Ya respondiste esta asignación' };
+        if (f.estado !== 'Pendiente') return { status: 409, error: 'Ya no está pendiente' };
+        const ahora = new Date().toISOString();
+        // Solo si nadie cambió la fila mientras tanto (dos personas pueden responder a la vez)
+        const { data, error: eU } = await supabase.from(tabla)
+            .update({ respuestas: { ...f.respuestas, [yo]: { ...mia, acepta, ...(acepta ? {} : { motivo }), fecha: ahora } }, updated_at: ahora })
+            .eq('id', f.id).eq('updated_at', f.updated_at).select();
+        if (eU) throw new Error(eU.message);
+        if (data?.length) return { fila: data[0], acepta, motivo };
+    }
+    return { status: 409, error: 'Se acaba de modificar. Intenta de nuevo.' };
+}
+
+// WhatsApp a los técnicos (mismo flujo de n8n de notificaciones generales).
+// s: servicio que abre el enlace; si el técnico tiene que responder, el mensaje se lo pregunta
+const servLink = (s) => (s ? `${SERV_LINK}&abrir=${encodeURIComponent(s.id)}` : SERV_LINK);
+function servAvisarTecnicos(tecnicos, texto, s = null) {
     for (const t of tecnicos) {
         const nombre = nombreUsr(t);
+        const mensaje = texto + (s ? respTexto(s, t.id) : '');
         fetch(SERV_N8N_NOTIF, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1284,7 +1338,7 @@ function servAvisarTecnicos(tecnicos, mensaje) {
                 destinatario_telefono: t.telefono || '',
                 mensaje_directo: mensaje,
                 mensaje_admin: `[Notificación para ${nombre}] ${mensaje}`,
-                link: SERV_LINK,
+                link: servLink(s),
                 timestamp: new Date().toISOString(),
                 is_admin_only: false,
             }),
@@ -1427,7 +1481,9 @@ app.get('/api/servicios', requiereSesion(), async (req, res) => {
                 return {
                     ...s,
                     cliente: cli && { id: cli.id, nombre: cli.nombre, telefono: cli.telefono, email: cli.email, direccion: cli.direccion, vendedor: cli.vendedor_asignado_nombre || '' },
-                    tecnicos: servTecnicos(s).map(resumenUsr).filter(Boolean),
+                    respuestas: undefined,
+                    tecnicos: servTecnicos(s).map(id => { const u = resumenUsr(id); return u && { ...u, respuesta: respDe(s, id) }; }).filter(Boolean),
+                    por_responder: respPendiente(s, req.usuario.id) ? respDe(s, req.usuario.id) : null,
                     realizado_por_nombre: resumenUsr(s.realizado_por)?.nombre || '',
                     creado_por_nombre: resumenUsr(s.creado_por)?.nombre || '',
                     puede_gestionar: servGestiona(req.usuario, cli),
@@ -1514,16 +1570,17 @@ app.post('/api/servicios', requiereSesion(), async (req, res) => {
             cliente_id: cli.id,
             proyecto_id: req.body?.proyecto_id ? String(req.body.proyecto_id) : null,
             ...datos,
+            respuestas: respArmar({}, servTecnicos(datos), servTecnicos(datos), req.usuario),
             estado: 'Pendiente',
             creado_por: String(req.usuario.id),
             created_at: ahora, updated_at: ahora,
         };
-        const { data, error } = await supabase.from('servicios_mantenimiento').insert(nuevo).select().single();
+        const { data, error } = await respGuardar(nuevo, v => supabase.from('servicios_mantenimiento').insert(v).select().single());
         if (error) return res.status(500).json({ error: error.message });
 
         const tecnicos = await servUsuarios(servTecnicos(data));
         servSincronizar('crear', data, cli, tecnicos);
-        servAvisarTecnicos(tecnicos, servMensajeNuevo(data, cli));
+        servAvisarTecnicos(tecnicos, servMensajeNuevo(data, cli), data);
         res.json({ success: true, servicio: data });
     } catch (e) {
         console.error('[SERVICIOS] POST:', e);
@@ -1550,21 +1607,24 @@ app.put('/api/servicios/:id', requiereSesion(), async (req, res) => {
         const cuerpo = esAdmin(req.usuario) ? (req.body || {}) : servSoloCampos(req.body, ['tipo', 'fecha_programada']);
         let datos;
         try { datos = await servDatos(cuerpo, true); } catch (e) { return res.status(400).json({ error: e.message }); }
-        const { data, error } = await supabase.from('servicios_mantenimiento')
-            .update({ ...datos, updated_at: new Date().toISOString() }).eq('id', c.s.id).select().single();
+        // Se pregunta a los técnicos nuevos, o a todos si cambió la fecha
+        const antes = servTecnicos(c.s), ahoraTec = servTecnicos({ ...c.s, ...datos });
+        const cambioFecha = !!datos.fecha_programada && new Date(c.s.fecha_programada).getTime() !== new Date(datos.fecha_programada).getTime();
+        const preguntar = c.s.estado === 'Pendiente' ? ahoraTec.filter(id => cambioFecha || !antes.includes(id)) : [];
+        const { data, error } = await respGuardar(
+            { ...datos, respuestas: respArmar(c.s.respuestas, ahoraTec, preguntar, req.usuario), updated_at: new Date().toISOString() },
+            v => supabase.from('servicios_mantenimiento').update(v).eq('id', c.s.id).select().single());
         if (error) return res.status(500).json({ error: error.message });
 
         const tecnicos = await servUsuarios(servTecnicos(data));
         servSincronizar('actualizar', data, c.cli, tecnicos);
         // Aviso a técnicos nuevos, o a todos si cambió la fecha
-        const antes = servTecnicos(c.s);
-        const cambioFecha = new Date(c.s.fecha_programada).getTime() !== new Date(data.fecha_programada).getTime();
         const avisar = tecnicos.filter(t => cambioFecha || !antes.includes(String(t.id)));
         if (avisar.length && data.estado === 'Pendiente') {
             const nuevos = avisar.filter(t => !antes.includes(String(t.id)));
             const viejos = avisar.filter(t => antes.includes(String(t.id)));
-            servAvisarTecnicos(nuevos, servMensajeNuevo(data, c.cli));
-            servAvisarTecnicos(viejos, servMensajeNuevo(data, c.cli, true));
+            servAvisarTecnicos(nuevos, servMensajeNuevo(data, c.cli), data);
+            servAvisarTecnicos(viejos, servMensajeNuevo(data, c.cli, true), data);
         }
         res.json({ success: true, servicio: data });
     } catch (e) {
@@ -1586,6 +1646,36 @@ app.put('/api/servicios/:id/monto', requiereSesion(), async (req, res) => {
         res.json({ success: true, servicio: data });
     } catch (e) {
         res.status(500).json({ error: e.message });
+    }
+});
+
+// POST: el técnico responde si acepta el servicio. Si dice que no, da el motivo y se avisa al grupo de
+// administración; sigue asignado hasta que administración ponga a otra persona.
+app.post('/api/servicios/:id/responder', requiereSesion(), async (req, res) => {
+    try {
+        const r = await respResponder('servicios_mantenimiento', req.params.id, req.usuario, req.body);
+        if (r.error) return res.status(r.status).json({ error: r.error });
+        let aviso = null;
+        if (!r.acepta) {
+            const cli = await servCliente(r.fila.cliente_id);
+            aviso = { enviado: await servAvisarAdmin([
+                '❌ *Un técnico no aceptó el servicio*',
+                '',
+                `*Técnico:* ${nombreUsr(req.usuario)}`,
+                `*Motivo:* ${r.motivo}`,
+                '',
+                `*Cliente:* ${cli?.nombre || ''}`,
+                `*Servicio:* ${r.fila.tipo || 'Mantenimiento'} (${r.fila.unidad})`,
+                `*Fecha:* ${servFechaLegible(r.fila.fecha_programada)}`,
+                cli?.direccion ? `*Dirección:* ${cli.direccion}` : null,
+                '',
+                'Entra aquí para asignarlo a otra persona:',
+            ].filter(l => l !== null).join('\n'), r.fila) };
+        }
+        res.json({ success: true, aviso });
+    } catch (e) {
+        console.error('[SERVICIOS] responder:', e.message);
+        res.status(500).json({ error: 'No se pudo guardar tu respuesta. Intenta de nuevo.' });
     }
 });
 
@@ -1639,14 +1729,15 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
                 fecha_programada: sig.toISOString(), duracion_min: data.duracion_min,
                 tecnico_ids: data.tecnico_ids || [], estado: 'Pendiente',
                 ...(data.monto_cobrar != null ? { monto_cobrar: data.monto_cobrar } : {}),
+                respuestas: respArmar({}, servTecnicos(data), servTecnicos(data), req.usuario),
                 creado_por: String(req.usuario.id), created_at: ahora, updated_at: ahora,
             };
-            const { data: creado, error: e2 } = await supabase.from('servicios_mantenimiento').insert(nuevo).select().single();
+            const { data: creado, error: e2 } = await respGuardar(nuevo, v => supabase.from('servicios_mantenimiento').insert(v).select().single());
             if (e2) console.error('[SERVICIOS] No se pudo programar el próximo:', e2.message);
             else {
                 proximo = creado;
                 servSincronizar('crear', creado, c.cli, tecnicos);
-                servAvisarTecnicos(tecnicos, `📅 *Próximo mantenimiento programado*\nCliente: ${c.cli?.nombre || ''}\nFecha: ${servFechaLegible(creado.fecha_programada)}`);
+                servAvisarTecnicos(tecnicos, `📅 *Próximo mantenimiento programado*\nCliente: ${c.cli?.nombre || ''}\nFecha: ${servFechaLegible(creado.fecha_programada)}`, creado);
             }
         }
         res.json({ success: true, servicio: data, proximo });
@@ -1660,15 +1751,16 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
 // 7:00 AM: cada técnico recibe por WhatsApp sus servicios del día.
 // 8:00 AM: administración recibe la lista de servicios atrasados.
 // Se apagan con SERVICIOS_AUTOMATIZACIONES=off en el .env
-function servAvisarAdmin(mensaje) {
-    fetch(SERV_N8N_NOTIF, {
+function servAvisarAdmin(mensaje, s = null) {
+    return fetch(SERV_N8N_NOTIF, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             event: 'notificacion_general', destinatario_nombre: 'Administración', destinatario_telefono: '',
-            mensaje_directo: mensaje, mensaje_admin: mensaje, link: SERV_LINK,
+            mensaje_directo: mensaje, mensaje_admin: mensaje, link: servLink(s),
             timestamp: new Date().toISOString(), is_admin_only: true,
         }),
-    }).catch(e => console.warn('[SERVICIOS] Aviso a administración no enviado:', e.message));
+        signal: AbortSignal.timeout(20000),
+    }).then(r => r.ok).catch(e => { console.warn('[SERVICIOS] Aviso a administración no enviado:', e.message); return false; });
 }
 
 const diaFlorida = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: SERV_ZONA }); // AAAA-MM-DD
@@ -3631,6 +3723,8 @@ const TAR_DIA_MS = 24 * 3600 * 1000;
 
 const tarColabs = (t) => (Array.isArray(t?.colaborador_ids) ? t.colaborador_ids : []).map(String);
 const tarParticipantes = (t) => [...new Set([String(t.asignada_a), String(t.asignada_por), ...tarColabs(t)])];
+// Responden Sí o No quien la recibe y los colaboradores (no quien la asignó)
+const tarResponden = (t) => [...new Set([String(t.asignada_a), ...tarColabs(t)])].filter(id => id !== String(t.asignada_por));
 const tarPuedeCompletar = (sesion, t) => esAdmin(sesion) || [String(t.asignada_a), String(t.asignada_por)].includes(String(sesion.id));
 const tarError = (e) => (/tareas/.test(e.message || '') && /(does not exist|schema cache|find the table)/i.test(e.message)
     ? 'Falta crear la tabla de tareas en Supabase (supabase_tareas.sql)' : (e.message || 'Error'));
@@ -3639,10 +3733,11 @@ const tarRecordatorioInicial = (fechaIso) => (new Date(fechaIso).getTime() - Dat
 
 // Manda mensajes [{ usuario, texto }] a los que tienen teléfono y una sola copia (textoGrupo)
 // al grupo de administración. true si n8n los recibió
-async function tarWhatsApp(evento, mensajes, textoGrupo) {
-    const lista = mensajes.map(m => ({ nombre: nombreUsr(m.usuario), whatsapp: _whatsappNumero(m.usuario.telefono), texto: `${m.texto}\n\n${TAR_LINK}` }))
+async function tarWhatsApp(evento, mensajes, textoGrupo, t = null) {
+    const link = t ? `${TAR_LINK}&abrir=${encodeURIComponent(t.id)}` : TAR_LINK; // con t, el enlace abre esa tarea
+    const lista = mensajes.map(m => ({ nombre: nombreUsr(m.usuario), whatsapp: _whatsappNumero(m.usuario.telefono), texto: `${m.texto}\n\n${link}` }))
         .filter(m => m.whatsapp.length >= 11);
-    lista.push({ nombre: 'Administración', whatsapp: TAR_GRUPO_ADMIN, texto: `${textoGrupo}\n\n${TAR_LINK}` });
+    lista.push({ nombre: 'Administración', whatsapp: TAR_GRUPO_ADMIN, texto: `${textoGrupo}\n\n${link}` });
     try {
         const r = await fetch(TAR_N8N, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -3733,7 +3828,9 @@ function tarSalida(t, mapa, sesion) {
     return {
         id: t.id, nota: t.nota, fecha: iso, estado: t.estado, fecha_completada: t.fecha_completada,
         dia: `${hm.y}-${dos(hm.m + 1)}-${dos(hm.d)}`, hora: `${dos(hm.h)}:${dos(hm.min)}`, // en Florida
-        por: p(t.asignada_por), para: p(t.asignada_a), colaboradores: tarColabs(t).map(p),
+        por: p(t.asignada_por), para: { ...p(t.asignada_a), respuesta: respDe(t, t.asignada_a) },
+        colaboradores: tarColabs(t).map(id => ({ ...p(id), respuesta: respDe(t, id) })),
+        por_responder: respPendiente(t, sesion.id) ? respDe(t, sesion.id) : null,
         completada_por: t.completada_por ? p(t.completada_por).nombre : '',
         puede_gestionar: esAdmin(sesion), puede_completar: tarPuedeCompletar(sesion, t),
     };
@@ -3773,15 +3870,17 @@ app.post('/api/tareas', requiereSesion({ soloAdmin: true }), async (req, res) =>
             if (new Date(datos.fecha) < new Date()) throw new Error('Esa fecha y hora ya pasaron (hora de Florida)');
         } catch (e) { return res.status(400).json({ error: e.message }); }
         const ahora = new Date().toISOString();
-        const { data: t, error } = await supabase.from('tareas').insert({
+        const responden = tarResponden({ ...datos, asignada_por: req.usuario.id });
+        const { data: t, error } = await respGuardar({
             id: `tar_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`, ...datos, asignada_por: String(req.usuario.id),
+            respuestas: respArmar({}, responden, responden, req.usuario),
             estado: 'Pendiente', recordatorio_en: tarRecordatorioInicial(datos.fecha), created_at: ahora, updated_at: ahora,
-        }).select().single();
+        }, v => supabase.from('tareas').insert(v).select().single());
         if (error) throw error;
         const mapa = await tarMapa(tarParticipantes(t));
         tarSincronizar(t.id);
-        const whatsapp = await tarWhatsApp('nueva', [...mapa].map(([id, usuario]) => ({ usuario, texto: `${tarTituloNueva(t, id)}\n\n${tarDetalle(t, mapa)}` })),
-            `📋 *Nueva tarea asignada*\n\n${tarDetalle(t, mapa)}`);
+        const whatsapp = await tarWhatsApp('nueva', [...mapa].map(([id, usuario]) => ({ usuario, texto: `${tarTituloNueva(t, id)}\n\n${tarDetalle(t, mapa)}${respTexto(t, id)}` })),
+            `📋 *Nueva tarea asignada*\n\n${tarDetalle(t, mapa)}`, t);
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
     } catch (e) { console.error('[TAREAS] POST:', e.message); res.status(500).json({ error: tarError(e) }); }
 });
@@ -3803,11 +3902,17 @@ app.put('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, res)
             datos = await tarDatos(req.body || {}, antes.asignada_por);
             if (cambioFecha(datos) && new Date(datos.fecha) < new Date()) throw new Error('Esa fecha y hora ya pasaron (hora de Florida)');
         } catch (e) { return res.status(400).json({ error: e.message }); }
-        const { data: t, error } = await supabase.from('tareas').update({
-            ...datos, ...(cambioFecha(datos) ? { recordatorio_en: tarRecordatorioInicial(datos.fecha) } : {}), updated_at: new Date().toISOString(),
-        }).eq('id', antes.id).select().single();
+        const viejos = tarParticipantes(antes);
+        // Estrena: entra a la tarea o pasa a ser quien la recibe. Se le pregunta (y a todos si cambió la fecha)
+        const estrena = (id) => !viejos.includes(id) || (datos.asignada_a === id && String(antes.asignada_a) !== id);
+        const responden = tarResponden({ ...datos, asignada_por: antes.asignada_por });
+        const { data: t, error } = await respGuardar({
+            ...datos, ...(cambioFecha(datos) ? { recordatorio_en: tarRecordatorioInicial(datos.fecha) } : {}),
+            respuestas: respArmar(antes.respuestas, responden, responden.filter(id => cambioFecha(datos) || estrena(id)), req.usuario),
+            updated_at: new Date().toISOString(),
+        }, v => supabase.from('tareas').update(v).eq('id', antes.id).select().single());
         if (error) throw error;
-        const viejos = tarParticipantes(antes), nuevos = tarParticipantes(t);
+        const nuevos = tarParticipantes(t);
         const mapa = await tarMapa([...viejos, ...nuevos]);
         const igual = !cambioFecha(datos) && antes.nota === t.nota && String(antes.asignada_a) === String(t.asignada_a)
             && [...tarColabs(antes)].sort().join() === [...tarColabs(t)].sort().join();
@@ -3817,12 +3922,26 @@ app.put('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, res)
             const detalle = tarDetalle(t, mapa);
             whatsapp = await tarWhatsApp('actualizada', [...mapa].map(([id, usuario]) => {
                 if (!nuevos.includes(id)) return { usuario, texto: `ℹ️ *Ya no participas en esta tarea*\n\n📝 *Nota:* ${antes.nota}` };
-                const estrena = !viejos.includes(id) || (String(t.asignada_a) === id && String(antes.asignada_a) !== id);
-                return { usuario, texto: `${estrena ? tarTituloNueva(t, id) : '🔁 *Tarea actualizada*'}\n\n${detalle}` };
-            }), `🔁 *Tarea actualizada*\n\n${detalle}`);
+                return { usuario, texto: `${estrena(id) ? tarTituloNueva(t, id) : '🔁 *Tarea actualizada*'}\n\n${detalle}${respTexto(t, id)}` };
+            }), `🔁 *Tarea actualizada*\n\n${detalle}`, t);
         }
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
     } catch (e) { console.error('[TAREAS] PUT:', e.message); res.status(500).json({ error: tarError(e) }); }
+});
+
+// Quien la recibe o colabora responde si la acepta. Si dice que no, da el motivo y se avisa al grupo de administración
+app.post('/api/tareas/:id/responder', requiereSesion(), async (req, res) => {
+    try {
+        const r = await respResponder('tareas', req.params.id, req.usuario, req.body);
+        if (r.error) return res.status(r.status).json({ error: r.error });
+        let aviso = null;
+        if (!r.acepta) {
+            const mapa = await tarMapa(tarParticipantes(r.fila));
+            aviso = { enviado: await tarWhatsApp('respuesta', [],
+                `❌ *${nombreUsr(req.usuario)} no aceptó una tarea*\n\n*Motivo:* ${r.motivo}\n\n${tarDetalle(r.fila, mapa)}\n\nEntra aquí para asignarla a otra persona:`, r.fila) };
+        }
+        res.json({ success: true, aviso });
+    } catch (e) { console.error('[TAREAS] responder:', e.message); res.status(500).json({ error: 'No se pudo guardar tu respuesta. Intenta de nuevo.' }); }
 });
 
 // Completar / reabrir: quien la recibe, quien la asignó o Admin/CEO

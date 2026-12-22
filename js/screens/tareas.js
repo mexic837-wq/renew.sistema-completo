@@ -6,7 +6,8 @@
    - Fechas y horas siempre en hora de Florida.
    ============================================================ */
 import { encabezado, chipHead } from '../components/encabezado.js';
-import { api, hoja, avatar, CAMPO, esc } from './servicios.js?v=11';
+import { api, hoja, avatar, CAMPO, esc } from './servicios.js?v=12';
+import { estadoRespuesta, resumenRespuestas, preguntaRespuesta, activarRespuesta, tomarEnlace, estilosRespuesta } from '../components/respuesta.js?v=1';
 
 export const COLOR_TAREA = '#6366f1';
 const VERDE = '#10b981', ROJO = '#ef4444';
@@ -40,6 +41,9 @@ export async function renderTareas() {
     try {
         await cargarTareas();
         pintar(screen);
+        const id = tomarEnlace('tareas'), t = id && estado.datos.tareas.find(x => x.id === id);
+        if (t) abrirDetalleTarea(t, renderTareas);
+        else if (id) toast('Esa tarea ya no existe o ya no participas en ella', 'warning');
     } catch (e) {
         console.error('[Tareas]', e);
         screen.innerHTML = cabecera(0) + `
@@ -141,6 +145,7 @@ function tarjeta(t) {
                 <span>· asignó ${esc(t.por.nombre)}</span>
                 ${t.colaboradores.length ? `<span title="${esc(t.colaboradores.map(x => x.nombre).join(', '))}"><i class="fa-solid fa-user-group"></i> ${t.colaboradores.length}</span>` : ''}
             </div>
+            ${t.estado === 'Pendiente' ? resumenRespuestas([t.para, ...t.colaboradores], t.por_responder) : ''}
         </div>`;
 }
 
@@ -154,10 +159,12 @@ function avisarFaltantes(out) {
 }
 
 export function abrirDetalleTarea(t, alCambiar) {
+    estilosRespuesta();
     const c = colorDe(t);
-    const persona = (rol, p) => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;">${avatar(p.nombre, 34)}<div style="min-width:0;"><p style="margin:0;font-size:0.86rem;font-weight:800;color:var(--text-primary);">${esc(p.nombre)}</p><p style="margin:1px 0 0;font-size:0.7rem;font-weight:700;color:var(--text-muted);">${rol}</p></div></div>`;
+    const persona = (rol, p) => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;">${avatar(p.nombre, 34)}<div style="min-width:0;"><p style="margin:0;font-size:0.86rem;font-weight:800;color:var(--text-primary);">${esc(p.nombre)}</p><p style="margin:1px 0 0;font-size:0.7rem;font-weight:700;color:var(--text-muted);">${rol}</p>${estadoRespuesta(p.respuesta)}</div></div>`;
     const hecha = t.estado === 'Completada';
     const cuerpo = `
+        ${t.por_responder ? `<div style="margin-bottom:14px;">${preguntaRespuesta('¿Aceptas esta tarea?', `${t.por_responder.por || t.por.nombre} te la asignó`)}</div>` : ''}
         <span style="display:inline-block;padding:5px 11px;border-radius:99px;background:${c}1f;color:${c};font-size:0.7rem;font-weight:900;margin-bottom:12px;">${hecha ? 'Completada' : atrasada(t) ? 'Atrasada' : 'Pendiente'}</span>
         <p style="margin:0 0 16px;font-size:1rem;font-weight:700;line-height:1.5;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere;">${esc(t.nota)}</p>
         <p style="margin:0 0 14px;font-size:0.86rem;font-weight:800;color:var(--text-primary);"><i class="fa-regular fa-calendar" style="color:${c};width:20px;"></i> ${esc(diaLargo(t.dia))}, ${horaTarea(t.hora)} <span style="font-weight:600;font-size:0.72rem;color:var(--text-muted);">hora de Florida</span></p>
@@ -186,6 +193,7 @@ export function abrirDetalleTarea(t, alCambiar) {
         }
     };
     const url = `/api/tareas/${encodeURIComponent(t.id)}`;
+    activarRespuesta(el, url + '/responder', () => { cerrar(); return alCambiar?.(); });
     el.querySelector('#tar-d-completar')?.addEventListener('click', () => accion('POST', url + '/completar', 'Tarea completada'));
     el.querySelector('#tar-d-reabrir')?.addEventListener('click', () => accion('POST', url + '/reabrir', 'Tarea reabierta'));
     el.querySelector('#tar-d-editar')?.addEventListener('click', () => { cerrar(); abrirFormularioTarea(alCambiar, t); });

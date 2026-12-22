@@ -8,6 +8,7 @@
    ============================================================ */
 import { uploadFile } from '../api.js';
 import { encabezado, chipHead } from '../components/encabezado.js';
+import { estadoRespuesta, resumenRespuestas, preguntaRespuesta, activarRespuesta, tomarEnlace, estilosRespuesta } from '../components/respuesta.js?v=1';
 
 const UNIDADES = {
     'Renew Water': { corto: 'Water', color: '#0ea5e9', icono: 'fa-droplet' },
@@ -75,6 +76,9 @@ export async function renderServicios() {
     try {
         await cargar();
         pintar(screen, habiaDatos ? 'quieto' : false);
+        const id = tomarEnlace('servicios'), s = id && estado.datos.servicios.find(x => x.id === id);
+        if (s) abrirDetalle(s, refrescador(screen));
+        else if (id) toast('Ese servicio ya no existe o ya no está asignado a ti', 'warning');
     } catch (e) {
         console.error('[Servicios]', e);
         screen.innerHTML = cabecera(0) + `
@@ -325,6 +329,7 @@ function tarjeta(s) {
                 ${tel ? `<a href="tel:${tel}" aria-label="Llamar" style="width:34px;height:34px;border-radius:10px;background:rgba(13,148,136,0.12);color:#0d9488;display:flex;align-items:center;justify-content:center;text-decoration:none;"><i class="fa-solid fa-phone"></i></a>` : ''}
                 ${s.cliente?.direccion ? `<a href="${mapsUrl(s.cliente.direccion)}" target="_blank" rel="noopener" aria-label="Mapa" style="width:34px;height:34px;border-radius:10px;background:rgba(14,165,233,0.12);color:#0ea5e9;display:flex;align-items:center;justify-content:center;text-decoration:none;"><i class="fa-solid fa-map-location-dot"></i></a>` : ''}
             </div>
+            ${hecho ? '' : resumenRespuestas(s.tecnicos, s.por_responder)}
         </div>`;
 }
 
@@ -508,6 +513,7 @@ function marcar(btn, on, color = '#0d9488') {
    Detalle
    ------------------------------------------------------------ */
 export function abrirDetalle(s, alCambiar) {
+    estilosRespuesta();
     const u = UNIDADES[s.unidad] || UNIDADES['Renew Water'];
     const hecho = s.estado === 'Realizado';
     const tel = telLimpio(s.cliente?.telefono);
@@ -525,9 +531,11 @@ export function abrirDetalle(s, alCambiar) {
             <span style="font-size:0.6rem;font-weight:900;text-transform:uppercase;letter-spacing:.5px;padding:4px 9px;border-radius:99px;color:${hecho ? VERDE : '#f59e0b'};background:${hecho ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)'};">${s.estado}</span>
         </div>
 
+        ${s.por_responder ? `<div style="margin-bottom:12px;">${preguntaRespuesta('¿Aceptas este servicio?', `${s.por_responder.por || 'Administración'} te lo asignó`)}</div>` : ''}
+
         ${bloque('Servicio', `
             ${fila('fa-calendar', `${esc(fechaLarga(s.fecha_programada))}, ${hora(s.fecha_programada)}`)}
-            ${fila('fa-user-gear', (s.tecnicos || []).length ? s.tecnicos.map(t => esc(t.nombre)).join(', ') : '<span style="color:#f59e0b;">Sin técnico asignado</span>')}
+            ${fila('fa-user-gear', (s.tecnicos || []).length ? s.tecnicos.map(t => `<span style="display:block;">${esc(t.nombre)}</span>${estadoRespuesta(t.respuesta)}`).join('') : '<span style="color:#f59e0b;">Sin técnico asignado</span>')}
             ${s.monto_cobrar != null || s.puede_monto ? `<div style="display:flex;gap:10px;align-items:center;font-size:0.82rem;color:var(--text-primary);margin-bottom:8px;"><i class="fa-solid fa-dollar-sign" style="width:16px;color:var(--text-muted);"></i>
                 <span style="flex:1;min-width:0;">Monto a cobrar: <b id="srv-d-monto-txt">${s.monto_cobrar != null ? '$' + Number(s.monto_cobrar).toFixed(2) : '<span style="color:var(--text-muted);font-weight:700;">sin monto</span>'}</b></span>
                 ${s.puede_monto ? `<button id="srv-d-monto" style="border:none;background:rgba(13,148,136,0.12);color:#0d9488;font-weight:900;font-size:0.72rem;padding:6px 10px;border-radius:9px;cursor:pointer;"><i class="fa-solid fa-pen"></i> Cambiar</button>` : ''}</div>` : ''}
@@ -560,6 +568,7 @@ export function abrirDetalle(s, alCambiar) {
         </div>`;
 
     const { el, cerrar } = hoja('srv-detalle', 'Detalle del servicio', cuerpo, (s.puede_realizar && !hecho) || s.puede_gestionar ? pie : '');
+    activarRespuesta(el, `/api/servicios/${encodeURIComponent(s.id)}/responder`, () => { cerrar(); return alCambiar(); });
     el.querySelector('#srv-d-realizar')?.addEventListener('click', () => { cerrar(); abrirRealizar(s, alCambiar); });
     el.querySelector('#srv-d-monto')?.addEventListener('click', async () => {
         const v = prompt('Monto a cobrar (USD). Déjalo vacío para quitarlo:', s.monto_cobrar != null ? String(s.monto_cobrar) : '');

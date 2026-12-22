@@ -28,7 +28,7 @@ import { initDB, getCurrentUser, logout } from './api.js';
 import { iniciarEnlacePago } from './components/datos-pago.js?v=3'; // Info de pago del trabajador (enlace ?completar=pago)
 export { getCurrentUser, logout }; // Re-export for compatibility
 
-import { renderLogin }    from './screens/login.js?v=3';
+import { renderLogin }    from './screens/login.js?v=4';
 import { renderHub }       from './screens/hub.js';
 import { renderDashboard } from './screens/dashboard.js?v=23';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
@@ -37,9 +37,9 @@ import { renderDetail }     from './screens/projectDetail.js?v=26';
 import { renderAcademy }    from './screens/academy.js?v=4';
 import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=9';
-import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=33';
+import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=34';
 import { renderCallCenter } from './screens/callCenter.js?v=3';
-import { renderMiCalendario } from './screens/calendar.js?v=14';
+import { renderMiCalendario } from './screens/calendar.js?v=15';
 import { renderMiMapa } from './screens/mapa.js?v=5';
 import { renderMiEquipo } from './screens/equipo.js?v=14';
 import { renderPartners } from './screens/partners.js';
@@ -51,8 +51,8 @@ import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion
 import { renderPlantillaPozo } from './screens/plantillaPozo.js?v=2';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
-import { renderServicios } from './screens/servicios.js?v=11'; // Mantenimientos
-import { renderTareas } from './screens/tareas.js?v=1';
+import { renderServicios } from './screens/servicios.js?v=12'; // Mantenimientos
+import { renderTareas } from './screens/tareas.js?v=2';
 import { _renderToolsForPipeline } from './screens/dashboard.js?v=23';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';
@@ -1028,9 +1028,9 @@ document.addEventListener('click', (e) => {
 
 // ── Bootstrap ───────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
-  // Enlace a un cliente: se recuerda por si primero hay que iniciar sesión (login.js lo retoma)
-  const clienteEnlace = new URLSearchParams(window.location.search).get('deepCliente');
-  if (clienteEnlace) sessionStorage.setItem('rs_enlace_cliente', JSON.stringify({ id: clienteEnlace, t: Date.now() }));
+  // Enlace de WhatsApp a un cliente, servicio o tarea: se recuerda por si primero hay que iniciar sesión (login.js lo retoma)
+  const enlace = new URLSearchParams(window.location.search);
+  if (enlace.get('deepCliente') || enlace.get('abrir')) sessionStorage.setItem('rs_enlace', JSON.stringify({ q: enlace.toString(), t: Date.now() }));
 
   await initDB(); // Sync with local server
   

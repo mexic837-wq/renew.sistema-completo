@@ -8,7 +8,8 @@
 import {
     api, abrirDetalle, abrirFormulario, reiniciarOpciones,
     UNIDADES, VERDE, esc, fechaCorta, hora, claveDia,
-} from './screens/servicios.js?v=9';
+} from './screens/servicios.js?v=12';
+import { resumenRespuestas } from './components/respuesta.js?v=1';
 
 const estado = { filtro: 'Pendiente', unidad: 'todas', tecnico: 'todos', q: '', vista: 'tabla', datos: null };
 let calendario = null;
@@ -194,7 +195,7 @@ function pintarContenido(canvas, conSkeleton = false) {
                                 <span class="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-lg" style="background:${u.color}1a;color:${u.color}"><i class="fa-solid ${u.icono}"></i>${u.corto}</span>
                                 <span class="text-xs text-gray-500 ml-1">${esc(s.tipo)}</span>
                             </td>
-                            <td class="py-3 px-3 text-xs ${s.tecnicos?.length ? 'text-gray-600 dark:text-gray-300' : 'text-amber-500 font-bold'}">${s.tecnicos?.length ? s.tecnicos.map(t => esc(t.nombre)).join(', ') : 'Sin técnico'}</td>
+                            <td class="py-3 px-3 text-xs ${s.tecnicos?.length ? 'text-gray-600 dark:text-gray-300' : 'text-amber-500 font-bold'}">${s.tecnicos?.length ? s.tecnicos.map(t => esc(t.nombre)).join(', ') : 'Sin técnico'}${hecho ? '' : resumenRespuestas(s.tecnicos, s.por_responder)}</td>
                             <td class="py-3 px-3 text-xs text-gray-500">${esc(s.cliente?.vendedor || '—')}</td>
                             <td class="py-3 px-3">
                                 <span class="text-[10px] font-black uppercase px-2 py-1 rounded-full ${hecho ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'}">${s.estado}</span>

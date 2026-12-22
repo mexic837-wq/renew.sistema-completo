@@ -476,8 +476,8 @@ export async function renderMiCalendario() {
 
   function abrir(e) {
     const refrescar = () => cargarExtra(e.tipo);
-    if (e.tipo === 'tareas') import('./tareas.js?v=1').then(m => m.abrirDetalleTarea(e.extendedProps.dato, refrescar));
-    else if (e.tipo === 'servicios') import('./servicios.js?v=11').then(m => m.abrirDetalle(e.extendedProps.dato, refrescar));
+    if (e.tipo === 'tareas') import('./tareas.js?v=2').then(m => m.abrirDetalleTarea(e.extendedProps.dato, refrescar));
+    else if (e.tipo === 'servicios') import('./servicios.js?v=12').then(m => m.abrirDetalle(e.extendedProps.dato, refrescar));
     else if (e.tipo === 'cumple') abrirCumpleanos(e);
     else mostrarDetalleEventoCalendario(e);
   }
