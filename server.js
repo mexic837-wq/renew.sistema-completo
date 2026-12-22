@@ -2610,16 +2610,9 @@ app.post('/api/generar-confirmacion-instalacion', async (req, res) => {
 
         // Subir a Supabase
         const esBorrador = !!d._borrador;
-        const fileName = `${esBorrador ? 'confirmaciones/borradores' : 'confirmaciones'}/confirmacion_instalacion_${Date.now()}.pdf`;
-        const { error: uploadError } = await supabase.storage
-            .from('archivos_renew')
-            .upload(fileName, pdfBytes, { contentType: 'application/pdf', upsert: true });
-
-        let finalUrl = null;
-        if (!uploadError) {
-            const { data: { publicUrl } } = supabase.storage.from('archivos_renew').getPublicUrl(fileName);
-            finalUrl = publicUrl;
-
+        const finalUrl = await guardarPdfSeguro(esBorrador ? 'confirmaciones/borradores' : 'confirmaciones', 'confirmacion_instalacion', pdfBytes);
+        if (!finalUrl) throw new Error('No se pudo guardar el PDF');
+        {
             // Guardar en clientes_maestro si hay proyectoId o clienteId
             let targetClienteId = d.clienteId || null;
             if (!targetClienteId && d.proyectoId) {
@@ -2631,6 +2624,7 @@ app.post('/api/generar-confirmacion-instalacion', async (req, res) => {
             if (targetClienteId && !esBorrador) {
                 const { data: cli } = await supabase.from('clientes_maestro')
                     .select('adjuntos_oficina').eq('id', targetClienteId).single();
+                if (!cli) throw new Error('No se pudo leer la ficha del cliente'); // sin leerla se borrarían sus otros adjuntos
                 let adj = (!cli?.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) ? {} : cli.adjuntos_oficina;
                 adj.confirmacion_instalacion_url = finalUrl;
                 if (conExtras) adj.extras_instalacion_url = finalUrl;
@@ -2643,8 +2637,6 @@ app.post('/api/generar-confirmacion-instalacion', async (req, res) => {
                 if (ciErr) console.error(`[CONFIRMACION] No se pudo ligar al cliente ${targetClienteId}:`, ciErr.message);
                 else console.log(`[CONFIRMACION] Cliente ${targetClienteId} actualizado.`);
             }
-        } else {
-            console.error('[STORAGE ERROR - CONFIRMACION]', uploadError);
         }
 
         res.json({ success: true, url: finalUrl });
@@ -2721,6 +2713,7 @@ async function generarPdfInterno(tipo, datos) {
     if (!r.ok) throw new Error(`No se pudo generar ${conf.titulo} (${r.status})`);
     if (tipo === 'orden_trabajo') return r.headers.get('x-document-url');
     const j = await r.json();
+    if (!j.url) throw new Error(`No se pudo guardar ${conf.titulo}`);
     return j.url;
 }
 
@@ -2747,6 +2740,128 @@ app.post('/api/firmas/solicitud', async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
+
+// ── Confirmación de Instalación enviada desde la app ──
+// El equipo la manda al WhatsApp del cliente (flujo n8n "firma-cliente"); al firmar se guarda en la
+// ficha y en la fase "Certificado de Instalación", y se avisa al grupo de administración.
+const FIRMA_N8N = process.env.FIRMA_CLIENTE_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/firma-cliente';
+async function firmaN8n(payload) {
+    try {
+        const r = await fetch(FIRMA_N8N, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload), signal: AbortSignal.timeout(30000),
+        });
+        if (!r.ok) console.error(`[FIRMA] n8n respondió ${r.status} (${payload.evento})`);
+        return r.ok;
+    } catch (e) {
+        console.error(`[FIRMA] n8n no disponible (${payload.evento}):`, e.message);
+        return false;
+    }
+}
+const firmaUrl = (token) => `${PUBLIC_BASE_URL}/firmar.html?t=${token}`;
+const firmaEnviarCliente = (s) => firmaN8n({
+    evento: 'enviar_cliente', documento: FIRMA_TIPOS[s.tipo].titulo, url: firmaUrl(s.token), dias_vigencia: FIRMA_DIAS_VIGENCIA,
+    cliente: { nombre: s.cliente_nombre || '', whatsapp: _whatsappNumero(s.datos.telefono) },
+});
+
+app.post('/api/firmas-cliente', requiereSesion(), async (req, res) => {
+    try {
+        const datos = { ...(req.body?.datos || {}) };
+        if (_whatsappNumero(datos.telefono).length < 11) return res.status(400).json({ error: 'El teléfono del cliente no es válido' });
+        if (!_txt(datos.comprador)) return res.status(400).json({ error: 'Falta el nombre del cliente' });
+        let clienteId = datos.clienteId || null;
+        if (datos.proyectoId) {
+            const { data: proy } = await supabase.from('proyectos_dinamicos').select('id, cliente_id').eq('id', datos.proyectoId).maybeSingle();
+            if (!proy) return res.status(404).json({ error: 'No se encontró el proyecto' });
+            clienteId = proy.cliente_id || clienteId;
+        }
+        if (!clienteId) return res.status(400).json({ error: 'Elige al cliente de la lista para poder guardar su firma' });
+        Object.assign(datos, { clienteId, firma_comprador: '', confirmacion_cliente: '', iniciales: '', _origen: 'app' });
+
+        // El cliente no ve los extras: son internos (técnico y administración)
+        const preview_url = await generarPdfInterno('confirmacion_instalacion', { ...datos, extras: null, _borrador: true });
+        // Un solo enlace vigente por proyecto: los anteriores sin firmar dejan de servir
+        if (datos.proyectoId) {
+            await supabase.from('solicitudes_firma').update({ expira_en: new Date().toISOString() })
+                .eq('proyecto_id', datos.proyectoId).eq('tipo', 'confirmacion_instalacion').eq('estado', 'pendiente');
+        }
+        const s = {
+            token: crypto.randomBytes(24).toString('hex'), tipo: 'confirmacion_instalacion',
+            proyecto_id: datos.proyectoId || null, cliente_id: clienteId, cliente_nombre: _txt(datos.comprador),
+            datos, preview_url, estado: 'pendiente', creado_por: String(req.usuario.id),
+            expira_en: new Date(Date.now() + FIRMA_DIAS_VIGENCIA * 864e5).toISOString(),
+        };
+        const { error } = await supabase.from('solicitudes_firma').insert(s);
+        if (error) throw new Error(/solicitudes_firma/.test(error.message) ? 'Falta crear la tabla solicitudes_firma en Supabase' : error.message);
+        res.json({ success: true, token: s.token, url: firmaUrl(s.token), enviado: await firmaEnviarCliente(s) });
+    } catch (err) {
+        console.error('[/api/firmas-cliente] Error:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/firmas-cliente/:token/reenviar', requiereSesion(), async (req, res) => {
+    const s = await leerSolicitud(req.params.token);
+    if (!s || s.datos?._origen !== 'app') return res.status(404).json({ error: 'No se encontró la solicitud' });
+    if (s.estado !== 'pendiente') return res.status(409).json({ error: 'Este documento ya fue firmado' });
+    if (s.expira_en && new Date(s.expira_en) < new Date()) return res.status(410).json({ error: 'El enlace venció. Envía la confirmación de nuevo.' });
+    res.json({ success: true, url: firmaUrl(s.token), enviado: await firmaEnviarCliente(s) });
+});
+
+// Estado de la última solicitud del proyecto (para mostrarlo en la fase)
+app.get('/api/firmas-cliente/proyecto/:id', requiereSesion(), async (req, res) => {
+    try {
+        const { data, error } = await supabase.from('solicitudes_firma').select('token, estado, created_at, expira_en, firmado_en, pdf_url, datos')
+            .eq('proyecto_id', req.params.id).eq('tipo', 'confirmacion_instalacion').order('created_at', { ascending: false }).limit(1);
+        if (error) throw new Error(error.message);
+        const s = (data || [])[0];
+        if (!s || s.datos?._origen !== 'app') return res.json({ solicitud: null });
+        const vencida = s.estado === 'pendiente' && s.expira_en && new Date(s.expira_en) < new Date();
+        const firmado = s.estado === 'firmado';
+        res.json({ solicitud: {
+            token: s.token, estado: vencida ? 'vencida' : s.estado, enviado_en: s.created_at, firmado_en: s.firmado_en,
+            telefono: _txt(s.datos.telefono), url: firmaUrl(s.token), pdf_url: firmado ? (s.datos._pdf_oficial || s.pdf_url) : null,
+            respuestas: firmado ? (s.datos._respuestas || []) : [],
+        } });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Pone el PDF firmado en la fase "Certificado de Instalación" (y los extras en su fase).
+// Devuelve las respuestas guardadas. No avanza la fase: eso lo hace el equipo.
+async function registrarConfirmacionFirmada(proyectoId, pdfUrl, extras, firmadoEn) {
+    const { data: proy } = await supabase.from('proyectos_dinamicos').select('id, pipeline_id, actividad').eq('id', proyectoId).maybeSingle();
+    if (!proy) throw new Error('proyecto no encontrado');
+    const { data: fases } = await supabase.from('admin_fases').select('id, nombre').eq('pipeline_id', proy.pipeline_id);
+    const ids = (fases || []).map(f => f.id);
+    const { data: campos } = await supabase.from('admin_campos_formulario').select('id, fase_id, tipo').in('fase_id', ids);
+    const { data: previas } = await supabase.from('respuestas_dinamicas').select('id, campo_id, valor').eq('proyecto_id', proy.id);
+    const fase = (fases || []).find(f => /certificado de instalaci/i.test(f.nombre || ''));
+    const campoCert = fase && (campos || []).find(c => c.fase_id === fase.id && c.tipo === 'Archivo');
+    const previa = (id) => (previas || []).find(r => r.campo_id === id);
+    const valores = {};
+    if (campoCert) {
+        const lista = _txt(previa(campoCert.id)?.valor).split(',').map(x => x.trim()).filter(x => /^(https?:|\/api\/|\/uploads\/)/.test(x));
+        valores[campoCert.id] = [...new Set([...lista, pdfUrl])].join(',');
+    }
+    const existe = (id) => (campos || []).some(c => c.id === id);
+    if (extras?.hubo && existe('campo_extras_hubo')) valores.campo_extras_hubo = extras.hubo === 'si' ? 'Si' : 'No';
+    if (extras?.hubo === 'si' && existe('campo_extras_pdf')) valores.campo_extras_pdf = pdfUrl;
+    const filas = Object.entries(valores).map(([campo_id, valor]) => ({
+        id: previa(campo_id)?.id || `resp_resp_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`, proyecto_id: proy.id, campo_id, valor,
+    }));
+    if (filas.length) {
+        const { error } = await supabase.from('respuestas_dinamicas').upsert(filas, { onConflict: 'id' });
+        if (error) throw new Error(error.message);
+    }
+    const label = 'Confirmación de Instalación firmada por el cliente';
+    await supabase.from('proyectos_dinamicos').update({
+        actividad: [...(Array.isArray(proy.actividad) ? proy.actividad : []), { tipo: 'FORMULARIO_COMPLETADO', campo: 'Confirmación de Instalación', label, archivo: pdfUrl, timestamp: firmadoEn, responsable_id: 'cliente' }],
+        ultima_actividad: label,
+    }).eq('id', proy.id);
+    return filas;
+}
 
 async function leerSolicitud(token) {
     if (!/^[a-f0-9]{48}$/.test(String(token || ''))) return null;
@@ -2793,23 +2908,52 @@ app.post('/api/firmas/:token', async (req, res) => {
             if (iniciales) datos.iniciales = String(iniciales).slice(0, 8);
         }
 
-        let pdf_url;
+        const deApp = s.datos?._origen === 'app';
+        if (deApp) datos.fecha_firma = new Date().toLocaleDateString('en-US', { timeZone: SERV_ZONA, month: '2-digit', day: '2-digit', year: 'numeric' });
+
+        let pdf_url, pdfOficial;
         try {
-            pdf_url = await generarPdfInterno(s.tipo, datos);
+            // La copia del cliente va sin los extras; la oficial (ficha y administración) sí los lleva
+            const conExtras = deApp && datos.extras?.hubo === 'si';
+            if (conExtras) pdf_url = await generarPdfInterno(s.tipo, { ...datos, extras: null, _borrador: true });
+            pdfOficial = await generarPdfInterno(s.tipo, datos);
+            if (!conExtras) pdf_url = pdfOficial;
         } catch (e) {
             await supabase.from('solicitudes_firma').update({ estado: 'pendiente' }).eq('token', s.token);
             throw e;
         }
 
         const firmado_en = new Date().toISOString();
+        let respuestas = [];
+        if (deApp && s.proyecto_id) {
+            respuestas = await registrarConfirmacionFirmada(s.proyecto_id, pdfOficial, datos.extras, firmado_en)
+                .catch(e => { console.error('[FIRMA] No se pudo poner en la fase:', e.message); return []; });
+        }
         await supabase.from('solicitudes_firma').update({
             estado: 'firmado', firmado_en, pdf_url,
+            ...(deApp ? { datos: { ...s.datos, _pdf_oficial: pdfOficial, _respuestas: respuestas } } : {}),
             firmante_nombre: firmante_nombre ? String(firmante_nombre).slice(0, 120) : null,
             firma_ip: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(),
         }).eq('token', s.token);
 
-        // Avisar al agente para que continúe (no bloquea la respuesta al cliente)
-        if (process.env.AGENTE_TOKEN) {
+        // Aviso al grupo de administración con el PDF firmado
+        if (s.tipo === 'confirmacion_instalacion') {
+            const equipos = [['water_treatment', 'Sistema para toda la casa'], ['reverse_osmosis', 'Ósmosis inversa'], ['well_water', 'Sistema de pozo']]
+                .filter(([k]) => datos[k]).map(([, n]) => n).join(', ');
+            firmaN8n({
+                evento: 'firmada', documento: FIRMA_TIPOS[s.tipo].titulo, pdf_url: pdfOficial, firmado_en: servFechaLegible(firmado_en),
+                firmante: _txt(firmante_nombre), conforme: datos.confirmacion_cliente === 'si' ? 'Sí' : 'No',
+                cliente: { nombre: s.cliente_nombre || _txt(datos.comprador), telefono: _txt(datos.telefono), direccion: _txt(datos.direccion) },
+                instalacion: { fecha: _txt(datos.fecha_instalacion), instalador: _txt(datos.instalador), equipos },
+                representante: _txt(datos.representante_ventas),
+                extras: datos.extras?.hubo === 'si' ? `$${_txt(datos.extras.total)}` : '',
+                proyecto_url: s.proyecto_id ? `${PUBLIC_BASE_URL}/index.html#detail/${s.proyecto_id}` : '',
+            });
+        }
+
+        // Avisar al agente para que continúe (no bloquea la respuesta al cliente).
+        // Las enviadas desde la app ya quedaron guardadas arriba.
+        if (process.env.AGENTE_TOKEN && !deApp) {
             fetch(process.env.AGENTE_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/agente-renew-sistema', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'x-agente-token': process.env.AGENTE_TOKEN },

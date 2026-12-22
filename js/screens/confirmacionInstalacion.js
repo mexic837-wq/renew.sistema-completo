@@ -13,6 +13,7 @@ const CAMPO_EXTRAS_PDF = 'campo_extras_pdf';
 
 const ICON_ENVIAR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13"/><path d="M22 2L15 22 11 13 2 9l20-7z"/></svg>';
 const BTN_PASO1 = 'Continuar <i class="fa-solid fa-arrow-right"></i>';
+const BTN_ENVIAR = '<i class="fa-brands fa-whatsapp"></i> Enviar al cliente para firmar';
 const BTN_FINAL = `${ICON_ENVIAR} Generar Confirmación PDF`;
 const _num = (v) => { const n = parseFloat(String(v || '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? 0 : n; };
 
@@ -168,7 +169,7 @@ export function renderConfirmacionInstalacion(param = null) {
     </div>
 
     <!-- Confirmaciones (Sí/No) -->
-    <div class="ci-section">
+    <div class="ci-section ci-presencial">
       <div class="ci-section-hdr">
         <div class="ci-section-icon" style="background:rgba(168,85,247,.1);"><i class="fa-solid fa-check text-green-500"></i></div>
         <div>
@@ -220,8 +221,25 @@ export function renderConfirmacionInstalacion(param = null) {
       </div>
     </div>
 
-    <!-- Firma -->
+    <!-- Cómo firma el cliente -->
     <div class="ci-section">
+      <div class="ci-section-hdr">
+        <div class="ci-section-icon" style="background:rgba(34,197,94,.1);color:#16a34a;"><i class="fa-brands fa-whatsapp"></i></div>
+        <div>
+          <div style="font-size:.95rem;font-weight:900;color:var(--text-primary);">¿Cómo va a firmar el cliente?</div>
+        </div>
+      </div>
+      <div class="ci-section-body">
+        <div class="ci-radios">
+          <div class="ci-radio-btn" data-modo="aqui" onclick="window.ciModo(false)"><i class="fa-solid fa-pen-nib"></i> Aquí mismo</div>
+          <div class="ci-radio-btn" data-modo="enviar" onclick="window.ciModo(true)"><i class="fa-brands fa-whatsapp"></i> Por WhatsApp</div>
+        </div>
+        <p id="ci-modo-nota" style="display:none;font-size:.8rem;color:var(--text-secondary);line-height:1.5;margin:12px 0 0;">Le llegará un enlace a su WhatsApp para leer la confirmación, responder Sí o No, poner sus iniciales y firmar. Revisa que el teléfono de arriba sea el correcto.</p>
+      </div>
+    </div>
+
+    <!-- Firma -->
+    <div class="ci-section ci-presencial">
       <div class="ci-section-hdr">
         <div class="ci-section-icon" style="background:rgba(239,68,68,.1);"><i class="fa-solid fa-pen-nib"></i></div>
         <div>
@@ -252,8 +270,8 @@ export function renderConfirmacionInstalacion(param = null) {
     <div class="ci-notice">
       <div class="ci-notice-icon"><i class="fa-solid fa-user-gear"></i></div>
       <div>
-        <div class="ci-notice-title">Firma guardada · Solo para el técnico</div>
-        <p>Indica si hubo extras en esta instalación. Se agregarán al mismo documento de confirmación.</p>
+        <div class="ci-notice-title" id="ci-paso2-titulo">Firma guardada · Solo para el técnico</div>
+        <p id="ci-paso2-texto">Indica si hubo extras en esta instalación. Se agregarán al mismo documento de confirmación.</p>
       </div>
     </div>
     <div class="ci-section">
@@ -320,6 +338,9 @@ export function renderConfirmacionInstalacion(param = null) {
   _initDate();
   _initAutocomplete();
   _autofillFromParams(param);
+  // "Enviar al cliente" desde la fase abre el formulario ya en ese modo
+  window.ciModo(!!window._ci_abrirEnviar);
+  window._ci_abrirEnviar = false;
 }
 
 function _initAutocomplete() {
@@ -484,13 +505,25 @@ function _initSig() {
 // Globals
 window.ciClearSig = () => { if (sigCtx && sigCanvas) sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height); sigConTrazo = false; };
 
+// Firma aquí mismo (false) o por WhatsApp con enlace (true)
+window.ciModo = (enviar) => {
+  window._ci_enviar = enviar;
+  document.querySelectorAll('.ci-presencial').forEach((el) => { el.style.display = enviar ? 'none' : ''; });
+  document.querySelectorAll('[data-modo]').forEach((b) => b.classList.toggle('active-yes', (b.dataset.modo === 'enviar') === enviar));
+  document.getElementById('ci-modo-nota').style.display = enviar ? '' : 'none';
+  document.getElementById('ci-paso2-titulo').textContent = enviar ? 'Antes de enviar · Solo para el técnico' : 'Firma guardada · Solo para el técnico';
+  document.getElementById('ci-paso2-texto').textContent = enviar
+    ? 'Indica si hubo extras en esta instalación. El cliente no los verá; se agregan al documento cuando firme.'
+    : 'Indica si hubo extras en esta instalación. Se agregarán al mismo documento de confirmación.';
+};
+
 // Paso 1 = confirmación + firma del cliente; paso 2 = extras (solo técnico)
 window.ciIrPaso = (n) => {
   window._ci_paso = n;
   document.getElementById('ci-paso1').style.display = n === 1 ? '' : 'none';
   document.getElementById('ci-paso2').style.display = n === 2 ? '' : 'none';
   const btn = document.getElementById('ci-btn-submit');
-  if (btn) btn.innerHTML = n === 1 ? BTN_PASO1 : BTN_FINAL;
+  if (btn) btn.innerHTML = n === 1 ? BTN_PASO1 : (window._ci_enviar ? BTN_ENVIAR : BTN_FINAL);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
@@ -525,7 +558,11 @@ window.ciSubmit = async () => {
 
   // Paso 1 completo: pasar a los extras (solo técnico)
   if (window._ci_paso !== 2) {
-    if (!sigConTrazo) { showToast('Falta la firma del cliente', 'error'); return; }
+    if (window._ci_enviar) {
+      if (_val('ci-telefono').replace(/\D/g, '').length < 10) { showToast('Escribe el teléfono completo del cliente', 'error'); return; }
+      if (!window._ci_clienteId && !window._ci_proyectoId) { showToast('Elige al cliente de la lista para poder guardar su firma', 'error'); return; }
+      if (!['water_treatment', 'reverse_osmosis', 'well_water'].some(_isChecked)) { showToast('Marca los equipos instalados', 'error'); return; }
+    } else if (!sigConTrazo) { showToast('Falta la firma del cliente', 'error'); return; }
     window.ciIrPaso(2);
     return;
   }
@@ -542,7 +579,7 @@ window.ciSubmit = async () => {
     if (!extras.total) { showToast('Indica el total de los extras', 'error'); return; }
   }
 
-  const firmaData = sigCanvas ? sigCanvas.toDataURL('image/png') : null;
+  const firmaData = (sigCanvas && !window._ci_enviar) ? sigCanvas.toDataURL('image/png') : null;
 
   const datos = {
     proyectoId: window._ci_proyectoId || null,
@@ -567,6 +604,31 @@ window.ciSubmit = async () => {
     fecha_firma:        fecha,
     extras,
   };
+
+  if (window._ci_enviar) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando al cliente...';
+    try {
+      const r = await fetch('/api/firmas-cliente', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ datos }) });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok || !out.success) throw new Error(out.error || `HTTP ${r.status}`);
+      if (out.enviado) showToast('Enviada al WhatsApp del cliente. Te aparecerá aquí cuando firme.', 'success');
+      else {
+        // El enlace sí quedó creado: se le puede mandar a mano
+        const { mostrarEnlaceFirma } = await import('../firma-cliente.js?v=1');
+        await mostrarEnlaceFirma(out.url);
+      }
+      const pid = window._ci_proyectoId;
+      window.appNavigate(pid ? 'detail' : 'plantillas', pid || undefined);
+    } catch (err) {
+      console.error('[CI Enviar]', err);
+      showToast('No se pudo enviar: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = BTN_ENVIAR;
+    }
+    return;
+  }
 
   try {
     btn.disabled = true;

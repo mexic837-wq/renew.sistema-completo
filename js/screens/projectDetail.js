@@ -2115,6 +2115,11 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
             style="width:100%; display:flex; align-items:center; justify-content:center; gap:10px; background:#0ea5e9; color:white; border:none; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:800; cursor:pointer; box-shadow:0 4px 16px rgba(14,165,233,.3); margin-bottom:10px;">
             <i class="fa-solid fa-file-signature"></i> Llenar Confirmación de Instalación
           </button>
+          <button type="button" onclick="window._ci_abrirEnviar = true; window.appNavigate('confirmacion-instalacion', '${deal.id}')"
+            style="width:100%; display:flex; align-items:center; justify-content:center; gap:10px; background:#16a34a; color:white; border:none; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:800; cursor:pointer; box-shadow:0 4px 16px rgba(22,163,74,.3); margin-bottom:10px;">
+            <i class="fa-brands fa-whatsapp"></i> Enviar al cliente para firmar
+          </button>
+          <div id="pd-firma-estado"></div>
           <p style="text-align:center; font-size:0.72rem; color:var(--text-muted); margin:0 0 12px;">o sube la foto del certificado firmado:</p>
         ` : ''}
         ${inputsHtml}
@@ -2134,6 +2139,9 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
       `}
     </div>
   `;
+
+  const cajaFirma = document.getElementById('pd-firma-estado');
+  if (cajaFirma) import('../firma-cliente.js?v=1').then(m => m.pintarEstadoFirma(deal.id, cajaFirma)).catch(e => console.warn('[FIRMA]', e));
 
   if (!isLocked) {
     const user = getCurrentUser();

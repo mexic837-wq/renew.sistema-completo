@@ -1,0 +1,202 @@
+{
+  "name": "Renew - Firma del cliente (WhatsApp + grupo de administración)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "firma-cliente",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "firma-cliente"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.body.evento }}",
+              "rightValue": "enviar_cliente",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000002",
+      "name": "¿Enviar al cliente?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Webhook').item.json.body.cliente.whatsapp }}"
+            },
+            {
+              "name": "text",
+              "value": "=Hola {{ ($('Webhook').item.json.body.cliente.nombre || '').split(' ')[0] }} 👋, te escribimos de *Renew Water*.\n\nTu *{{ $('Webhook').item.json.body.documento }}* está lista. Revísala y fírmala desde tu teléfono aquí:\n{{ $('Webhook').item.json.body.url }}\n\nEl enlace es personal y vence en {{ $('Webhook').item.json.body.dias_vigencia }} días."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000003",
+      "name": "Enlace al cliente - WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "120363426665195754@g.us"
+            },
+            {
+              "name": "text",
+              "value": "=✅ *¡{{ $('Webhook').item.json.body.documento }} firmada!* ✅\n\n👤 *Cliente:* {{ $('Webhook').item.json.body.cliente.nombre || '-' }}\n📞 *Teléfono:* {{ $('Webhook').item.json.body.cliente.telefono || '-' }}\n📍 *Dirección:* {{ $('Webhook').item.json.body.cliente.direccion || '-' }}\n\n🔧 *Instalador:* {{ $('Webhook').item.json.body.instalacion.instalador || '-' }}\n📅 *Fecha de instalación:* {{ $('Webhook').item.json.body.instalacion.fecha || '-' }}\n💧 *Equipos:* {{ $('Webhook').item.json.body.instalacion.equipos || '-' }}\n🤝 *Representante:* {{ $('Webhook').item.json.body.representante || '-' }}{{ $('Webhook').item.json.body.extras ? '\\n💵 *Extras:* ' + $('Webhook').item.json.body.extras : '' }}\n\n✍️ *Firmó:* {{ $('Webhook').item.json.body.firmante || '-' }} ({{ $('Webhook').item.json.body.firmado_en }})\n{{ $('Webhook').item.json.body.conforme === 'Sí' ? '👍 El cliente confirmó que está conforme.' : '⚠️ *El cliente respondió NO en la confirmación. Hay que llamarlo.*' }}\n\n📄 *PDF firmado:*\n{{ $('Webhook').item.json.body.pdf_url }}{{ $('Webhook').item.json.body.proyecto_url ? '\\n\\n🔗 *Proyecto:*\\n' + $('Webhook').item.json.body.proyecto_url : '' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000004",
+      "name": "Aviso al grupo de Administración",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendMedia/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: '120363426665195754@g.us', mediatype: 'document', mimetype: 'application/pdf', media: $('Webhook').item.json.body.pdf_url, fileName: 'Confirmacion_Instalacion_' + ($('Webhook').item.json.body.cliente.nombre || 'cliente').replace(/\\s+/g, '_') + '.pdf', caption: 'Confirmación de Instalación - ' + ($('Webhook').item.json.body.cliente.nombre || '') }) }}",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000005",
+      "name": "PDF firmado al grupo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "¿Enviar al cliente?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Enviar al cliente?": {
+      "main": [
+        [
+          {
+            "node": "Enlace al cliente - WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aviso al grupo de Administración",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aviso al grupo de Administración": {
+      "main": [
+        [
+          {
+            "node": "PDF firmado al grupo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -178,7 +178,19 @@
         out.width = canvas.width; out.height = canvas.height;
         const o = out.getContext('2d');
         o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height); o.drawImage(canvas, 0, 0);
-        return out.toDataURL('image/png');
+        if (tipo !== 'confirmacion_instalacion') return out.toDataURL('image/png');
+        // Se recorta al trazo para que la firma no salga diminuta en el documento
+        const d = o.getImageData(0, 0, out.width, out.height).data;
+        let x0 = out.width, y0 = out.height, x1 = 0, y1 = 0;
+        for (let y = 0; y < out.height; y++) for (let x = 0; x < out.width; x++) {
+          if (d[(y * out.width + x) * 4] < 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        }
+        if (x1 <= x0 || y1 <= y0) return out.toDataURL('image/png');
+        const m = 6, rec = document.createElement('canvas');
+        rec.width = x1 - x0 + m * 2; rec.height = y1 - y0 + m * 2;
+        const r = rec.getContext('2d');
+        r.fillStyle = '#fff'; r.fillRect(0, 0, rec.width, rec.height); r.drawImage(out, m - x0, m - y0);
+        return rec.toDataURL('image/png');
       }
 
       $('form').addEventListener('submit', async e => {

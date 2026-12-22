@@ -33,7 +33,7 @@ import { renderHub }       from './screens/hub.js';
 import { renderDashboard } from './screens/dashboard.js?v=21';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
-import { renderDetail }     from './screens/projectDetail.js?v=18';
+import { renderDetail }     from './screens/projectDetail.js?v=19';
 import { renderAcademy }    from './screens/academy.js?v=4';
 import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=9';
@@ -47,7 +47,7 @@ import { renderMisRecibos } from './screens/recibos.js?v=3';
 import { renderListaPrecios } from './screens/listadeprecios.js';
 import { renderCatalogo } from './screens/catalogo.js?v=10';
 import { renderPlantillas }  from './screens/plantillas.js?v=3';
-import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=6';
+import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=7';
 import { renderPlantillaPozo } from './screens/plantillaPozo.js?v=2';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
