@@ -1,218 +1,192 @@
 /* ============================================================
    RENEW SOLAR – screens/calendar.js
    ============================================================ */
-import { getCurrentUser, navigate } from '../app.js';
+import { getCurrentUser } from '../app.js';
 import { encabezado } from '../components/encabezado.js';
 import { getDB, saveGranular, deleteRecord, getAdminWorkers, genId } from '../api.js';
 import { t } from '../i18n.js';
 import { mostrarCumpleanos } from '../components/cumpleanos.js?v=2';
 
+const CSS_CAL = `
+/* Sin esto la animación de entrada deja un transform y el botón + no queda fijo a la ventana */
+#screen-mi-calendario{animation-fill-mode:backwards;}
+.cal{--cal-suave:rgba(148,163,184,.12);padding:14px 14px 150px;width:100%;box-sizing:border-box;}
+.cal button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.cal button:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+.cal-barra{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px;}
+.cal-titulo{flex:1;min-width:0;margin:0;font-size:1.15rem;font-weight:900;letter-spacing:-.02em;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cal-titulo span{color:var(--text-muted);font-weight:700;}
+.cal-nav{display:flex;gap:4px;}
+.cal-nav button{height:36px;min-width:36px;padding:0 10px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text-primary);font-size:.76rem;font-weight:800;transition:background .15s;}
+.cal-nav button:hover{background:var(--cal-suave);}
+.cal-vistas{display:flex;padding:3px;border-radius:12px;background:var(--surface);border:1px solid var(--border);}
+.cal-vistas button{height:30px;padding:0 14px;border:0;border-radius:9px;background:none;color:var(--text-muted);font-size:.76rem;font-weight:800;}
+.cal-vistas button[aria-pressed=true]{background:var(--primary);color:#04201c;}
+.cal-nuevo{display:none;height:36px;padding:0 16px;border:0;border-radius:11px;background:linear-gradient(135deg,#00dfbf,#05d564);color:#04201c;font-size:.78rem;font-weight:900;align-items:center;gap:7px;box-shadow:0 6px 16px rgba(0,223,191,.28);}
+.cal-filtros{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 12px;padding:2px 14px;}
+.cal-filtros::-webkit-scrollbar{display:none;}
+.cal-filtros button{flex-shrink:0;height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-size:.73rem;font-weight:800;display:flex;align-items:center;gap:7px;opacity:.65;}
+.cal-filtros button[aria-pressed=true]{opacity:1;color:var(--text-primary);background:color-mix(in srgb,var(--c) 14%,transparent);border-color:color-mix(in srgb,var(--c) 45%,transparent);}
+.cal-filtros i{color:var(--c);font-size:.72rem;}
+.cal-caja{background:var(--surface);border:1px solid var(--border);border-radius:20px;overflow:hidden;}
+.cal-sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));}
+.cal-cab span{padding:10px 0 6px;text-align:center;font-size:.6rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);}
+.cal-dias{padding:0 6px 8px;touch-action:pan-y;}
+.cal-dia{position:relative;height:50px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:14px;cursor:pointer;}
+.cal-num{width:30px;height:30px;padding:0;border:0;border-radius:10px;background:none;color:var(--text-primary);font-size:.82rem;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.cal-otro .cal-num{color:var(--text-muted);opacity:.5;}
+.cal-hoy .cal-num{color:var(--primary-dark);font-weight:900;box-shadow:inset 0 0 0 1.5px var(--primary);}
+.cal-sel .cal-num{background:var(--primary);color:#04201c;font-weight:900;box-shadow:none;}
+.cal-puntos{display:flex;gap:3px;height:5px;}
+.cal-puntos i{width:5px;height:5px;border-radius:50%;background:var(--c);}
+.cal-chips{display:none;}
+.cal-chip{width:100%;min-width:0;height:22px;padding:0 6px;border:0;border-radius:7px;display:flex;align-items:center;gap:5px;text-align:left;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--text-primary);font-size:.68rem;font-weight:700;transition:background .15s;}
+.cal-chip:hover{background:color-mix(in srgb,var(--c) 30%,transparent);}
+.cal-chip i{color:var(--c);font-size:.6rem;flex-shrink:0;}
+.cal-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cal-mas{border:0;background:none;padding:0 6px;text-align:left;font-size:.64rem;font-weight:800;color:var(--text-muted);}
+.cal-lado{margin-top:16px;}
+.cal-sub{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 10px;}
+.cal-sub h3{margin:0;font-size:.92rem;font-weight:900;color:var(--text-primary);}
+.cal-sub small{font-size:.7rem;font-weight:700;color:var(--text-muted);margin-left:6px;}
+.cal-sub button{width:32px;height:32px;flex-shrink:0;border:0;border-radius:10px;background:color-mix(in srgb,var(--primary) 16%,transparent);color:var(--primary-dark);font-size:.8rem;}
+.cal-lista+.cal-sub{margin-top:22px;}
+.cal-lista{display:flex;flex-direction:column;gap:8px;}
+.cal-ev{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--border);border-radius:15px;background:var(--surface);display:flex;align-items:center;gap:11px;text-align:left;transition:border-color .15s,transform .15s;}
+.cal-ev:hover{border-color:var(--c);}
+.cal-ev:active{transform:scale(.985);}
+.cal-ico{width:36px;height:36px;flex-shrink:0;border-radius:11px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);font-size:.85rem;}
+.cal-txt{flex:1;min-width:0;}
+.cal-txt b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.82rem;font-weight:800;line-height:1.3;color:var(--text-primary);overflow-wrap:anywhere;}
+.cal-txt small{display:block;margin-top:3px;font-size:.7rem;font-weight:700;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cal-avs{display:flex;flex-shrink:0;}
+.cal-avs span{width:24px;height:24px;margin-left:-7px;border-radius:50%;border:2px solid var(--surface);box-sizing:content-box;background:color-mix(in srgb,var(--c) 28%,var(--surface));color:var(--text-primary);display:flex;align-items:center;justify-content:center;font-size:.62rem;font-weight:900;}
+.cal-hecho b,.cal-chip.cal-hecho span{opacity:.6;text-decoration:line-through;}
+.cal-nada{padding:18px;border:1px dashed var(--border);border-radius:15px;text-align:center;font-size:.78rem;font-weight:700;color:var(--text-muted);}
+.cal-semana{display:flex;flex-direction:column;gap:10px;touch-action:pan-y;}
+.cal-col{display:flex;gap:10px;}
+.cal-fecha{width:44px;height:52px;padding:0;flex-shrink:0;border:1px solid var(--border);border-radius:14px;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--text-primary);font-size:1rem;font-weight:900;line-height:1.1;}
+.cal-fecha small{font-size:.56rem;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);}
+.cal-hoy .cal-fecha{background:var(--primary);border-color:var(--primary);color:#04201c;}
+.cal-hoy .cal-fecha small{color:#04201c;}
+.cal-col .cal-lista{flex:1;min-width:0;justify-content:center;}
+.cal-vacio-dia{font-size:.74rem;font-weight:700;color:var(--text-muted);opacity:.7;}
+.cal-fab{position:fixed;right:18px;bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:100;width:54px;height:54px;border:0;border-radius:18px;background:linear-gradient(135deg,#00dfbf,#05d564);color:#04201c;font-size:1.25rem;box-shadow:0 8px 24px rgba(0,223,191,.4);}
+@media (max-width:767px){
+  .cal-titulo{order:-2;}.cal-nav{order:-1;}.cal-vistas{width:100%;}.cal-vistas button{flex:1;}
+  .cal-filtros{gap:5px;}.cal-filtros button{height:30px;padding:0 9px;gap:5px;font-size:.69rem;}
+}
+@media (min-width:768px){
+  .cal{padding:18px 24px 40px;}
+  .cal-fab{display:none;}
+  .cal-nuevo{display:flex;}
+  .cal-titulo{font-size:1.45rem;}
+  .cal-filtros{margin:0 0 14px;padding:2px 0;}
+  .cal-dias{padding:0;}
+  .cal-cab{border-bottom:1px solid var(--border);}
+  .cal-dia{height:106px;padding:5px;box-sizing:border-box;border-radius:0;align-items:stretch;justify-content:flex-start;gap:3px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);transition:background .15s;}
+  .cal-dia:nth-child(7n){border-right:0;}.cal-dia:nth-last-child(-n+7){border-bottom:0;}
+  .cal-dia:hover{background:var(--cal-suave);}
+  .cal-dia.cal-sel{background:color-mix(in srgb,var(--primary) 9%,transparent);}
+  .cal-num{width:24px;height:24px;border-radius:8px;font-size:.74rem;flex-shrink:0;}
+  .cal-puntos{display:none;}
+  .cal-chips{display:flex;flex-direction:column;gap:3px;min-width:0;}
+}
+@media (min-width:1100px){
+  .cal-mes{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start;}
+  .cal-lado{margin-top:0;}
+  .cal-semana{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;}
+  .cal-col{flex-direction:column;gap:8px;padding:8px;min-height:380px;border:1px solid var(--border);border-radius:18px;background:var(--surface);}
+  .cal-hoy.cal-col{border-color:var(--primary);}
+  .cal-col .cal-fecha{width:100%;height:46px;background:var(--cal-suave);border:0;}
+  .cal-hoy .cal-fecha{background:var(--primary)!important;}
+  .cal-col .cal-lista{flex:none;}
+  .cal-col .cal-ev{flex-direction:column;align-items:flex-start;gap:7px;padding:9px;border-color:transparent;background:color-mix(in srgb,var(--c) 11%,transparent);}
+  .cal-col .cal-ev:hover{border-color:var(--c);}
+  .cal-col .cal-ico{width:26px;height:26px;border-radius:8px;font-size:.68rem;}
+  .cal-col .cal-txt{width:100%;}
+  .cal-col .cal-txt b{font-size:.75rem;-webkit-line-clamp:3;}
+  .cal-col .cal-avs{padding-left:7px;}
+  .cal-vacio-dia{text-align:center;padding:12px 0;}
+}
+@media (prefers-reduced-motion:reduce){.cal *{transition:none!important;}}
+`;
+
+const TIPOS = {
+  eventos: { label: 'Eventos', color: '#00c9ad', icono: 'fa-calendar-check' },
+  cumple: { label: 'Cumpleaños', color: '#ec4899', icono: 'fa-cake-candles' },
+  servicios: { label: 'Servicios', color: '#0ea5e9', icono: 'fa-wrench', permiso: 'app_servicios' },
+  tareas: { label: 'Tareas', color: '#6366f1', icono: 'fa-list-check', permiso: 'app_tareas' },
+};
+const COLOR_EVENTO = {
+  'Cita': '#4caf50', 'Hold': '#ffb300', 'Cancelado': '#d32f2f', 'Reagendar': '#1e88e5',
+  'Verde': '#4caf50', 'Amarillo': '#ffb300', 'Rojo': '#d32f2f', 'Azul': '#1e88e5', 'Naranja': '#ffb300'
+};
+const escCal = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mayus = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const dos = (n) => String(n).padStart(2, '0');
+const claveDe = (d) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+const fechaDe = (clave) => { const [y, m, d] = clave.split('-').map(Number); return new Date(y, m - 1, d); };
+const sumar = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const horaDe = (d) => `${d.getHours() % 12 || 12}:${dos(d.getMinutes())} ${d.getHours() < 12 ? 'a. m.' : 'p. m.'}`;
+// Fecha guardada → Date local. Acepta "2026-12-22" y "2026-12-22 15:00:00+00" (Safari no entiende la segunda)
+const leerFecha = (v) => {
+  const s = String(v || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return fechaDe(s);
+  return new Date(s.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'));
+};
+const participante = (p) => {
+  if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { return {}; } }
+  return p || {};
+};
+
+// Se conserva al salir y volver a la pantalla
+const vista = { modo: 'mes', ref: null, dia: null, ocultos: new Set() };
+const extras = { servicios: [], tareas: [] };
+
 export async function renderMiCalendario() {
   const user = getCurrentUser();
   const screen = document.getElementById('screen-mi-calendario');
   if (!screen) return;
+  if (!document.getElementById('cal-estilos')) {
+    const st = document.createElement('style');
+    st.id = 'cal-estilos';
+    st.textContent = CSS_CAL;
+    document.head.appendChild(st);
+  }
+  if (!vista.dia) { vista.dia = claveDe(new Date()); vista.ref = new Date(); }
+  const tipos = Object.keys(TIPOS).filter(k => !TIPOS[k].permiso || user?.permisos?.[TIPOS[k].permiso] !== false);
 
   screen.innerHTML = `
     ${encabezado({
-      titulo: 'Mi Calendario', subtitulo: 'Eventos asignados',
+      titulo: 'Mi Calendario', subtitulo: 'Eventos, servicios, tareas y cumpleaños',
       icono: 'fa-calendar-days', color: '#22c55e',
     })}
-    <div class="rs-body" style="padding: 16px; padding-bottom: 100px;">
-      <style>
-        /* FullCalendar Mobile Tweaks */
-        @media (max-width: 600px) {
-          .fc .fc-toolbar {
-            flex-direction: column;
-            gap: 12px;
-          }
-          .fc-toolbar-title {
-            font-size: 1.1rem !important;
-            text-align: center;
-          }
-        }
-        /* Hide toolbar button on mobile, show only FAB */
-        @media (max-width: 767px) {
-          .fc-addEvent-button { display: none !important; }
-        }
-        /* Hide FAB on desktop, show toolbar button */
-        @media (min-width: 768px) {
-          #fab-add-event { display: none !important; }
-        }
-        .nuclear-hidden { display: none !important; }
-        
-        .fc-addEvent-button {
-          background-color: var(--primary) !important;
-          border-color: var(--primary) !important;
-          color: #000 !important;
-          font-weight: 900 !important;
-          text-transform: uppercase !important;
-          font-size: 0.7rem !important;
-          padding: 8px 16px !important;
-          border-radius: 12px !important;
-          box-shadow: 0 4px 12px rgba(0,223,191,0.3) !important;
-          transition: all 0.2s !important;
-        }
-        .fc-addEvent-button:hover {
-          transform: translateY(-2px) !important;
-          filter: brightness(1.1) !important;
-        }
-
-        /* --- NUEVOS ESTILOS PARA PROPORCIONES DE TARJETAS --- */
-        /* Estilo píldora específico para la cuadrícula del mes */
-        .fc-daygrid-event {
-          border: none !important;
-          border-radius: 8px !important;
-          padding: 0 !important;
-          margin: 2px auto !important;
-          box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1) !important;
-          cursor: pointer !important;
-          transition: all 0.2s ease !important;
-          height: auto !important;
-          min-height: 40px !important;
-          display: flex !important;
-          align-items: stretch !important;
-          overflow: hidden !important;
-          width: 95% !important;
-          background-color: transparent !important;
-          white-space: normal !important;
-        }
-        .fc-daygrid-event-harness {
-          display: flex !important;
-          justify-content: center !important;
-        }
-        .fc-daygrid-event:hover {
-          transform: translateY(-1px) scale(1.02) !important;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.3) !important;
-          filter: brightness(1.1);
-        }
-        .fc-daygrid-event .fc-event-main {
-          color: inherit !important;
-          font-weight: 800 !important;
-          font-size: 0.68rem !important;
-          display: flex !important;
-          align-items: center !important;
-          gap: 6px !important;
-          width: 100%;
-          overflow: hidden;
-        }
-        /* Ajustes para la vista de lista (semanal) */
-        .fc-list-event {
-          cursor: pointer !important;
-        }
-        .fc-list-event-title {
-          font-weight: 800 !important;
-          font-size: 0.85rem !important;
-        }
-        .fc-list-event-time {
-          font-weight: 900 !important;
-          color: var(--primary) !important;
-        }
-        .fc-list-day-cushion {
-          background-color: var(--surface-alt) !important;
-          color: var(--text-primary) !important;
-          padding: 12px 16px !important;
-        }
-        .fc-list-day-text, .fc-list-day-side-text {
-          font-weight: 800 !important;
-          text-transform: uppercase !important;
-          letter-spacing: 1px !important;
-          font-size: 0.7rem !important;
-          color: var(--text-primary) !important;
-        }
-        .fc-list-table {
-          background-color: transparent !important;
-        }
-        .fc-list-empty {
-          background-color: var(--surface) !important;
-          color: var(--text-muted) !important;
-        }
-        .fc-event-time {
-          background: rgba(0,0,0,0.1);
-          padding: 1px 6px;
-          border-radius: 8px;
-          font-size: 0.6rem !important;
-          font-weight: 900 !important;
-          color: rgba(0,0,0,0.7) !important;
-          flex-shrink: 0;
-        }
-        .fc-event-title {
-          flex: 1;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .fc-daygrid-event {
-          margin-top: 2px !important;
-          margin-bottom: 2px !important;
-        }
-        .fc-daygrid-day-number {
-          font-weight: 800 !important;
-          font-size: 0.85rem !important;
-          color: var(--text-muted) !important;
-          padding: 10px !important;
-          text-decoration: none !important;
-        }
-        .fc-col-header-cell-cushion {
-          font-size: 0.65rem !important;
-          font-weight: 900 !important;
-          text-transform: uppercase !important;
-          letter-spacing: 1.5px !important;
-          color: var(--text-muted) !important;
-          padding: 10px 0 !important;
-          text-decoration: none !important;
-        }
-        .fc-theme-standard td, .fc-theme-standard th {
-          border: 1px solid rgba(255,255,255,0.03) !important;
-        }
-        .fc-daygrid-day-frame {
-          min-height: 80px !important;
-        }
-        .fc-scrollgrid {
-          border: none !important;
-          border-radius: 20px !important;
-          overflow: hidden !important;
-        }
-        .fc-day-today {
-          background: rgba(0,245,212,0.05) !important;
-        }
-        .fc-day-today .fc-daygrid-day-number {
-          color: var(--primary) !important;
-          font-size: 1.1rem !important;
-          font-weight: 900 !important;
-        }
-      </style>
-      <div style="display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
-        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: var(--text-primary);">
-          <input type="checkbox" id="chk-filter-eventos" checked style="width: 16px; height: 16px; accent-color: var(--primary);">
-          <span>Eventos</span>
-        </label>
-        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: var(--text-primary);">
-          <input type="checkbox" id="chk-filter-cumple" checked style="width: 16px; height: 16px; accent-color: #ec4899;">
-          <span>Cumpleaños</span>
-        </label>
-        ${[['servicios', 'Servicios', '#14b8a6'], ['tareas', 'Tareas', '#6366f1']].filter(([id]) => user?.permisos?.['app_' + id] !== false).map(([id, label, color]) => `
-        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: var(--text-primary);">
-          <input type="checkbox" id="chk-filter-${id}" checked style="width: 16px; height: 16px; accent-color: ${color};">
-          <span>${label}</span>
-        </label>`).join('')}
+    <div class="rs-body cal">
+      <div class="cal-barra">
+        <div class="cal-nav">
+          <button type="button" data-mover="-1" aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
+          <button type="button" data-hoy>Hoy</button>
+          <button type="button" data-mover="1" aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+        <h2 class="cal-titulo" aria-live="polite"></h2>
+        <div class="cal-vistas" role="group" aria-label="Vista">
+          <button type="button" data-modo="mes">Mes</button><button type="button" data-modo="semana">Semana</button>
+        </div>
+        <button type="button" class="cal-nuevo" data-nuevo><i class="fa-solid fa-plus"></i> Añadir</button>
       </div>
-      <div id="mi-calendario-container" style="background: var(--surface); border-radius: 32px; padding: 12px; box-shadow: var(--shadow-xl); min-height: 550px; border: 1px solid var(--border);"></div>
+      <div class="cal-filtros" role="group" aria-label="Mostrar">
+        ${tipos.map(k => `<button type="button" data-filtro="${k}" style="--c:${TIPOS[k].color}"><i class="fa-solid ${TIPOS[k].icono}"></i>${TIPOS[k].label}</button>`).join('')}
+      </div>
+      <div id="mi-calendario-container"></div>
+      <button type="button" class="cal-fab" data-nuevo aria-label="Añadir evento"><i class="fa-solid fa-plus"></i></button>
     </div>
-    <button id="fab-add-event" style="position: fixed; bottom: 85px; right: 20px; width: 64px; height: 64px; border-radius: 50%; background: var(--primary); color: #000; border: none; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; cursor: pointer; box-shadow: 0 8px 30px rgba(0,223,191,0.5); z-index: 100; transition: transform 0.2s;">
-      <i class="fa-solid fa-plus"></i>
-    </button>
   `;
 
   let currentEventId = null;
 
   // Listeners
   setTimeout(() => {
-    const btnBack = document.getElementById('btn-calendar-back');
-    if (btnBack) btnBack.addEventListener('click', () => navigate('dashboard'));
-
-    const fabAdd = document.getElementById('fab-add-event');
-    if (fabAdd) fabAdd.addEventListener('click', () => mostrarDetalleEventoCalendario(null));
-
     const btnGuardar = document.getElementById('btn-guardar-evento');
     if (btnGuardar) {
         const newBtn = btnGuardar.cloneNode(true);
@@ -227,249 +201,216 @@ export async function renderMiCalendario() {
     if (btnEliminar) btnEliminar.addEventListener('click', () => eliminarEventoCalendario());
   }, 100);
 
-  const calendarEl = document.getElementById('mi-calendario-container');
-  if (!calendarEl) return;
+  const raiz = screen.querySelector('.cal');
+  const cont = document.getElementById('mi-calendario-container');
+  const calendar = { refetchEvents: () => pintar() };
+  window.currentCalendarApp = calendar;
 
-  const chkEventos = document.getElementById('chk-filter-eventos');
-  const chkCumple = document.getElementById('chk-filter-cumple');
-  if (chkEventos) chkEventos.addEventListener('change', () => { if (window.currentCalendarApp) window.currentCalendarApp.refetchEvents(); });
-  if (chkCumple) chkCumple.addEventListener('change', () => { if (window.currentCalendarApp) window.currentCalendarApp.refetchEvents(); });
+  /* ---------- Datos ---------- */
+  // Todo se convierte a: { id, tipo, title, start, dia, hora, color, icono, hecho, personas, detalle, extendedProps }
+  let items = [];
+  function reunir(desde, hasta) {
+    const db = getDB() || {};
+    const out = [];
+    const ver = (k) => tipos.includes(k) && !vista.ocultos.has(k);
+
+    if (ver('eventos')) {
+      // Solo Admin/CEO ven todos los eventos; los demás, aquellos en los que participan (el servidor aplica la misma regla)
+      const veTodo = window.getUserRoles(user).some(r => /\b(admin|administrador|ceo)\b/i.test(r));
+      (db.calendario_eventos || []).forEach(ev => {
+        const colaboradores = (Array.isArray(ev.colaboradores) ? ev.colaboradores : []).map(participante);
+        const attendees = (Array.isArray(ev.attendees) ? ev.attendees : []).map(participante);
+        const todos = [...colaboradores, ...attendees];
+        if (!veTodo && !todos.some(p => String(p.id) === String(user.id))) return;
+        const start = leerFecha(ev.fecha_inicio);
+        if (isNaN(start)) return;
+        out.push({
+          id: String(ev.id), tipo: 'eventos', title: ev.nombre || 'Evento', start, hora: horaDe(start),
+          color: COLOR_EVENTO[ev.color] || TIPOS.eventos.color, hecho: false, detalle: ev.direccion || '',
+          personas: [...new Map(todos.filter(p => p.nombre).map(p => [String(p.id ?? p.nombre), p.nombre])).values()],
+          extendedProps: {
+            real_end: ev.fecha_fin, direccion: ev.direccion, description: ev.descripcion, color: ev.color,
+            colaboradores, attendees: ev.attendees || [], departamentos: ev.departamentos || []
+          }
+        });
+      });
+    }
+
+    if (ver('cumple')) (db.Usuarios || []).forEach(w => {
+      const p = String(w.dob || '').split(/[/-]/).map(Number);
+      const [mes, dia] = p[0] > 31 ? [p[1], p[2]] : [p[0], p[1]]; // AAAA-MM-DD o MM/DD
+      if (!mes || !dia) return;
+      for (let y = desde.getFullYear(); y <= hasta.getFullYear(); y++) out.push({
+        id: `bday_${w.id}_${y}`, tipo: 'cumple', title: `${w.nombre || ''} ${w.apellido || ''}`.trim(), start: new Date(y, mes - 1, dia),
+        hora: '', color: TIPOS.cumple.color, hecho: false, detalle: 'Cumpleaños', personas: [], extendedProps: { workerId: w.id }
+      });
+    });
+
+    if (ver('servicios')) extras.servicios.forEach(s => {
+      const start = leerFecha(s.fecha_programada);
+      if (isNaN(start)) return;
+      out.push({
+        id: 'servicio_' + s.id, tipo: 'servicios', title: `${s.tipo || 'Servicio'} — ${s.cliente?.nombre || 'Cliente'}`, start, hora: horaDe(start),
+        color: TIPOS.servicios.color, hecho: s.estado === 'Realizado', detalle: s.cliente?.direccion || '',
+        personas: (s.tecnicos || []).map(x => x.nombre), extendedProps: { dato: s }
+      });
+    });
+
+    // Las tareas se muestran en hora de Florida, igual que en su sección
+    if (ver('tareas')) extras.tareas.forEach(x => {
+      const start = new Date(`${x.dia}T${x.hora}`);
+      out.push({
+        id: 'tarea_' + x.id, tipo: 'tareas', title: x.nota.split('\n')[0].slice(0, 120), start, hora: horaDe(start),
+        color: TIPOS.tareas.color, hecho: x.estado === 'Completada', detalle: `Para ${x.para.nombre}`,
+        personas: [x.para, ...x.colaboradores].map(p => p.nombre), extendedProps: { dato: x }
+      });
+    });
+
+    return out.filter(e => e.start >= desde && e.start < hasta)
+      .map(e => ({ ...e, dia: claveDe(e.start), icono: e.hecho ? 'fa-circle-check' : TIPOS[e.tipo].icono }))
+      .sort((a, b) => a.start - b.start);
+  }
 
   // Servicios y Tareas vienen del servidor (cada quien recibe solo lo que puede ver)
-  const extras = { servicios: [], tareas: [] };
-  const cargarExtra = async (id) => {
-    if (!document.getElementById(`chk-filter-${id}`)) return;
+  async function cargarExtra(id) {
+    if (!tipos.includes(id)) return;
     try {
       const r = await fetch(`/api/${id}`);
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       extras[id] = j[id] || [];
-      if (window.currentCalendarApp && document.getElementById(`chk-filter-${id}`)) window.currentCalendarApp.refetchEvents();
+      if (raiz.isConnected) pintar();
     } catch (e) { console.warn(`[CALENDARIO] ${id}:`, e.message); }
-  };
-  ['servicios', 'tareas'].forEach(id => document.getElementById(`chk-filter-${id}`)
-    ?.addEventListener('change', () => window.currentCalendarApp?.refetchEvents()));
-  const escCal = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const eventosExtra = () => {
-    const ver = (id) => !!document.getElementById(`chk-filter-${id}`)?.checked;
-    const out = [];
-    if (ver('servicios')) extras.servicios.forEach(s => {
-      out.push({
-        id: 'servicio_' + s.id, start: s.fecha_programada, borderColor: 'transparent',
-        title: `${s.estado === 'Realizado' ? '✅ ' : ''}${escCal(s.tipo || 'Servicio')} — ${escCal(s.cliente?.nombre || 'Cliente')}`,
-        backgroundColor: s.estado === 'Realizado' ? '#10b981' : '#14b8a6',
-        extendedProps: { extra: 'servicios', dato: s, colaboradores: (s.tecnicos || []).map(x => ({ nombre: escCal(x.nombre) })) }
-      });
-    });
-    // Las tareas se muestran en hora de Florida, igual que en su sección
-    if (ver('tareas')) extras.tareas.forEach(x => out.push({
-      id: 'tarea_' + x.id, start: `${x.dia}T${x.hora}`, borderColor: 'transparent',
-      title: `${x.estado === 'Completada' ? '✅ ' : ''}${escCal(x.nota.split('\n')[0].slice(0, 90))}`,
-      backgroundColor: x.estado === 'Completada' ? '#10b981' : '#6366f1',
-      extendedProps: { extra: 'tareas', dato: x, colaboradores: [x.para, ...x.colaboradores].map(p => ({ nombre: escCal(p.nombre) })) }
-    }));
-    return out;
-  };
-  const abrirExtra = (props) => {
-    const refrescar = () => cargarExtra(props.extra);
-    if (props.extra === 'tareas') import('./tareas.js?v=1').then(m => m.abrirDetalleTarea(props.dato, refrescar));
-    else import('./servicios.js?v=11').then(m => m.abrirDetalle(props.dato, refrescar));
-  };
-
-  // Forzar estilos para sobrescribir los pills de FullCalendar
-  if (!document.getElementById('calendar-custom-styles')) {
-    const style = document.createElement('style');
-    style.id = 'calendar-custom-styles';
-    style.innerHTML = `
-      .fc-event, .fc-event-dot { background-color: transparent !important; border: none !important; }
-      .fc-event-main { padding: 0 !important; width: 100%; height: 100%; }
-      .fc-h-event { background: transparent !important; border: none !important; }
-      .fc-daygrid-event { background: transparent !important; border: none !important; }
-    `;
-    document.head.appendChild(style);
   }
 
-  const calendar = new FullCalendar.Calendar(calendarEl, {
-    locale: 'es',
-    initialView: 'dayGridMonth',
-    customButtons: {
-      addEvent: {
-        text: '+ AÑADIR',
-        click: function() { mostrarDetalleEventoCalendario(null); }
-      }
-    },
-    headerToolbar: {
-      left: 'prev,next today',
-      center: 'title',
-      right: 'addEvent dayGridMonth,listWeek'
-    },
-    buttonText: {
-      today: 'Hoy',
-      month: 'Mes',
-      listWeek: 'Semana'
-    },
-    eventDisplay: 'block',
-    displayEventTime: false,
-    
-    
-    
+  /* ---------- Vistas ---------- */
+  const nombreDia = (clave) => {
+    const n = Math.round((Date.UTC(...partes(clave)) - Date.UTC(...partes(claveDe(new Date())))) / 86400000);
+    const largo = mayus(fechaDe(clave).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }));
+    return n === 0 ? `Hoy · ${largo}` : n === 1 ? `Mañana · ${largo}` : largo;
+  };
+  const partes = (clave) => { const [y, m, d] = clave.split('-').map(Number); return [y, m - 1, d]; };
+  const tarjeta = (e, conFecha) => {
+    const cuando = [conFecha ? mayus(e.start.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })) : '', e.hora, e.detalle].filter(Boolean).join(' · ');
+    return `<button type="button" class="cal-ev${e.hecho ? ' cal-hecho' : ''}" data-ev="${escCal(e.id)}" style="--c:${e.color}">
+      <span class="cal-ico"><i class="fa-solid ${e.icono}"></i></span>
+      <span class="cal-txt"><b>${escCal(e.title)}</b><small>${escCal(cuando)}</small></span>
+      ${e.personas.length ? `<span class="cal-avs" title="${escCal(e.personas.join(', '))}">${e.personas.slice(0, 3).map(n => `<span>${escCal(n.trim().charAt(0).toUpperCase())}</span>`).join('')}${e.personas.length > 3 ? `<span>+${e.personas.length - 3}</span>` : ''}</span>` : ''}
+    </button>`;
+  };
+  const inicioSemana = (d) => sumar(d, -d.getDay());
+  const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
-    events: function(fetchInfo, successCallback, failureCallback) {
-      try {
-        const db = getDB();
-        const data = db.calendario_eventos || [];
-        // Solo Admin/CEO ven todos los eventos; los demás, aquellos en los que participan (el servidor aplica la misma regla)
-        const veTodo = window.getUserRoles(user).some(r => /\b(admin|administrador|ceo)\b/i.test(r));
-        const idDe = (p) => {
-          if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { return ''; } }
-          return String(p?.id ?? '');
-        };
-        const userEvents = veTodo ? data : data.filter(ev => [ev.colaboradores, ev.attendees]
-          .some(g => Array.isArray(g) && g.some(p => idDe(p) === String(user.id))));
+  function vistaMes(hoy) {
+    const primero = new Date(vista.ref.getFullYear(), vista.ref.getMonth(), 1);
+    const desde = inicioSemana(primero);
+    const ultimo = new Date(primero.getFullYear(), primero.getMonth() + 1, 0);
+    const total = Math.ceil((primero.getDay() + ultimo.getDate()) / 7) * 7;
+    const hasta = sumar(desde, total);
+    const finProx = sumar(fechaDe(hoy), 31);
+    // Una sola lectura cubre la cuadrícula y los próximos 30 días
+    items = reunir(desde < fechaDe(hoy) ? desde : fechaDe(hoy), hasta > finProx ? hasta : finProx);
+    const porDia = new Map();
+    items.forEach(e => porDia.set(e.dia, [...(porDia.get(e.dia) || []), e]));
 
-        const mapped = userEvents.map(ev => {
-          const normalizedColab = (ev.colaboradores || []).map(c => {
-            if (typeof c === 'string') {
-              try { return JSON.parse(c); } catch(e) { return {}; }
-            }
-            return c;
-          });
-          const colorMap = {
-            'Cita': '#4caf50', 'Hold': '#ffb300', 'Cancelado': '#d32f2f', 'Reagendar': '#1e88e5',
-            'Verde': '#4caf50', 'Amarillo': '#ffb300', 'Rojo': '#d32f2f', 'Azul': '#1e88e5', 'Naranja': '#ffb300'
-          };
-          
-          return {
-            id: ev.id,
-            title: ev.nombre,
-            start: ev.fecha_inicio,
-            backgroundColor: colorMap[ev.color] || '#00f5d4',
-            borderColor: 'transparent',
-            extendedProps: {
-              real_end: ev.fecha_fin,
-              direccion: ev.direccion,
-              description: ev.descripcion,
-              color: ev.color,
-              colaboradores: normalizedColab,
-              attendees: ev.attendees || [],
-              departamentos: ev.departamentos || []
-            }
-          };
-        });
+    const celdas = Array.from({ length: total }, (_, i) => {
+      const d = sumar(desde, i), k = claveDe(d), evs = porDia.get(k) || [];
+      const visibles = evs.length > 3 ? 2 : 3;
+      return `<div class="cal-dia${d.getMonth() !== primero.getMonth() ? ' cal-otro' : ''}${k === hoy ? ' cal-hoy' : ''}${k === vista.dia ? ' cal-sel' : ''}" data-dia="${k}">
+        <button type="button" class="cal-num" aria-pressed="${k === vista.dia}" aria-label="${escCal(nombreDia(k))}${evs.length ? `, ${evs.length} en agenda` : ''}">${d.getDate()}</button>
+        <div class="cal-puntos">${evs.slice(0, 4).map(e => `<i style="--c:${e.color}"></i>`).join('')}</div>
+        <div class="cal-chips">${evs.slice(0, visibles).map(e => `<button type="button" class="cal-chip${e.hecho ? ' cal-hecho' : ''}" data-ev="${escCal(e.id)}" style="--c:${e.color}" title="${escCal([e.hora, e.title].filter(Boolean).join(' · '))}"><i class="fa-solid ${e.icono}"></i><span>${escCal(e.title)}</span></button>`).join('')}${evs.length > visibles ? `<button type="button" class="cal-mas">+${evs.length - visibles} más</button>` : ''}</div>
+      </div>`;
+    }).join('');
 
-        // Add birthdays
-        const mappedBirthdays = [];
-        const workers = db.Usuarios || [];
-        const yearStart = parseInt(fetchInfo.startStr.substring(0, 4)) || new Date().getFullYear();
-        const yearEnd = parseInt(fetchInfo.endStr.substring(0, 4)) || new Date().getFullYear();
+    const delDia = porDia.get(vista.dia) || [];
+    const proximos = items.filter(e => e.dia > hoy && e.dia !== vista.dia && e.start < finProx && !e.hecho).slice(0, 5);
+    cont.innerHTML = `<div class="cal-mes">
+      <div class="cal-caja">
+        <div class="cal-sem cal-cab">${DIAS.map(d => `<span>${d}</span>`).join('')}</div>
+        <div class="cal-sem cal-dias" data-deslizar>${celdas}</div>
+      </div>
+      <aside class="cal-lado">
+        <div class="cal-sub"><h3>${escCal(nombreDia(vista.dia))}</h3><button type="button" data-nuevo="${vista.dia}" aria-label="Añadir evento este día"><i class="fa-solid fa-plus"></i></button></div>
+        <div class="cal-lista">${delDia.map(e => tarjeta(e)).join('') || '<div class="cal-nada">Nada programado este día</div>'}</div>
+        ${proximos.length ? `<div class="cal-sub"><h3>Próximos<small>30 días</small></h3></div><div class="cal-lista">${proximos.map(e => tarjeta(e, true)).join('')}</div>` : ''}
+      </aside>
+    </div>`;
+    return `${mayus(primero.toLocaleDateString('es-ES', { month: 'long' }))} <span>${primero.getFullYear()}</span>`;
+  }
 
-        workers.forEach(w => {
-            if (!w.dob) return;
-            let month, day;
-            if (w.dob.includes('/')) {
-                const p = w.dob.split('/');
-                month = p[0].padStart(2, '0');
-                day = p[1].padStart(2, '0');
-            } else if (w.dob.includes('-')) {
-                const p = w.dob.split('-');
-                if (p[0].length === 4) { month = p[1]; day = p[2]; } else { month = p[0]; day = p[1]; }
-            }
-            if (!month || !day) return;
+  function vistaSemana(hoy) {
+    const desde = inicioSemana(vista.ref), fin = sumar(desde, 6);
+    items = reunir(desde, sumar(desde, 7));
+    cont.innerHTML = `<div class="cal-semana" data-deslizar>${DIAS.map((n, i) => {
+      const d = sumar(desde, i), k = claveDe(d), evs = items.filter(e => e.dia === k);
+      return `<div class="cal-col${k === hoy ? ' cal-hoy' : ''}">
+        <button type="button" class="cal-fecha" data-nuevo="${k}" aria-label="Añadir evento el ${escCal(nombreDia(k))}"><small>${n}</small>${d.getDate()}</button>
+        <div class="cal-lista">${evs.map(e => tarjeta(e)).join('') || '<span class="cal-vacio-dia">Libre</span>'}</div>
+      </div>`;
+    }).join('')}</div>`;
+    const mes = (d) => d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
+    const a = desde.getMonth() === fin.getMonth() ? desde.getDate() : `${desde.getDate()} ${mes(desde)}`;
+    return `${a} – ${fin.getDate()} ${mes(fin)} <span>${fin.getFullYear()}</span>`;
+  }
 
-            for (let y = yearStart; y <= yearEnd; y++) {
-                mappedBirthdays.push({
-                    id: 'bday_' + w.id + '_' + y,
-                    title: '<i class="fa-solid fa-cake-candles"></i> Cumpleaños de ' + (w.nombre || '') + ' ' + (w.apellido || ''),
-                    start: `${y}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`,
-                    allDay: true,
-                    backgroundColor: '#ec4899',
-                    borderColor: 'transparent',
-                    extendedProps: { isBirthday: true, workerId: w.id }
-                });
-            }
-        });
+  function pintar() {
+    const hoy = claveDe(new Date());
+    raiz.querySelector('.cal-titulo').innerHTML = vista.modo === 'mes' ? vistaMes(hoy) : vistaSemana(hoy);
+    raiz.querySelectorAll('[data-modo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.modo === vista.modo));
+    raiz.querySelectorAll('[data-filtro]').forEach(b => b.setAttribute('aria-pressed', !vista.ocultos.has(b.dataset.filtro)));
+  }
 
-        // Filter based on checkboxes
-        const showEventos = document.getElementById('chk-filter-eventos') ? document.getElementById('chk-filter-eventos').checked : true;
-        const showCumple = document.getElementById('chk-filter-cumple') ? document.getElementById('chk-filter-cumple').checked : true;
-        
-        let finalEvents = [];
-        if (showEventos) {
-            finalEvents = finalEvents.concat(mapped);
-        }
-        if (showCumple) {
-            finalEvents = finalEvents.concat(mappedBirthdays);
-        }
-        finalEvents = finalEvents.concat(eventosExtra());
+  function mover(n) {
+    const hoy = new Date();
+    if (vista.modo === 'mes') {
+      vista.ref = new Date(vista.ref.getFullYear(), vista.ref.getMonth() + n, 1);
+      const esActual = vista.ref.getFullYear() === hoy.getFullYear() && vista.ref.getMonth() === hoy.getMonth();
+      vista.dia = claveDe(esActual ? hoy : vista.ref);
+    } else {
+      vista.ref = sumar(vista.ref, 7 * n);
+      vista.dia = claveDe(vista.ref);
+    }
+    pintar();
+  }
 
-        successCallback(finalEvents);
-      } catch (error) { failureCallback(error); }
-    },
-    eventContent: function(arg) {
-       const baseColor = arg.event.backgroundColor || '#00f5d4';
-       const colabs = arg.event.extendedProps?.colaboradores || [];
-       const deptos = arg.event.extendedProps?.departamentos || [];
-       
-       let deptHtml = '';
-       if (deptos.length > 0) {
-           const colors = { 'Solar': '#84cc16', 'Home': '#fbbf24', 'Water': '#38bdf8' };
-           const c = colors[deptos[0]];
-           if (c) {
-               deptHtml = `<span title="${deptos[0]}" style="display:inline-block; width:8px; height:8px; border-radius:50%; background-color:${c}; margin-left:4px; vertical-align:middle; box-shadow:0 0 2px rgba(0,0,0,0.2);"></span>`;
-           }
-       }
-       
-       let avatarsHtml = '';
-       if (colabs && colabs.length > 0) {
-           const maxAvatares = 3;
-           const showColabs = colabs.slice(0, maxAvatares);
-           const extraCount = colabs.length - maxAvatares;
-           
-           avatarsHtml = '<div style="display: flex; align-items: center; justify-content: flex-end; margin-top: auto; padding-top: 4px;">';
-           showColabs.forEach(c => {
-               const nameStr = (c && c.nombre) ? c.nombre : (typeof c === 'string' ? c : 'U');
-               const initial = nameStr.charAt(0).toUpperCase();
-               avatarsHtml += `<div title="${nameStr}" style="width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #444; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; border: 1.5px solid #fff; margin-left: -6px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); z-index: 2; cursor: help;">${initial}</div>`;
-           });
-           if (extraCount > 0) {
-               avatarsHtml += `<div title="+${extraCount} colaboradores más" style="width: 22px; height: 22px; border-radius: 50%; background: #f1f5f9; color: #64748b; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; border: 1.5px solid #fff; margin-left: -6px; z-index: 1;">+${extraCount}</div>`;
-           }
-           avatarsHtml += '</div>';
-       }
+  function abrir(e) {
+    const refrescar = () => cargarExtra(e.tipo);
+    if (e.tipo === 'tareas') import('./tareas.js?v=1').then(m => m.abrirDetalleTarea(e.extendedProps.dato, refrescar));
+    else if (e.tipo === 'servicios') import('./servicios.js?v=11').then(m => m.abrirDetalle(e.extendedProps.dato, refrescar));
+    else if (e.tipo === 'cumple') abrirCumpleanos(e);
+    else mostrarDetalleEventoCalendario(e);
+  }
 
-       const isLightMode = !document.body.classList.contains('dark-theme') && !document.documentElement.classList.contains('dark');
-       const bgStyle = `background-color: ${baseColor}20;`;
-       const titleColor = isLightMode ? '#1e293b' : '#f8fafc';
-       const timeColor = isLightMode ? '#64748b' : '#94a3b8';
-
-       const isMonth = arg.view.type === 'dayGridMonth' || arg.view.type === 'listWeek';
-       const p = isMonth ? '2px 4px' : '6px 8px';
-       const titleSize = isMonth ? '0.7rem' : '0.8rem';
-       
-       const timeText = arg.timeText ? `<div style="font-size: 0.7rem; color: ${timeColor}; font-weight: 600; margin-bottom: 2px;">${arg.timeText}</div>` : '';
-       
-       let html = `
-         <div style="${bgStyle} border-left: 4px solid ${baseColor}; border-radius: 8px; padding: ${p}; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;">
-            <div style="font-size: ${titleSize}; font-weight: 800; color: ${titleColor}; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; margin-bottom: 2px;">${arg.event.title} ${deptHtml}</div>
-            ${timeText}
-            ${avatarsHtml}
-         </div>
-       `;
-       return { html: html };
-    },
-    eventClick: function(info) {
-      info.jsEvent.preventDefault();
-      if (info.event.extendedProps.extra) { abrirExtra(info.event.extendedProps); return; }
-      if (info.event.extendedProps.isBirthday) { abrirCumpleanos(info.event); return; }
-      mostrarDetalleEventoCalendario(info.event);
-    },
-    height: 'auto',
-    themeSystem: 'standard',
-    eventTimeFormat: { hour: '2-digit', minute: '2-digit', meridiem: 'short' }
+  raiz.addEventListener('click', (ev) => {
+    const b = (sel) => ev.target.closest(sel);
+    let x;
+    if ((x = b('[data-ev]'))) { const e = items.find(i => i.id === x.dataset.ev); if (e) abrir(e); }
+    else if ((x = b('[data-nuevo]'))) mostrarDetalleEventoCalendario(null, x.dataset.nuevo);
+    else if ((x = b('[data-mover]'))) mover(Number(x.dataset.mover));
+    else if (b('[data-hoy]')) { vista.ref = new Date(); vista.dia = claveDe(vista.ref); pintar(); }
+    else if ((x = b('[data-modo]'))) { vista.modo = x.dataset.modo; vista.ref = fechaDe(vista.dia); pintar(); }
+    else if ((x = b('[data-filtro]'))) { const k = x.dataset.filtro; if (!vista.ocultos.delete(k)) vista.ocultos.add(k); pintar(); }
+    else if ((x = b('[data-dia]'))) {
+      const k = x.dataset.dia, conTeclado = ev.detail === 0;
+      vista.dia = k;
+      if (x.classList.contains('cal-otro')) vista.ref = fechaDe(k);
+      pintar();
+      if (conTeclado) cont.querySelector(`[data-dia="${k}"] .cal-num`)?.focus();
+    }
   });
 
-  calendar.render();
-  window.currentCalendarApp = calendar;
+  // Deslizar a los lados cambia de mes o de semana
+  let toque = null;
+  cont.addEventListener('touchstart', (e) => { toque = e.touches.length === 1 && e.target.closest('[data-deslizar]') ? e.touches[0] : null; }, { passive: true });
+  cont.addEventListener('touchend', (e) => {
+    if (!toque) return;
+    const f = e.changedTouches[0], dx = f.clientX - toque.clientX, dy = f.clientY - toque.clientY;
+    toque = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) mover(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  pintar();
   cargarExtra('servicios');
   cargarExtra('tareas');
 
@@ -483,7 +424,8 @@ export async function renderMiCalendario() {
     });
   }
 
-  function mostrarDetalleEventoCalendario(event) {
+  // dia (AAAA-MM-DD): al añadir desde un día concreto, la fecha ya viene puesta
+  function mostrarDetalleEventoCalendario(event, dia = '') {
     const modal = document.getElementById('modal-calendar-event');
     if (!modal) return;
 
@@ -583,7 +525,7 @@ export async function renderMiCalendario() {
     if (event && event.title) {
         // VIEW MODE
         const props = event.extendedProps || {};
-        titleEl.innerHTML = props.isBirthday ? `<i class="fa-solid fa-cake-candles"></i> ${event.title}` : `<i class="fa-solid fa-calendar-check"></i> ${event.title}`;
+        titleEl.innerHTML = `<i class="fa-solid fa-calendar-check"></i> ${escCal(event.title)}`;
         btnGuardar.classList.add('nuclear-hidden');
 
         currentEventId = props.originalId || event.id;
@@ -685,6 +627,11 @@ export async function renderMiCalendario() {
         btnGuardar.innerHTML = 'Guardar';
         btnGuardar.disabled = false;
         form.reset();
+        if (dia) {
+            const inicio = document.getElementById('ev-fecha-inicio');
+            inicio.value = `${dia}T09:00`;
+            inicio.dispatchEvent(new Event('input'));
+        }
 
         document.getElementById('ev-nombre').readOnly = false;
         document.getElementById('ev-fecha-inicio').readOnly = false;
