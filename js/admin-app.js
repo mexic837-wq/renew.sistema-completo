@@ -11475,7 +11475,7 @@ window.deleteDrawerFile = async function(projectId, campoId, urlToDelete) {
             const antes = resp.valor;
             const ponerValor = (v) => (getDB().Respuestas_Dinamicas || []).forEach(r => { if (String(r.id) === String(resp.id)) r.valor = v; });
             const valor = partes(antes).filter(u => u !== urlToDelete).join(',');
-            try { await saveGranular('respuestas_dinamicas', [{ ...resp, valor }]); } catch (e) { ponerValor(antes); throw e; } // no se borró: se vuelve a mostrar
+            try { await saveGranular('respuestas_dinamicas', [{ ...resp, valor }], { borrando: true }); } catch (e) { ponerValor(antes); throw e; } // no se borró: se vuelve a mostrar
             ponerValor(valor);
         }
         

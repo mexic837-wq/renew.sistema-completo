@@ -361,3 +361,15 @@ a.pd-doc:hover { border-color: var(--pc); background: var(--pd-soft); transform:
 .pd-colab-item button { width: 34px; height: 34px; border: 0; background: none; color: var(--pd-mu); font-size: 1.1rem; cursor: pointer; }
 .pd-colab-item button:hover { color: #dc2626; }
 body.dark-theme .pd-resumen-caja input[type=date] { color-scheme: dark; }
+
+/* Borrar archivos (solo Admin y CEO) */
+.pd-doc-fila { display: flex; align-items: center; gap: 6px; }
+.pd-doc-fila .pd-doc { flex: 1; min-width: 0; }
+.pd-borrar { flex-shrink: 0; width: 40px; height: 40px; border: 0; border-radius: 11px; background: rgba(239, 68, 68, .1); color: #ef4444; font-size: .85rem; cursor: pointer; }
+.pd-borrar:hover { background: #ef4444; color: #fff; }
+.pd-galeria-caja { position: relative; display: grid; min-width: 0; }
+.pd-galeria-caja .pd-borrar { position: absolute; top: 12px; right: 12px; background: #ef4444; color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); }
+.pd-galeria-caja .pd-borrar:hover { background: #dc2626; }
+.pd-visor-acc .pd-visor-borrar { width: auto; padding: 0 14px; gap: 8px; background: #ef4444; font-size: .85rem; font-weight: 800; }
+.pd-visor-acc .pd-visor-borrar:hover { background: #dc2626; }
+.pd-visor-acc .pd-visor-borrar[hidden] { display: none; }

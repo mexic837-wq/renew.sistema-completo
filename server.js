@@ -2700,6 +2700,8 @@ async function preservarDocsServidor(table, records, usuario) {
         const prev = rec && existentes[rec.id];
         if (!prev) return rec;
         const out = { ...rec };
+        // La app arma el proyecto con datos del cliente (co_id_photo, contratos...): lo que no es columna no se guarda
+        if (table === 'proyectos_dinamicos') Object.keys(out).forEach(k => { if (!(k in prev)) delete out[k]; });
         // Columnas de documentos (*_url): no borrar una URL existente con vacío
         Object.keys(out).forEach(k => {
             if (k.endsWith('_url') && _vacio(out[k]) && !_vacio(prev[k])) out[k] = prev[k];

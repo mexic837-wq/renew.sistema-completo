@@ -44,6 +44,7 @@ window._pdVerFotos = (gi, inicio = 0) => {
       <div class="pd-visor-top">
         <div><strong>${esc(g.titulo)}</strong><span id="pd-visor-cont"></span></div>
         <div class="pd-visor-acc">
+          <button type="button" id="pd-visor-borrar" class="pd-visor-borrar" title="Eliminar esta foto"><i class="fa-solid fa-trash"></i> Eliminar</button>
           <a id="pd-visor-abrir" target="_blank" rel="noopener" title="Abrir original"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
           <button type="button" id="pd-visor-cerrar" title="Cerrar"><i class="fa-solid fa-xmark"></i></button>
         </div>
@@ -58,6 +59,7 @@ window._pdVerFotos = (gi, inicio = 0) => {
     const pintar = () => {
         v.querySelector('#pd-visor-img').src = g.fotos[idx];
         v.querySelector('#pd-visor-abrir').href = g.fotos[idx];
+        v.querySelector('#pd-visor-borrar').hidden = !(g.borrar?.[idx] >= 0);
         v.querySelector('#pd-visor-cont').textContent = g.fotos.length > 1 ? `${idx + 1} de ${g.fotos.length}` : '';
         v.querySelectorAll('.pd-visor-tira button').forEach(b => b.classList.toggle('on', Number(b.dataset.i) === idx));
         v.querySelector('.pd-visor-tira button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -67,6 +69,7 @@ window._pdVerFotos = (gi, inicio = 0) => {
     const teclas = (e) => { if (e.key === 'Escape') cerrar(); else if (e.key === 'ArrowLeft') mover(-1); else if (e.key === 'ArrowRight') mover(1); };
     document.addEventListener('keydown', teclas);
     v.querySelector('#pd-visor-cerrar').onclick = cerrar;
+    v.querySelector('#pd-visor-borrar').onclick = () => { const i = g.borrar[idx]; cerrar(); window._pdBorrarArchivo(i); };
     v.querySelector('#pd-visor-ant')?.addEventListener('click', () => mover(-1));
     v.querySelector('#pd-visor-sig')?.addEventListener('click', () => mover(1));
     v.querySelectorAll('.pd-visor-tira button').forEach(b => b.onclick = () => { idx = Number(b.dataset.i); pintar(); });
@@ -265,7 +268,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       SYS_DOCS.forEach(doc => {
           doc.keys.forEach(k => {
               [adj[k], obj[k]].flatMap(v => (typeof v === 'string' && doc.name === 'Recibo de Pago' ? v.split(',').map(s => s.trim()) : [v])).forEach(u => {
-                  if (isFileUrl(u)) allGlobalFiles.push({ url: u, name: doc.name, type: doc.type === 'image' ? 'image' : 'application/pdf' });
+                  if (isFileUrl(u)) allGlobalFiles.push({ url: u, name: doc.name, recibo: doc.name === 'Recibo de Pago', type: doc.type === 'image' ? 'image' : 'application/pdf' });
               });
           });
       });
@@ -288,7 +291,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       fileVals.forEach((u, i) => {
           let lbl = (u.toLowerCase().includes('pozo') ? 'Especificaciones de Pozo' : (campo?.etiqueta || 'Archivo'));
           if (fileVals.length > 1) lbl += ' ' + (i + 1);
-          allGlobalFiles.push({ url: u, name: lbl });
+          allGlobalFiles.push({ url: u, name: lbl, campoId: r.campo_id });
       });
   });
 
@@ -324,13 +327,29 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       if (n.includes('identifica') || n.includes(' id')) return 'fa-id-card';
       return 'fa-file-lines';
   };
+  // "deal" trae además datos del cliente que no son columnas del proyecto: se guarda el proyecto original con el cambio
+  const guardarProyecto = async (cambios) => {
+      const fila = (getDB().Proyectos_Dinamicos || []).find(x => x.id === deal.id);
+      if (!fila) throw new Error('Proyecto no encontrado');
+      const antes = Object.fromEntries(Object.keys(cambios).map(k => [k, fila[k]]));
+      const poner = (v) => Object.assign((getDB().Proyectos_Dinamicos || []).find(x => x.id === deal.id) || {}, v);
+      try { await saveGranular('proyectos_dinamicos', [{ ...fila, ...cambios }]); } catch (e) { poner(antes); throw e; }
+      poner(cambios);
+      Object.assign(deal, cambios);
+  };
+
+  // Borrar archivos: solo Admin y CEO, y solo lo subido (los documentos que genera el sistema no)
+  const pdPuedeBorrar = window.getUserRoles(currentUser).some(r => ['admin', 'administrador', 'ceo'].includes(r));
+  const pdBorrable = (f) => pdPuedeBorrar && !!(f.campoId || f.recibo);
+  window._pdBorrarArchivo = (i) => { const f = allGlobalFiles[i]; if (f) window.deleteProjectDetailFile(deal.id, f.campoId || '', f.url); };
+  const pdBtnBorrar = (f) => (pdBorrable(f) ? `<button type="button" class="pd-borrar" onclick="window._pdBorrarArchivo(${allGlobalFiles.indexOf(f)})" title="Eliminar" aria-label="Eliminar ${pdEscD(f.name)}"><i class="fa-solid fa-trash"></i></button>` : '');
   const pdFila = (file) => {
       const isPdf = file.url.toLowerCase().includes('.pdf') || file.type === 'application/pdf';
       const safeUrl = String(file.url).replace(/"/g, '&quot;');
       const thumb = isPdf
           ? `<span class="pd-doc-ico is-pdf"><i class="fa-solid ${pdDocIcono(file.name)}"></i></span>`
           : `<span class="pd-doc-ico is-img"><img src="${safeUrl}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'fa-solid fa-image'}))"></span>`;
-      return `<a class="pd-doc" href="${safeUrl}" target="_blank" rel="noopener">${thumb}<span class="pd-doc-name">${pdEscD(file.name)}<small>${isPdf ? 'PDF' : 'Imagen'}</small></span><i class="fa-solid fa-arrow-up-right-from-square pd-doc-open"></i></a>`;
+      return `<div class="pd-doc-fila"><a class="pd-doc" href="${safeUrl}" target="_blank" rel="noopener">${thumb}<span class="pd-doc-name">${pdEscD(file.name)}<small>${isPdf ? 'PDF' : 'Imagen'}</small></span><i class="fa-solid fa-arrow-up-right-from-square pd-doc-open"></i></a>${pdBtnBorrar(file)}</div>`;
   };
   const pdUsados = new Set();
   const pdClaveHtml = pdDocsClave.map(nombre => {
@@ -346,19 +365,24 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   pdOtros.filter(f => !pdEsPdf(f)).forEach(f => {
       const titulo = String(f.name || 'Foto').replace(/\s+\d+$/, '').trim() || 'Foto';
       let g = pdGalerias.find(x => x.titulo === titulo);
-      if (!g) { g = { titulo, fotos: [] }; pdGalerias.push(g); }
+      if (!g) { g = { titulo, fotos: [], archivos: [] }; pdGalerias.push(g); }
       g.fotos.push(f.url);
+      g.archivos.push(f);
   });
+  pdGalerias.forEach(g => { g.borrar = g.archivos.map(f => (pdBorrable(f) ? allGlobalFiles.indexOf(f) : -1)); });
   window._pdGalerias = pdGalerias;
   const pdGaleriaHtml = (g, gi) => {
       const muestra = g.fotos.slice(0, 4);
       const resto = g.fotos.length - muestra.length;
-      return `<button type="button" class="pd-galeria" onclick="window._pdVerFotos(${gi}, 0)" title="Ver ${pdEscD(g.titulo)}">
+      // Con varias fotos se abre el visor para elegir cuál borrar
+      const borrar = g.archivos.length === 1 ? pdBtnBorrar(g.archivos[0])
+          : g.borrar.some(i => i >= 0) ? `<button type="button" class="pd-borrar" onclick="window._pdVerFotos(${gi}, 0)" title="Elegir foto para eliminar" aria-label="Elegir foto para eliminar"><i class="fa-solid fa-trash"></i></button>` : '';
+      return `<div class="pd-galeria-caja"><button type="button" class="pd-galeria" onclick="window._pdVerFotos(${gi}, 0)" title="Ver ${pdEscD(g.titulo)}">
         <span class="pd-galeria-mosaico n${muestra.length}">
           ${muestra.map((u, i) => `<span><img src="${String(u).replace(/"/g, '&quot;')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${(i === muestra.length - 1 && resto > 0) ? `<b>+${resto}</b>` : ''}</span>`).join('')}
         </span>
         <span class="pd-galeria-txt"><strong>${pdEscD(g.titulo)}</strong><small>${g.fotos.length} foto${g.fotos.length === 1 ? '' : 's'}</small></span>
-      </button>`;
+      </button>${borrar}</div>`;
   };
   const pdListos = pdDocsClave.length - (pdClaveHtml.match(/is-falta/g) || []).length;
   const pdDocumentosHtml = `
@@ -853,9 +877,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
           }
           const newDate = m ? `${m[3]}-${m[1]}-${m[2]}` : '';
           try {
-              const { saveGranular } = await import('../api.js');
-              deal.fecha_finalizacion = newDate ? new Date(newDate + 'T12:00:00').toISOString() : null;
-              await saveGranular('proyectos_dinamicos', [deal]);
+              await guardarProyecto({ fecha_finalizacion: newDate ? new Date(newDate + 'T12:00:00').toISOString() : null });
               
               const { showToast } = await import('../components/toast.js');
               showToast('Fecha límite actualizada', 'success');
@@ -1086,7 +1108,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
           try {
               btnSend.innerHTML = '...';
-              await saveGranular('proyectos_dinamicos', [deal]);
+              await guardarProyecto({ discusion: deal.discusion, tiene_problema: deal.tiene_problema });
               inputDisc.value = '';
               if (chatFileInput) chatFileInput.value = '';
               if (chatFilePreview) chatFilePreview.style.display = 'none';
@@ -1112,14 +1134,12 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
   if (chkIssue) {
       chkIssue.addEventListener('change', async () => {
-          deal.tiene_problema = chkIssue.checked;
           try {
-              await saveGranular('proyectos_dinamicos', [deal]);
+              await guardarProyecto({ tiene_problema: chkIssue.checked });
               showToast(chkIssue.checked ? 'Marcado como problema' : 'Problema resuelto', 'success');
           } catch(e) {
               console.error("Save issue state error:", e);
               chkIssue.checked = !chkIssue.checked;
-              deal.tiene_problema = chkIssue.checked;
               showToast('Error al actualizar estado: ' + e.message, 'error');
           }
       });
@@ -2507,33 +2527,42 @@ window.deleteProjectDetailFile = async function(projectId, campoId, urlToDelete)
         const dbLocal = getDB() || {};
         const campo = (dbLocal.Admin_Campos_Formulario || []).find(c => String(c.id) === String(campoId));
         const proy = (dbLocal.Proyectos_Dinamicos || []).find(x => String(x.id) === String(projectId));
-        if (proy?.cliente_id && esCampoRecibo(campo?.etiqueta)) {
+        if (proy?.cliente_id && (!campoId || esCampoRecibo(campo?.etiqueta))) { // sin campo: recibo de la ficha del cliente
             await borrarRecibo(dbLocal, proy.cliente_id, urlToDelete);
             showToast('Recibo eliminado', 'success');
             renderDetail(projectId);
             return;
         }
-        const resp = (dbLocal.Respuestas_Dinamicas || []).find(r => r.proyecto_id === projectId && String(r.campo_id) === String(campoId));
-        if (!resp || !resp.valor) return;
+        // El valor puede ser una lista separada por comas o un JSON con varios archivos
+        const leer = (v) => {
+            const t = String(v || '').trim();
+            if (t.startsWith('[')) { try { const a = JSON.parse(t); if (Array.isArray(a)) return { json: true, items: a }; } catch (e) {} }
+            return { json: false, items: t.split(',').map(x => x.trim()).filter(Boolean) };
+        };
+        const urlDe = (x) => (x && typeof x === 'object' ? x.url : x);
+        const resp = (dbLocal.Respuestas_Dinamicas || []).find(r => String(r.proyecto_id) === String(projectId) && String(r.campo_id) === String(campoId) && leer(r.valor).items.some(x => urlDe(x) === urlToDelete));
+        if (!resp) { showToast('Ese archivo ya no está en el proyecto', 'info'); renderDetail(projectId); return; }
 
-        let existingVals = resp.valor.split(',').map(s=>s.trim()).filter(s=>s);
-        const newVals = existingVals.filter(url => url !== urlToDelete);
-        const finalUrlStr = newVals.join(',');
-
-        if (finalUrlStr === '') {
-            if (deleteRecord) await deleteRecord('respuestas_dinamicas', resp.id);
-            const idx = dbLocal.Respuestas_Dinamicas.findIndex(r => r.proyecto_id === projectId && String(r.campo_id) === String(campoId));
-            if (idx > -1) dbLocal.Respuestas_Dinamicas.splice(idx, 1);
+        const { json, items } = leer(resp.valor);
+        const quedan = items.filter(x => urlDe(x) !== urlToDelete);
+        if (!quedan.length) {
+            await deleteRecord('respuestas_dinamicas', resp.id);
+            window.__rsLastLocalWrite = Date.now(); // que la sincronización de fondo no traiga la versión anterior
+            const base = getDB();
+            base.Respuestas_Dinamicas = (base.Respuestas_Dinamicas || []).filter(r => String(r.id) !== String(resp.id));
         } else {
-            resp.valor = finalUrlStr;
-            if (saveGranular) await saveGranular('respuestas_dinamicas', [resp]);
+            const antes = resp.valor;
+            const poner = (v) => (getDB().Respuestas_Dinamicas || []).forEach(r => { if (String(r.id) === String(resp.id)) r.valor = v; });
+            const valor = json ? JSON.stringify(quedan) : quedan.join(',');
+            try { await saveGranular('respuestas_dinamicas', [{ ...resp, valor }], { borrando: true }); } catch (e) { poner(antes); throw e; }
+            poner(valor);
         }
 
         showToast('Archivo eliminado', 'success');
         renderDetail(projectId);
     } catch (e) {
         console.error(e);
-        alert('Error al eliminar el archivo: ' + e.message);
+        showToast('No se pudo eliminar: ' + e.message, 'error');
     }
 };
 

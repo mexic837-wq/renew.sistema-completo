@@ -775,7 +775,8 @@ function checkAndTriggerWhatsAppNotifs(table, records, db) {
     }
 }
 
-export async function saveGranular(table, records) {
+// borrando: al quitar un archivo, los que quedan no se registran otra vez como recibos
+export async function saveGranular(table, records, { borrando = false } = {}) {
   // Marca de escritura local: la sincronización de fondo no debe pisar lo que se está guardando
   window.__rsLastLocalWrite = Date.now();
   // ── STRIP VIRTUAL FIELDS (CLIENT-SIDE) ──
@@ -891,7 +892,7 @@ export async function saveGranular(table, records) {
     window.__rsLastLocalWrite = Date.now(); // el guardado terminó: la sync que ya iba en camino trae datos viejos
 
     // ── SIDE EFFECT: Sync Receipt Uploads to Client Profile ──
-    if (table === 'respuestas_dinamicas' && records.length > 0) {
+    if (table === 'respuestas_dinamicas' && records.length > 0 && !borrando) {
       for (const rec of records) {
         // 'Recibo privado' marca un recibo ajeno que esta persona no puede ver: no es un archivo
         const r = typeof rec.valor === 'string' && rec.valor.includes('Recibo privado')
