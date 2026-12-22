@@ -3775,14 +3775,16 @@ const handlerFormularioExterno = async (req, res) => {
         }
 
         // 2. Subir Foto del ID si viene en Base64
-        let idPhotoUrl = payload.id_photo_url || null;
+        // generar-pdf y generar-orden ya suben la foto y mandan el enlace en lugar de la imagen
+        const enlaceFoto = (v) => (typeof v === 'string' && /^(https?:\/\/|\/api\/storage-proxy\/)/.test(v) ? v : null);
+        let idPhotoUrl = payload.id_photo_url || enlaceFoto(comp.fotoIdUrl) || enlaceFoto(comp.fotoId);
         if (!idPhotoUrl && comp.fotoId && typeof comp.fotoId === 'string' && comp.fotoId.startsWith('data:image')) {
             idPhotoUrl = await uploadBase64ToSupabase(comp.fotoId, isCredit ? 'creditos_ids' : 'ordenes_ids');
             console.log(`[WEBHOOK-SYNC] Foto de ID subida a: ${idPhotoUrl}`);
         }
 
         // 3. Subir Foto del ID del Co-Aplicante si viene en Base64
-        let coIdPhotoUrl = null;
+        let coIdPhotoUrl = enlaceFoto(coApp.fotoIdUrl) || enlaceFoto(coApp.fotoId);
         if (coApp.fotoId && typeof coApp.fotoId === 'string' && coApp.fotoId.startsWith('data:image')) {
             coIdPhotoUrl = await uploadBase64ToSupabase(coApp.fotoId, 'creditos_ids');
         }
