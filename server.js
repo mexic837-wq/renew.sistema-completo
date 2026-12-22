@@ -1832,10 +1832,32 @@ function conAsignacion(cli, nuevo, usuario) {
     }] };
 }
 
-// Aviso por el flujo n8n de notificaciones generales, que además lo copia al grupo de administración
+// Aviso por el flujo n8n de notificaciones generales: a la persona, con copia al grupo de
+// administración. Sin persona (o sin teléfono válido) va solo al grupo.
+async function avisarPorCliente(cli, rep, mensaje) {
+    const telefono = _whatsappNumero(rep?.telefono), directo = telefono.length >= 11;
+    try {
+        const r = await fetch(SERV_N8N_NOTIF, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                event: 'notificacion_general', destinatario_nombre: rep ? nombreUsr(rep) : 'Administración',
+                destinatario_telefono: directo ? telefono : '', mensaje_directo: mensaje,
+                mensaje_admin: directo ? `[Notificación para ${nombreUsr(rep)}] ${mensaje}` : mensaje,
+                link: `${PUBLIC_BASE_URL}/index.html?deepCliente=${encodeURIComponent(cli.id)}`,
+                timestamp: new Date().toISOString(), is_admin_only: !directo,
+            }),
+            signal: AbortSignal.timeout(20000),
+        });
+        if (!r.ok) throw new Error(`n8n respondió ${r.status}`);
+        return { enviado: true };
+    } catch (e) {
+        console.error('[AVISO CLIENTE] no enviado:', e.message);
+        return { enviado: false, motivo: 'el servicio de WhatsApp no respondió' };
+    }
+}
+
 async function avisarAsignacion(cli, rep, usuario) {
-    const telefono = _whatsappNumero(rep.telefono);
-    if (telefono.length < 11) return { enviado: false, motivo: 'no tiene un teléfono válido en su perfil' };
+    if (_whatsappNumero(rep.telefono).length < 11) return { enviado: false, motivo: 'no tiene un teléfono válido en su perfil' };
     const declinado = cli.macro_estado === 'Declinado';
     const mensaje = [
         declinado ? '👤 *Te asignaron un cliente declinado*' : '👤 *Te asignaron un nuevo cliente*',
@@ -1849,24 +1871,44 @@ async function avisarAsignacion(cli, rep, usuario) {
         '',
         'Abre su ficha aquí:',
     ].filter(l => l !== null).join('\n');
-    try {
-        const r = await fetch(SERV_N8N_NOTIF, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                event: 'notificacion_general', destinatario_nombre: nombreUsr(rep), destinatario_telefono: telefono,
-                mensaje_directo: mensaje, mensaje_admin: `[Notificación para ${nombreUsr(rep)}] ${mensaje}`,
-                link: `${PUBLIC_BASE_URL}/index.html?deepCliente=${encodeURIComponent(cli.id)}`,
-                timestamp: new Date().toISOString(), is_admin_only: false,
-            }),
-            signal: AbortSignal.timeout(20000),
-        });
-        if (!r.ok) throw new Error(`n8n respondió ${r.status}`);
-        return { enviado: true };
-    } catch (e) {
-        console.error('[ASIGNACION] aviso no enviado:', e.message);
-        return { enviado: false, motivo: 'el servicio de WhatsApp no respondió' };
-    }
+    return avisarPorCliente(cli, rep, mensaje);
 }
+
+// Un cliente declinado vuelve a Prospecto: se avisa a su representante y al grupo de administración
+app.post('/api/clientes/:id/revertir-prospecto', requiereSesion(), async (req, res) => {
+    try {
+        const { data: cli, error } = await supabase.from('clientes_maestro').select(`${SERV_CAMPOS_CLIENTE}, motivo_declinado`).eq('id', req.params.id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
+        // Solo el primero que lo cambia manda el aviso (doble clic, dos personas a la vez)
+        const { data: hecho, error: eU } = await supabase.from('clientes_maestro').update({ macro_estado: 'Prospecto', motivo_declinado: null })
+            .eq('id', cli.id).eq('macro_estado', 'Declinado').select('id');
+        if (eU) throw new Error(eU.message);
+        if (!hecho?.length) return res.status(409).json({ error: 'Este cliente ya no está declinado' });
+
+        const ids = idsVendedor(cli);
+        const reps = ids.length ? ((await supabase.from('usuarios').select('id, nombre, apellido, telefono, is_suspended').in('id', ids)).data || []).filter(u => !u.is_suspended) : [];
+        const mensaje = [
+            '🔄 *Un cliente declinado volvió a Prospecto*',
+            '',
+            `*Cliente:* ${cli.nombre || 'Sin nombre'}`,
+            cli.telefono ? `*Teléfono:* ${cli.telefono}` : null,
+            cli.direccion ? `*Dirección:* ${cli.direccion}` : null,
+            cli.departamento ? `*Unidad:* ${cli.departamento}` : null,
+            cli.motivo_declinado ? `*Había declinado por:* ${cli.motivo_declinado}` : null,
+            `*Representante:* ${reps.map(nombreUsr).join(', ') || cli.vendedor_asignado_nombre || 'Sin asignar'}`,
+            `*Lo pasó a Prospecto:* ${nombreUsr(req.usuario)}`,
+            '',
+            'Abre su ficha aquí:',
+        ].filter(l => l !== null).join('\n');
+        const conTelefono = reps.filter(r => _whatsappNumero(r.telefono).length >= 11);
+        const avisos = await Promise.all((conTelefono.length ? conTelefono : [null]).map(r => avisarPorCliente(cli, r, mensaje)));
+        res.json({ success: true, aviso: { enviado: avisos.every(a => a.enviado), representante: conTelefono.length > 0 } });
+    } catch (e) {
+        console.error('[REVERTIR PROSPECTO]', e.message);
+        res.status(500).json({ error: 'No se pudo pasar a Prospecto. Intenta de nuevo.' });
+    }
+});
 
 app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async (req, res) => {
     try {

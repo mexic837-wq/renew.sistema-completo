@@ -8686,6 +8686,9 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
           reactivateBtn.textContent = 'Actualizando...';
           reactivateBtn.disabled = true;
           try {
+              // Avisa por WhatsApp al representante y al grupo; 409 = ya no estaba declinado
+              const r = await fetch(`/api/clientes/${encodeURIComponent(cli.id)}/revertir-prospecto`, { method: 'POST' });
+              if (!r.ok && r.status !== 409) throw new Error(`HTTP ${r.status}`);
               cli.macro_estado = 'Prospecto';
               cli.estado = 'Lead';
               cli.departamento = '';

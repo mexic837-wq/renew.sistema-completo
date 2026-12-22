@@ -1435,12 +1435,18 @@ function _showProspectoModal(client, user, db) {
       if (result.isConfirmed) {
         modal.remove();
         try {
-          const { updateClientMaestro } = await import('../api.js');
-          await updateClientMaestro(client.id, { 
-            macro_estado: 'Prospecto', 
-            motivo_declinado: null 
-          });
-          import('../components/toast.js').then(m => m.showToast('Revertido con éxito', 'success'));
+          // El servidor lo cambia y avisa por WhatsApp al representante y al grupo de administración
+          const r = await fetch(`/api/clientes/${encodeURIComponent(client.id)}/revertir-prospecto`, { method: 'POST' });
+          const out = await r.json().catch(() => ({}));
+          if (!r.ok && r.status !== 409) throw new Error(out.error || `HTTP ${r.status}`);
+          const local = (getDB().Clientes_Maestro || []).find(c => String(c.id) === String(client.id));
+          [client, local].forEach(c => { if (c) { c.macro_estado = 'Prospecto'; c.motivo_declinado = null; } });
+          window.__rsLastLocalWrite = Date.now();
+          const [msg, tipo] = !r.ok ? ['Este cliente ya estaba en Prospecto', 'info']
+            : !out.aviso?.enviado ? ['Pasó a Prospecto, pero no se pudo enviar el aviso por WhatsApp', 'warning']
+            : out.aviso.representante ? ['Pasó a Prospecto. Se avisó al representante y a administración', 'success']
+            : ['Pasó a Prospecto. Se avisó solo a administración: no hay representante con teléfono válido', 'warning'];
+          import('../components/toast.js').then(m => m.showToast(msg, tipo));
           // Reload view
           const container = document.getElementById('lista-clientes-movil');
           if (container) {
