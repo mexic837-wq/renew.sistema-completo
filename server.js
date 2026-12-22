@@ -2905,7 +2905,9 @@ const FIRMA_TIPOS = {
     orden_trabajo: { titulo: 'Orden de Trabajo', endpoint: '/api/generar-orden' },
     confirmacion_instalacion: { titulo: 'Confirmación de Instalación', endpoint: '/api/generar-confirmacion-instalacion' },
 };
-const FIRMA_DIAS_VIGENCIA = 7;
+const FIRMA_DIAS_VIGENCIA = 7; // documentos que manda el agente de WhatsApp
+const FIRMA_HORAS_ENLACE = 2; // confirmación enviada desde la app, y copia firmada de cualquiera
+const firmaVence = () => new Date(Date.now() + FIRMA_HORAS_ENLACE * 36e5).toISOString();
 
 function agenteAutorizado(req) {
     const token = process.env.AGENTE_TOKEN;
@@ -2970,7 +2972,8 @@ async function firmaN8n(payload) {
 }
 const firmaUrl = (token) => `${PUBLIC_BASE_URL}/firmar.html?t=${token}`;
 const firmaEnviarCliente = (s) => firmaN8n({
-    evento: 'enviar_cliente', documento: FIRMA_TIPOS[s.tipo].titulo, url: firmaUrl(s.token), dias_vigencia: FIRMA_DIAS_VIGENCIA,
+    evento: 'enviar_cliente', documento: FIRMA_TIPOS[s.tipo].titulo, url: firmaUrl(s.token), 
+    vigencia: `${FIRMA_HORAS_ENLACE} horas`, dias_vigencia: 'menos de 1',
     cliente: { nombre: s.cliente_nombre || '', whatsapp: _whatsappNumero(s.datos.telefono) },
 });
 
@@ -3015,7 +3018,7 @@ app.post('/api/firmas-cliente', requiereSesion(), async (req, res) => {
             token: crypto.randomBytes(24).toString('hex'), tipo: 'confirmacion_instalacion',
             proyecto_id: datos.proyectoId || null, cliente_id: clienteId, cliente_nombre: _txt(datos.comprador),
             datos, preview_url, estado: 'pendiente', creado_por: String(req.usuario.id),
-            expira_en: new Date(Date.now() + FIRMA_DIAS_VIGENCIA * 864e5).toISOString(),
+            expira_en: firmaVence(),
         };
         const { error } = await supabase.from('solicitudes_firma').insert(s);
         if (error) throw new Error(/solicitudes_firma/.test(error.message) ? 'Falta crear la tabla solicitudes_firma en Supabase' : error.message);
@@ -3030,7 +3033,16 @@ app.post('/api/firmas-cliente/:token/reenviar', requiereSesion(), async (req, re
     const s = await leerSolicitud(req.params.token);
     if (!s || s.datos?._origen !== 'app') return res.status(404).json({ error: 'No se encontró la solicitud' });
     if (s.estado !== 'pendiente') return res.status(409).json({ error: 'Este documento ya fue firmado' });
-    if (s.expira_en && new Date(s.expira_en) < new Date()) return res.status(410).json({ error: 'El enlace venció. Envía la confirmación de nuevo.' });
+    // Reenviar da otras 2 horas, también si ya venció. Un enlace reemplazado por otro más nuevo no se revive.
+    if (s.proyecto_id) {
+        const { data: ult, error: uErr } = await supabase.from('solicitudes_firma').select('token').eq('proyecto_id', s.proyecto_id)
+            .eq('tipo', s.tipo).order('created_at', { ascending: false }).limit(1);
+        if (uErr) return res.status(500).json({ error: 'No se pudo reenviar. Intenta de nuevo.' });
+        if (ult?.[0] && ult[0].token !== s.token) return res.status(410).json({ error: 'Ya hay un enlace más nuevo. Recarga la página.' });
+    }
+    const { data: renovada, error } = await supabase.from('solicitudes_firma').update({ expira_en: firmaVence() })
+        .eq('token', s.token).eq('estado', 'pendiente').select('token');
+    if (error || !renovada?.length) return res.status(409).json({ error: 'No se pudo reenviar. Recarga la página.' });
     res.json({ success: true, url: firmaUrl(s.token), enviado: await firmaEnviarCliente(s) });
 });
 
@@ -3112,12 +3124,11 @@ app.get('/api/firmas/:token', async (req, res) => {
 });
 
 // Archivo que puede ver el cliente con su enlace: el borrador mientras está vigente, o su copia
-// firmada durante 30 días. La dirección real del archivo nunca se le entrega.
-const FIRMA_DIAS_COPIA = 30;
+// firmada durante 2 horas. La dirección real del archivo nunca se le entrega.
 function documentoFirma(s) {
     const ahora = Date.now();
     if (s.estado === 'pendiente') return s.expira_en && new Date(s.expira_en) < ahora ? null : s.preview_url;
-    if (s.estado === 'firmado') return ahora - new Date(s.firmado_en) > FIRMA_DIAS_COPIA * 864e5 ? null : s.pdf_url;
+    if (s.estado === 'firmado') return ahora - new Date(s.firmado_en) > FIRMA_HORAS_ENLACE * 36e5 ? null : s.pdf_url;
     return null;
 }
 app.get('/api/firmas/:token/documento', async (req, res) => {

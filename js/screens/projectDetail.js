@@ -2149,7 +2149,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
   `;
 
   const cajaFirma = document.getElementById('pd-firma-estado');
-  if (cajaFirma) import('../firma-cliente.js?v=2').then(m => m.pintarEstadoFirma(deal.id, cajaFirma)).catch(e => console.warn('[FIRMA]', e));
+  if (cajaFirma) import('../firma-cliente.js?v=3').then(m => m.pintarEstadoFirma(deal.id, cajaFirma)).catch(e => console.warn('[FIRMA]', e));
 
   if (!isLocked) {
     const user = getCurrentUser();

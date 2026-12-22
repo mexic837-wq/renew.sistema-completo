@@ -72,7 +72,7 @@
             },
             {
               "name": "text",
-              "value": "=Hola {{ ($('Webhook').item.json.body.cliente.nombre || '').split(' ')[0] }} 👋, te escribimos de *Renew Water*.\n\nTu *{{ $('Webhook').item.json.body.documento }}* está lista. Revísala y fírmala desde tu teléfono aquí:\n{{ $('Webhook').item.json.body.url }}\n\nEl enlace es personal y vence en {{ $('Webhook').item.json.body.dias_vigencia }} días."
+              "value": "=Hola {{ ($('Webhook').item.json.body.cliente.nombre || '').split(' ')[0] }} 👋, te escribimos de *Renew Water*.\n\nTu *{{ $('Webhook').item.json.body.documento }}* está lista. Revísala y fírmala desde tu teléfono aquí:\n{{ $('Webhook').item.json.body.url }}\n\nEl enlace es personal y vence en {{ $('Webhook').item.json.body.vigencia }}."
             }
           ]
         },

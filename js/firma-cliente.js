@@ -53,7 +53,7 @@ export async function pintarEstadoFirma(proyectoId, caja) {
   const INFO = {
     pendiente: ['#f59e0b', 'fa-clock', 'Esperando la firma del cliente', `Enviada ${fecha(s.enviado_en)} al ${s.telefono}`],
     procesando: ['#0ea5e9', 'fa-spinner', 'El cliente está firmando', 'Vuelve a abrir el proyecto en un momento'],
-    vencida: ['#ef4444', 'fa-triangle-exclamation', 'El enlace venció sin firmarse', 'Envía la confirmación de nuevo'],
+    vencida: ['#ef4444', 'fa-triangle-exclamation', 'El enlace venció sin firmarse', 'Los enlaces duran 2 horas. Reenvíalo para darle otras 2.'],
     firmado: ['#22c55e', 'fa-circle-check', 'Firmada por el cliente', fecha(s.firmado_en)],
   }[s.estado];
   if (!INFO) return;
@@ -62,7 +62,8 @@ export async function pintarEstadoFirma(proyectoId, caja) {
     <div style="border:1px solid ${INFO[0]}55;background:${INFO[0]}12;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
       <i class="fa-solid ${INFO[1]}" style="color:${INFO[0]};font-size:1.1rem;"></i>
       <div style="flex:1;min-width:170px;"><strong style="display:block;font-size:.85rem;color:var(--text-primary);">${esc(INFO[2])}</strong><small style="color:var(--text-secondary);">${esc(INFO[3])}</small></div>
-      ${s.estado === 'pendiente' ? `<button type="button" data-f="reenviar" style="${btn}"><i class="fa-brands fa-whatsapp"></i> Reenviar</button><button type="button" data-f="copiar" style="${btn}"><i class="fa-solid fa-link"></i> Copiar enlace</button>` : ''}
+      ${['pendiente', 'vencida'].includes(s.estado) ? `<button type="button" data-f="reenviar" style="${btn}"><i class="fa-brands fa-whatsapp"></i> Reenviar</button>` : ''}
+      ${s.estado === 'pendiente' ? `<button type="button" data-f="copiar" style="${btn}"><i class="fa-solid fa-link"></i> Copiar enlace</button>` : ''}
       ${s.estado === 'firmado' && s.pdf_url ? `<a href="${esc(s.pdf_url)}" target="_blank" rel="noopener" style="${btn}text-decoration:none;"><i class="fa-solid fa-file-pdf"></i> Ver PDF</a>` : ''}
     </div>`;
   caja.querySelector('[data-f="copiar"]')?.addEventListener('click', () => copiar(s.url));
@@ -75,6 +76,7 @@ export async function pintarEstadoFirma(proyectoId, caja) {
       if (!r.ok) throw new Error(out.error || `HTTP ${r.status}`);
       if (out.enviado) showToast('Enlace reenviado al WhatsApp del cliente', 'success');
       else await mostrarEnlaceFirma(out.url);
+      return pintarEstadoFirma(proyectoId, caja);
     } catch (err) { showToast('No se pudo reenviar: ' + err.message, 'error'); }
     b.disabled = false;
   });
