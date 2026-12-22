@@ -3051,6 +3051,76 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
     }
 });
 
+// ── Plantilla de Pozo: letra grande y en negrita ──
+// Se dibuja directo sobre el molde. Cada dato empieza a 15 pt; si no cabe en su espacio se
+// reduce o pasa a dos líneas, y la nota se acomoda en los 4 renglones del recuadro.
+const POZO_LETRA = 15;
+const POZO_HASTA_X = { medidas: 556, olor: 556, ph: 556, sulfuro: 219 }; // espacio libre a la derecha de la línea
+const POZO_RENGLONES_NOTA = [225.5, 203, 180.5, 157.5]; // altura de cada renglón del recuadro de Nota
+async function generarPozoPDF(moldePath, datos) {
+    const pdfDoc = await PDFDocument.load(fs.readFileSync(moldePath));
+    const form = pdfDoc.getForm();
+    const page = pdfDoc.getPages()[0];
+    const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const color = rgb(0.05, 0.05, 0.05);
+    const permitidos = new Set(font.getCharacterSet());
+    const limpiar = (v) => [...String(v ?? '').normalize('NFC')].map(c => /\s/.test(c) ? (c === '\n' ? c : ' ') : (permitidos.has(c.codePointAt(0)) ? c : '')).join('').trim();
+    const ancho = (t, size) => font.widthOfTextAtSize(t, size);
+    const partir = (texto, size, max) => {
+        const lineas = [];
+        for (const parrafo of texto.split('\n')) {
+            let act = '';
+            for (let palabra of parrafo.split(/ +/).filter(Boolean)) {
+                const junto = act ? `${act} ${palabra}` : palabra;
+                if (ancho(junto, size) <= max) { act = junto; continue; }
+                if (act) lineas.push(act);
+                while (ancho(palabra, size) > max && palabra.length > 1) { // palabra más larga que el espacio
+                    let n = palabra.length - 1;
+                    while (n > 1 && ancho(palabra.slice(0, n), size) > max) n--;
+                    lineas.push(palabra.slice(0, n));
+                    palabra = palabra.slice(n);
+                }
+                act = palabra;
+            }
+            if (act) lineas.push(act);
+        }
+        return lineas;
+    };
+
+    const campos = form.getFields().map(f => ({ name: f.getName(), r: f.acroField.getWidgets()[0].getRectangle() }));
+    form.flatten(); // los campos vacíos se quitan; el texto se dibuja abajo
+    for (const { name, r } of campos) {
+        const texto = limpiar(datos[name]);
+        if (!texto) continue;
+        if (name === 'nota') {
+            const x = r.x + 5, max = r.width - 10;
+            let size = 14, lineas = partir(texto, size, max);
+            while (lineas.length > POZO_RENGLONES_NOTA.length && size > 10) lineas = partir(texto, size -= 0.5, max);
+            if (lineas.length <= POZO_RENGLONES_NOTA.length) {
+                lineas.forEach((l, i) => page.drawText(l, { x, y: POZO_RENGLONES_NOTA[i], size, font, color }));
+            } else { // nota muy larga: ocupa todo el recuadro sin seguir los renglones
+                while (lineas.length * size * 1.15 > r.height - 4 && size > 5) lineas = partir(texto, size -= 0.25, max);
+                lineas.forEach((l, i) => page.drawText(l, { x, y: r.y + r.height - 2 - size - i * size * 1.15, size, font, color }));
+            }
+            continue;
+        }
+        const x = r.x + 2, y = r.y + 3.5;
+        const max = (POZO_HASTA_X[name] || r.x + r.width) - x;
+        const linea = texto.replace(/\n+/g, ' ');
+        let size = POZO_LETRA, lineas = [linea];
+        while (ancho(linea, size) > max && size > 10) size -= 0.5;
+        if (ancho(linea, size) > max) {
+            size = 10.5;
+            lineas = partir(linea, size, max);
+            // Se reduce sin cortar palabras, hasta 6 pt
+            const cabe = () => lineas.length <= 2 && linea.split(/ +/).every(p => ancho(p, size) <= max);
+            while (!cabe() && size > 6) lineas = partir(linea, size -= 0.25, max);
+        }
+        lineas.forEach((l, i) => page.drawText(l, { x, y: y + (lineas.length - 1 - i) * size * 1.05, size, font, color }));
+    }
+    return pdfDoc.save();
+}
+
 // Sube un PDF a Supabase (3 intentos); si no se puede, lo guarda en /uploads de este servidor.
 // Devuelve un enlace público, o null si fallaron los dos.
 async function guardarPdfSeguro(carpeta, prefijo, pdfBytes) {
@@ -3089,7 +3159,7 @@ app.post('/api/generar-plantilla-pozo', async (req, res) => {
         }
 
         console.log('[PDF] Generando plantilla pozo con molde:', moldePath);
-        const pdfBytes = await generarPDF(moldePath, d);
+        const pdfBytes = await generarPozoPDF(moldePath, d);
 
         // El enlace no debe faltar nunca en el aviso: reintenta y, si no, guarda en este servidor
         const finalUrl = await guardarPdfSeguro('plantillas_pozo', 'plantilla_pozo', pdfBytes);
