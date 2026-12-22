@@ -1447,6 +1447,7 @@ app.post('/api/servicios', requiereSesion(), async (req, res) => {
                 id: `cli_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 nombre, telefono, direccion, email: '', empresa: '',
                 estado: 'Cliente', macro_estado: 'Clientes',
+                zip: zipDeCliente({ direccion }) || null,
                 fecha: ahoraCli.slice(0, 10), fecha_inicio: ahoraCli,
                 departamento: datos.unidad, departamentos_activos: [datos.unidad],
                 origen_tipo: 'servicio_manual', origen_id: String(req.usuario.id), origen_nombre: nombreUsr(req.usuario),
@@ -1876,7 +1877,7 @@ app.post('/api/db', requiereSesion(), async (req, res) => {
                     email: item.email || null, 
                     telefono: item.telefono || null,
                     direccion: item.direccion || null, 
-                    zip: item.zip || null, 
+                    zip: zipDeCliente(item) || item.zip || null, 
                     state_id: item.state_id || null, 
                     dob: item.dob || null,
                     empresa: item.empresa || null, 
@@ -2205,6 +2206,14 @@ function marcarFechaDeclinado(table, rec, prev) {
     return { ...rec, adjuntos_oficina: { ...adjPrev, ...adjIn, fecha_declinado: new Date().toISOString() } };
 }
 
+// ── ZIP automático: de la dirección; si no lo trae, el ya guardado o el de la Orden de Trabajo ──
+function zipDeCliente(c) {
+    const cinco = (v) => (String(v || '').match(/^\s*(\d{5})(-\d{4})?\s*$/) || [])[1];
+    // Solo el número de 5 cifras al final de la dirección (nunca el número de la casa)
+    const enDireccion = (String(c?.direccion || '').trim().match(/(?<=\s|,)(\d{5})(?:-\d{4})?(?=[\s,.]*(?:USA|US|United States|FL|Florida)?[\s,.]*$)/i) || [])[1];
+    return enDireccion || cinco(c?.zip) || cinco(c?.adjuntos_oficina?.orden_trabajo_datos?.comprador?.zipCode) || '';
+}
+
 async function preservarDocsServidor(table, records) {
     if (!['clientes_maestro', 'proyectos_dinamicos'].includes(table) || !Array.isArray(records) || !records.length) return records;
     const ids = [...new Set(records.map(r => r && r.id).filter(Boolean))];
@@ -2276,7 +2285,12 @@ app.post('/api/upsert', requiereSesion(), async (req, res) => {
             sanitizedRecords = records.map(({ 
                 creador_id, responsable_id, id_photo, is_locked, 
                 foto_id, lat, lng, motivo_declinacion, ...rest 
-            }) => (motivo_declinacion && !rest.motivo_declinado ? { ...rest, motivo_declinado: motivo_declinacion } : rest));
+            }) => (motivo_declinacion && !rest.motivo_declinado ? { ...rest, motivo_declinado: motivo_declinacion } : rest))
+              .map((r) => {
+                  // Solo si el registro ya trae la columna (o va solo), para no vaciar el zip de otros en el mismo lote
+                  const zip = ('zip' in r || records.length === 1) && zipDeCliente(r);
+                  return zip ? { ...r, zip } : r;
+              });
         } else if (table === 'usuarios') {
             // Map ONLY the columns that exist in Supabase's 'usuarios' table
             sanitizedRecords = records.map(u => ({
@@ -3522,7 +3536,8 @@ app.post('/api/generar-orden', async (req, res) => {
                         
                         const { error: uErr } = await supabase.from('clientes_maestro')
                             .update({ 
-                                adjuntos_oficina: adjuntos
+                                adjuntos_oficina: adjuntos,
+                                ...(zipDeCliente({ adjuntos_oficina: adjuntos }) && { zip: zipDeCliente({ adjuntos_oficina: adjuntos }) })
                             })
                             .eq('id', cliId);
                         
@@ -3928,7 +3943,7 @@ const handlerFormularioExterno = async (req, res) => {
                 telefono: telefono,
                 email: email,
                 direccion: direccionCompleta,
-                zip: zip,
+                zip: zipDeCliente({ direccion: direccionCompleta, zip }) || zip,
                 state_id: stateId,
                 dob: dob,
                 empresa: '',

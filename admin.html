@@ -2382,8 +2382,12 @@
                             <div>
                                 <label class="block text-[10px] text-gray-400 font-semibold mb-1 uppercase tracking-wider">Foto ID / Licencia</label>
                                 <div id="det-cli-id-photo-wrp" class="mt-1">
-                                    <button id="btn-view-cli-id-photo" class="hidden items-center gap-2 px-3 py-1.5 bg-tealAccent/10 text-tealAccent text-[10px] font-bold uppercase rounded-lg border border-tealAccent/20 hover:bg-tealAccent/20 transition-all">
-                                        <i class="fa-solid fa-image"></i> Ver Documento
+                                    <button type="button" id="btn-view-cli-id-photo" class="hidden flex-col items-start gap-1.5 group" title="Ver documento">
+                                        <span class="flex items-center justify-center w-36 h-24 overflow-hidden rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-black/20 group-hover:border-tealAccent transition-all">
+                                            <img id="img-cli-id-photo" alt="" class="w-full h-full object-cover">
+                                            <i id="ico-cli-id-photo" class="fa-solid fa-file-pdf text-2xl text-tealAccent hidden"></i>
+                                        </span>
+                                        <span class="text-tealAccent text-[10px] font-bold uppercase">Ver ID</span>
                                     </button>
                                     <span id="det-cli-id-no-photo" class="text-[10px] text-gray-400 italic">No cargada</span>
                                 </div>
@@ -2391,8 +2395,12 @@
                             <div>
                                 <label class="block text-[10px] text-gray-400 font-semibold mb-1 uppercase tracking-wider">ID Co-Aplicante</label>
                                 <div id="det-cli-co-id-photo-wrp" class="mt-1">
-                                    <button id="btn-view-cli-co-id-photo" class="hidden items-center gap-2 px-3 py-1.5 bg-tealAccent/10 text-tealAccent text-[10px] font-bold uppercase rounded-lg border border-tealAccent/20 hover:bg-tealAccent/20 transition-all">
-                                        <i class="fa-solid fa-image"></i> Ver Documento
+                                    <button type="button" id="btn-view-cli-co-id-photo" class="hidden flex-col items-start gap-1.5 group" title="Ver documento">
+                                        <span class="flex items-center justify-center w-36 h-24 overflow-hidden rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-black/20 group-hover:border-tealAccent transition-all">
+                                            <img id="img-cli-co-id-photo" alt="" class="w-full h-full object-cover">
+                                            <i id="ico-cli-co-id-photo" class="fa-solid fa-file-pdf text-2xl text-tealAccent hidden"></i>
+                                        </span>
+                                        <span class="text-tealAccent text-[10px] font-bold uppercase">Ver ID</span>
                                     </button>
                                     <span id="det-cli-co-id-no-photo" class="text-[10px] text-gray-400 italic">No cargada</span>
                                 </div>
@@ -3370,7 +3378,7 @@
     </div>
 
     <!-- Module script -->
-    <script type="module" src="./js/admin-app.js?v=70"></script>
+    <script type="module" src="./js/admin-app.js?v=71"></script>
 
     <!-- Zadarma WebRTC -->
     <script src="https://my.zadarma.com/webphoneWebRTCWidget/v9/js/loader-phone-lib.js?sub_v=1"></script>

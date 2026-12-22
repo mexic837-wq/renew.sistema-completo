@@ -9356,6 +9356,29 @@ function openFilePreview(campoId, label, directData) {
 
 // Expose globally for onclick attributes in dynamic HTML
 window.openFilePreview = openFilePreview;
+
+// Miniatura del ID en la ficha del cliente (icono si es PDF)
+function pintarMiniaturaId(prefijo, url) {
+    const img = document.getElementById(`img-cli-${prefijo}id-photo`);
+    const ico = document.getElementById(`ico-cli-${prefijo}id-photo`);
+    if (!img || !ico) return;
+    const esPdf = /\.pdf($|\?)/i.test(url || '') || String(url || '').startsWith('data:application/pdf');
+    const sinVista = () => { img.classList.add('hidden'); ico.classList.remove('hidden'); };
+    img.classList.remove('hidden');
+    ico.classList.add('hidden');
+    img.onerror = url && !esPdf ? sinVista : null;
+    if (url && !esPdf) img.src = url;
+    else { img.removeAttribute('src'); if (url) sinVista(); }
+}
+
+// "State ID / ZIP": el zip sale de la dirección; si no lo trae, del guardado o de la Orden de Trabajo
+function textoStateZip(cli) {
+    const cinco = (v) => (String(v || '').match(/^\s*(\d{5})(-\d{4})?\s*$/) || [])[1];
+    const enDireccion = (String(cli.direccion || '').trim().match(/(?<=\s|,)(\d{5})(?:-\d{4})?(?=[\s,.]*(?:USA|US|United States|FL|Florida)?[\s,.]*$)/i) || [])[1];
+    const zip = enDireccion || cinco(cli.zip) || cinco(cli.adjuntos_oficina?.orden_trabajo_datos?.comprador?.zipCode) || '';
+    const estado = cli.state_id && cli.state_id !== '-' ? String(cli.state_id) : '';
+    return [estado, estado.includes(zip) ? '' : zip].filter(Boolean).join(' / ') || '-';
+}
 window.showClientDetail = showClientDetail;
 
 function _showContractSelectorModal(contracts) {
@@ -9493,7 +9516,7 @@ async function showClientDetail(id) {
     }
     if(document.getElementById('det-cli-fecha-inicio')) document.getElementById('det-cli-fecha-inicio').textContent = cli.fecha_inicio || cli.created_at || 'No establecida';
     if(document.getElementById('det-cli-direccion')) document.getElementById('det-cli-direccion').textContent = cli.direccion || '-';
-    if(document.getElementById('det-cli-state-id')) document.getElementById('det-cli-state-id').textContent = cli.state_id || '-';
+    if(document.getElementById('det-cli-state-id')) document.getElementById('det-cli-state-id').textContent = textoStateZip(cli);
     if(document.getElementById('det-cli-dob')) document.getElementById('det-cli-dob').textContent = cli.dob || '-';
     if(document.getElementById('det-cli-notas')) document.getElementById('det-cli-notas').textContent = cli.notas || '-';
 
@@ -9580,14 +9603,17 @@ async function showClientDetail(id) {
     updateBtn('ofi-orden', state.currentDetOfiOrden, 'Orden de Trabajo');
     
     // ID Photo View Logic
+    pintarMiniaturaId('', cli.id_photo || cli.adjunto_id_url);
+    pintarMiniaturaId('co-', cli.adjuntos_oficina?.co_applicant_id_url);
     const btnViewId = document.getElementById('btn-view-cli-id-photo');
     const noIdMsg = document.getElementById('det-cli-id-no-photo');
-    if (cli.id_photo) {
+    const idPhoto = cli.id_photo || cli.adjunto_id_url;
+    if (idPhoto) {
         if(btnViewId) {
             btnViewId.classList.remove('hidden');
             btnViewId.classList.add('flex');
             btnViewId.onclick = () => {
-                window.openFilePreview('id_photo_temp', 'Documento de Identidad del Cliente', { valor: cli.id_photo });
+                window.openFilePreview('id_photo_temp', 'Documento de Identidad del Cliente', { valor: idPhoto });
             };
         }
         if(noIdMsg) noIdMsg.classList.add('hidden');
