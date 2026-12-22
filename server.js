@@ -2097,8 +2097,11 @@ app.post('/api/recibos/borrar-archivo', requiereSesion(), async (req, res) => {
         const filtro = await filtroRecibosDe(req.usuario);
         if (filtro && !filtro.mio(url)) return res.status(403).json({ error: 'No puedes eliminar el recibo de otra persona' });
         const falla = (error) => { if (error) throw new Error(textoErrorSupabase(error)); };
-        const sinUrl = (v) => String(v || '').split(',').map(s => s.trim()).filter(s => s && s !== url).join(',');
-        const contiene = (v) => String(v || '').split(',').some(s => s.trim() === url);
+        // El mismo archivo puede estar guardado con la dirección completa del almacén o con la del proxy
+        const ruta = (u) => String(u).trim().replace(/^https?:\/\/[^/]+(\/storage\/v1)?(\/object\/public)?\//, '/api/storage-proxy/');
+        const esEse = (u) => ruta(u) === ruta(url);
+        const sinUrl = (v) => String(v || '').split(',').map(s => s.trim()).filter(s => s && !esEse(s)).join(',');
+        const contiene = (v) => String(v || '').split(',').some(s => s.trim() && esEse(s));
 
         const { data: cli, error: eC } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', clienteId).maybeSingle();
         falla(eC);
