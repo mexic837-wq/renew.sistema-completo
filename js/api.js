@@ -681,11 +681,17 @@ async function dispatchWhatsAppNotif(destId, mensajeDirecto, link, db, isAdminOn
     } catch(e) { console.error('[WP Webhook] Exception:', e); }
 }
 
+// El rol puede venir como texto o como lista (personas con varios roles)
+const tieneRol = (u, ...roles) => [].concat(u?.rol || []).some(r => roles.some(x => String(r).toLowerCase() === String(x).toLowerCase()));
+
+// Proyectos que se están avanzando como "Ya instalado": al técnico no se le avisa nada
+const sinAvisoTecnico = new Set();
+
 function checkAndTriggerWhatsAppNotifs(table, records, db) {
     if (!db) return;
     try {
         const allUsers = [...MOCK_USERS, ...(db.Usuarios || [])];
-        const adminUsers = allUsers.filter(u => ['admin', 'administrador', 'ceo'].includes((u.rol || '').toLowerCase()));
+        const adminUsers = allUsers.filter(u => tieneRol(u, 'admin', 'administrador', 'ceo'));
         
         if (table === 'calendario_eventos' && db.calendario_eventos) {
             records.forEach(rec => {
@@ -707,7 +713,7 @@ function checkAndTriggerWhatsAppNotifs(table, records, db) {
                 const link = `https://renewgroup.site/index.html?deepProyecto=${rec.id}&deepCliente=${rec.cliente_id}`;
                 
                 if (oldRec) {
-                    if (rec.tecnico_id && String(rec.tecnico_id) !== String(oldRec.tecnico_id)) {
+                    if (rec.tecnico_id && String(rec.tecnico_id) !== String(oldRec.tecnico_id) && !sinAvisoTecnico.has(rec.id)) {
                         dispatchWhatsAppNotif(rec.tecnico_id, `Tienes una nueva asignación técnica para ${cliName}.`, link, db);
                     }
                     if (rec.responsable_id && String(rec.responsable_id) !== String(oldRec.responsable_id)) {
@@ -2534,6 +2540,13 @@ export async function getRespuestasByProyecto(proyectoId) {
 }
 
 export async function advanceDealPhase(dealId, respuestas, options = {}) {
+  if (!options.sinAvisoTecnico) return _advanceDealPhase(dealId, respuestas, options);
+  sinAvisoTecnico.add(dealId);
+  try { return await _advanceDealPhase(dealId, respuestas, options); }
+  finally { sinAvisoTecnico.delete(dealId); }
+}
+
+async function _advanceDealPhase(dealId, respuestas, options = {}) {
   const db = getDB();
   let p = db.Proyectos_Dinamicos.find(d => d.id === dealId);
   
@@ -2897,7 +2910,7 @@ function _resolverDestinatarios(db, fase, vendedor_original_id, proyecto = null)
           destinatarios.push(toContact(tec));
         }
       } else {
-        const porRol = workers.filter(u => u.rol && u.rol.toLowerCase() === rol_encargado.toLowerCase());
+        const porRol = workers.filter(u => tieneRol(u, rol_encargado));
         porRol.forEach(u => {
           if (!destinatarios.some(d => d.id === u.id)) {
             destinatarios.push(toContact(u));
@@ -2905,7 +2918,7 @@ function _resolverDestinatarios(db, fase, vendedor_original_id, proyecto = null)
         });
       }
     } else {
-      const porRol = workers.filter(u => u.rol && u.rol.toLowerCase() === rol_encargado.toLowerCase());
+      const porRol = workers.filter(u => tieneRol(u, rol_encargado));
       porRol.forEach(u => {
         if (!destinatarios.some(d => d.id === u.id)) {
           destinatarios.push(toContact(u));
@@ -2981,6 +2994,11 @@ export async function updateProyectoFase(proyectoId, nuevaFaseId, extraContext =
   let destinatarios = nuevaFase
     ? _resolverDestinatarios(db, nuevaFase, vendedor_original_id, proyecto)
     : [];
+  // "Ya instalado": ni el técnico asignado ni el grupo de técnicos reciben el aviso
+  if (sinAvisoTecnico.has(proyectoId)) {
+    destinatarios = /^t[eé]cnico$/i.test(rol_encargado || '') ? []
+      : destinatarios.filter(d => String(d.id) !== String(proyecto.tecnico_id));
+  }
 
   // Identificar usuarios independientes (los que están en usuarios_especificos)
   const usuarios_especificos_ids = nuevaFase?.usuarios_especificos || [];

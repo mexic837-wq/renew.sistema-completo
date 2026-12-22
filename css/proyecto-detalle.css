@@ -334,3 +334,12 @@ a.pd-doc:hover { border-color: var(--pc); background: var(--pd-soft); transform:
   background: var(--pc); color: #fff; font-size: .82rem; font-weight: 800; box-shadow: 0 6px 18px -8px var(--pc); }
 .pd-done-btn:hover { filter: brightness(1.07); }
 @media (max-width: 600px) { .pd-done-foot { flex-direction: column; align-items: stretch; } .pd-done-btn { justify-content: center; } }
+
+/* "Ya instalado": finaliza Asignación de Técnicos sin avisar al técnico */
+.pd-ya-inst { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-top: 16px; padding: 10px 14px; text-align: left; border-radius: 12px; border: 1.5px dashed var(--border); background: transparent; color: var(--text-primary); font: inherit; cursor: pointer; }
+.pd-ya-inst i { font-size: 1.25rem; color: var(--text-muted); }
+.pd-ya-inst strong, .pd-ya-inst small { display: block; }
+.pd-ya-inst strong { font-size: .88rem; }
+.pd-ya-inst small { margin-top: 2px; font-size: .74rem; color: var(--text-secondary); }
+.pd-ya-inst[aria-pressed="true"] { border: 1.5px solid #16a34a; background: rgba(34, 197, 94, .12); }
+.pd-ya-inst[aria-pressed="true"] i { color: #16a34a; }

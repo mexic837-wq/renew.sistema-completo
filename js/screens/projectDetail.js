@@ -2129,6 +2129,11 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
         ${extraHtml}
       </div>
 
+      ${!isLocked && esFaseTecnicos(pipeline, actFase) ? `
+        <button type="button" id="pd-ya-instalado" class="pd-ya-inst" aria-pressed="false">
+          <i class="fa-regular fa-square"></i>
+          <span><strong>Ya instalado</strong><small>No se le avisa al técnico ni se le manda la orden</small></span>
+        </button>` : ''}
       ${!isLocked ? `
         <button id="btn-dyn-submit" class="btn btn-primary slide-in-right" 
                 style="width:100%; height:56px; font-size:1.05rem; box-shadow:0 8px 24px ${pipeline.color}40; background:${pipeline.color}; margin-top:20px;">
@@ -2150,8 +2155,18 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
     const user = getCurrentUser();
     const btnSubmit = document.getElementById('btn-dyn-submit');
 
+    const btnYa = document.getElementById('pd-ya-instalado');
+    btnYa?.addEventListener('click', () => {
+      const si = btnYa.getAttribute('aria-pressed') !== 'true';
+      btnYa.setAttribute('aria-pressed', si);
+      btnYa.querySelector('i').className = si ? 'fa-solid fa-square-check' : 'fa-regular fa-square';
+      const txt = document.getElementById('label-submit-text');
+      if (txt) txt.textContent = si ? 'Finalizar Fase sin avisar' : 'Finalizar Fase y Enviar';
+    });
+
     if (btnSubmit) {
       btnSubmit.addEventListener('click', () => {
+        const yaInstalado = btnYa?.getAttribute('aria-pressed') === 'true';
         // ── VALIDACIÓN DE DATOS DEL CLIENTE ──
         // Bloquear avance si faltan datos básicos del cliente
         const missingFields = [];
@@ -2208,7 +2223,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
           const woUrl = cliWo?.adjuntos_oficina?.orden_trabajo_url || cliWo?.orden_trabajo_url || deal.orden_trabajo_url;
           if (woUrl) resp[woField.id] = woUrl;
         }
-        if (campos.some(c => usaRango(c) && resp[c.id] && !partesFechaRango(resp[c.id]).rango)) {
+        if (!yaInstalado && campos.some(c => usaRango(c) && resp[c.id] && !partesFechaRango(resp[c.id]).rango)) {
           showToast('<i class="fa-solid fa-triangle-exclamation text-orange-500"></i> Escoge el horario de la instalación (9am-2pm o 2pm-6pm).', 'warning');
           return;
         }
@@ -2216,9 +2231,14 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
         btnSubmit.innerHTML = 'Espere...';
 
         // ── ORDEN DE INSTALACIÓN: al asignar técnico (Water) se genera el PDF y se envía al técnico ──
-        const faseLow = (actFase?.nombre || '').toLowerCase();
-        const esFaseTecnico = isWaterPip && faseLow.includes('asignaci') && /t[eé]cnic/.test(faseLow);
-        if (esFaseTecnico) {
+        if (yaInstalado) {
+          // Sin orden, sin calendario y sin avisos al técnico; queda anotado en la actividad
+          btnSubmit.disabled = true;
+          syncKanbanActivity({ proyecto_id: deal.id, evento: 'YA_INSTALADO', responsable_id: user?.id, fase_nombre: 'Marcado como ya instalado (sin avisar al técnico)', skipSave: true });
+          submitPhase(deal.id, resp, actFase.nombre, { ignoreMissingFields: true, sinAvisoTecnico: true }).finally(() => { btnSubmit.disabled = false; });
+          return;
+        }
+        if (esFaseTecnicos(pipeline, actFase)) {
           const campoTec = campos.find(c => c.tipo === 'Técnico');
           const campoFecha = campos.find(c => ['Fecha', 'FechaHora', 'Fecha y Hora'].includes(c.tipo) && /instalaci/i.test(c.etiqueta || ''))
                           || campos.find(c => ['Fecha', 'FechaHora', 'Fecha y Hora'].includes(c.tipo));
@@ -2375,6 +2395,12 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
       });
     }, 100);
   }
+}
+
+// Fase "Asignación de Técnicos" de Water: al finalizarla se le manda la orden al técnico
+function esFaseTecnicos(pipeline, fase) {
+  const f = (fase?.nombre || '').toLowerCase();
+  return (pipeline?.nombre || '').toLowerCase().includes('water') && f.includes('asignaci') && /t[eé]cnic/.test(f);
 }
 
 async function submitPhase(dealId, resp, faseNombre, options = {}) {
