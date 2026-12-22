@@ -33,6 +33,9 @@ const CSS = `
 .mrec-pie button{height:48px;border-radius:14px;font-size:.88rem;font-weight:900;}
 .mrec-ok{background:linear-gradient(135deg,#00dfbf,#05d564);color:#04201c;box-shadow:0 6px 18px rgba(0,223,191,.28);}
 .mrec-ok:disabled{opacity:.45;cursor:default!important;box-shadow:none;}
+.mrec-pie .mrec-no{height:40px;background:transparent;color:#dc2626;font-size:.84rem;font-weight:800;}
+.mrec-pie .mrec-no:hover{background:rgba(239,68,68,.1);}
+.mrec.oscuro .mrec-no{color:#f87171;}
 .mrec-sin{background:rgba(148,163,184,.16);color:var(--t);}
 `;
 
@@ -74,6 +77,7 @@ export function pedirDatosRecibo(etiqueta, archivos) {
             <div class="mrec-pie">
                 <button type="submit" class="mrec-ok" disabled>Subir recibo</button>
                 <button type="button" class="mrec-sin">Subir sin monto</button>
+                <button type="button" class="mrec-no">Cancelar, no subir</button>
             </div>
         </div>
     </form>`;
@@ -100,7 +104,7 @@ export function pedirDatosRecibo(etiqueta, archivos) {
         });
         $('form').addEventListener('submit', (e) => { e.preventDefault(); if (valor() > 0) enviar(valor()); });
         $('.mrec-sin').addEventListener('click', () => enviar(null));
-        $('.mrec-x').addEventListener('click', () => terminar(undefined));
+        ['.mrec-x', '.mrec-no'].forEach(s => $(s).addEventListener('click', () => terminar(undefined)));
         dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); }); // que no cierre lo que hay detrás
         dlg.addEventListener('close', () => { dlg.remove(); resolve(resultado); }); // Escape también llega aquí
         document.body.appendChild(dlg);

@@ -16,7 +16,7 @@ import {
 window.getDB = getDB;
 window.saveDB = saveDB;
 import { showToast } from './components/toast.js';
-import { pedirDatosRecibo } from './components/monto-recibo.js?v=2';
+import { pedirDatosRecibo } from './components/monto-recibo.js?v=3';
 import { borrarRecibo, esCampoRecibo, recibosDeFicha } from './components/borrar-recibo.js?v=1';
 import { usaRango, htmlFechaRango } from './fecha-rango.js?v=2';
 import { t, getLang, setLang } from './i18n.js';

@@ -8,7 +8,7 @@ import {
   getAdminCampos, saveGranular, saveRecibo, getDB
 } from '../api.js';
 import { showToast } from '../components/toast.js';
-import { pedirDatosRecibo } from '../components/monto-recibo.js?v=2';
+import { pedirDatosRecibo } from '../components/monto-recibo.js?v=3';
 import { borrarRecibo, esCampoRecibo, reciboDeFicha } from '../components/borrar-recibo.js?v=1';
 import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=2';
 import { navigate, getCurrentUser } from '../app.js';
