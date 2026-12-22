@@ -189,6 +189,11 @@ export async function renderMiCalendario() {
           <input type="checkbox" id="chk-filter-cumple" checked style="width: 16px; height: 16px; accent-color: #ec4899;">
           <span>Cumpleaños</span>
         </label>
+        ${[['servicios', 'Servicios', '#14b8a6'], ['tareas', 'Tareas', '#6366f1']].filter(([id]) => user?.permisos?.['app_' + id] !== false).map(([id, label, color]) => `
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: var(--text-primary);">
+          <input type="checkbox" id="chk-filter-${id}" checked style="width: 16px; height: 16px; accent-color: ${color};">
+          <span>${label}</span>
+        </label>`).join('')}
       </div>
       <div id="mi-calendario-container" style="background: var(--surface); border-radius: 32px; padding: 12px; box-shadow: var(--shadow-xl); min-height: 550px; border: 1px solid var(--border);"></div>
     </div>
@@ -228,6 +233,47 @@ export async function renderMiCalendario() {
   const chkCumple = document.getElementById('chk-filter-cumple');
   if (chkEventos) chkEventos.addEventListener('change', () => { if (window.currentCalendarApp) window.currentCalendarApp.refetchEvents(); });
   if (chkCumple) chkCumple.addEventListener('change', () => { if (window.currentCalendarApp) window.currentCalendarApp.refetchEvents(); });
+
+  // Servicios y Tareas vienen del servidor (cada quien recibe solo lo que puede ver)
+  const extras = { servicios: [], tareas: [] };
+  const cargarExtra = async (id) => {
+    if (!document.getElementById(`chk-filter-${id}`)) return;
+    try {
+      const r = await fetch(`/api/${id}`);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      extras[id] = j[id] || [];
+      if (window.currentCalendarApp && document.getElementById(`chk-filter-${id}`)) window.currentCalendarApp.refetchEvents();
+    } catch (e) { console.warn(`[CALENDARIO] ${id}:`, e.message); }
+  };
+  ['servicios', 'tareas'].forEach(id => document.getElementById(`chk-filter-${id}`)
+    ?.addEventListener('change', () => window.currentCalendarApp?.refetchEvents()));
+  const escCal = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const eventosExtra = () => {
+    const ver = (id) => !!document.getElementById(`chk-filter-${id}`)?.checked;
+    const out = [];
+    if (ver('servicios')) extras.servicios.forEach(s => {
+      out.push({
+        id: 'servicio_' + s.id, start: s.fecha_programada, borderColor: 'transparent',
+        title: `${s.estado === 'Realizado' ? '✅ ' : ''}${escCal(s.tipo || 'Servicio')} — ${escCal(s.cliente?.nombre || 'Cliente')}`,
+        backgroundColor: s.estado === 'Realizado' ? '#10b981' : '#14b8a6',
+        extendedProps: { extra: 'servicios', dato: s, colaboradores: (s.tecnicos || []).map(x => ({ nombre: escCal(x.nombre) })) }
+      });
+    });
+    // Las tareas se muestran en hora de Florida, igual que en su sección
+    if (ver('tareas')) extras.tareas.forEach(x => out.push({
+      id: 'tarea_' + x.id, start: `${x.dia}T${x.hora}`, borderColor: 'transparent',
+      title: `${x.estado === 'Completada' ? '✅ ' : ''}${escCal(x.nota.split('\n')[0].slice(0, 90))}`,
+      backgroundColor: x.estado === 'Completada' ? '#10b981' : '#6366f1',
+      extendedProps: { extra: 'tareas', dato: x, colaboradores: [x.para, ...x.colaboradores].map(p => ({ nombre: escCal(p.nombre) })) }
+    }));
+    return out;
+  };
+  const abrirExtra = (props) => {
+    const refrescar = () => cargarExtra(props.extra);
+    if (props.extra === 'tareas') import('./tareas.js?v=1').then(m => m.abrirDetalleTarea(props.dato, refrescar));
+    else import('./servicios.js?v=11').then(m => m.abrirDetalle(props.dato, refrescar));
+  };
 
   // Forzar estilos para sobrescribir los pills de FullCalendar
   if (!document.getElementById('calendar-custom-styles')) {
@@ -366,6 +412,7 @@ export async function renderMiCalendario() {
         if (showCumple) {
             finalEvents = finalEvents.concat(mappedBirthdays);
         }
+        finalEvents = finalEvents.concat(eventosExtra());
 
         successCallback(finalEvents);
       } catch (error) { failureCallback(error); }
@@ -424,6 +471,7 @@ export async function renderMiCalendario() {
     },
     eventClick: function(info) {
       info.jsEvent.preventDefault();
+      if (info.event.extendedProps.extra) { abrirExtra(info.event.extendedProps); return; }
       mostrarDetalleEventoCalendario(info.event);
     },
     height: 'auto',
@@ -433,6 +481,8 @@ export async function renderMiCalendario() {
 
   calendar.render();
   window.currentCalendarApp = calendar;
+  cargarExtra('servicios');
+  cargarExtra('tareas');
 
   function mostrarDetalleEventoCalendario(event) {
     const modal = document.getElementById('modal-calendar-event');

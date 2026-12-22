@@ -50,6 +50,7 @@ async function cargar() {
 
 export const reiniciarOpciones = () => { estado.opciones = null; };
 export { UNIDADES, VERDE, esc, fechaLarga, fechaCorta, hora, claveDia };
+export { hoja, avatar, CAMPO }; // también los usa tareas.js
 const refrescador = (screen) => async () => { await cargar(); pintar(screen, 'quieto'); };
 
 async function cargarOpciones() {

@@ -334,7 +334,7 @@ async function limitarCambiosUsuarios(registros, sesion) {
 }
 
 // Tablas que la app nunca toca directamente, y borrado de usuarios solo para Admin/CEO
-const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento'];
+const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas'];
 function tablaProhibida(table, sesion) {
     if (TABLAS_SOLO_SERVIDOR.includes(table)) return 'Esta tabla no se puede modificar desde la app';
     if (table === 'usuarios' && !esAdmin(sesion)) return 'Solo Admin o CEO pueden borrar usuarios';
@@ -3281,6 +3281,274 @@ async function generarPozoPDF(moldePath, datos) {
         lineas.forEach((l, i) => page.drawText(l, { x, y: y + (lineas.length - 1 - i) * size * 1.05, size, font, color }));
     }
     return pdfDoc.save();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TAREAS — tabla tareas (supabase_tareas.sql)
+//   - Crear, editar y eliminar: Admin/CEO. Completar o reabrir: quien la recibe o quien la asignó.
+//   - Ver: participantes (asigna, recibe, colaboradores) y Admin/CEO.
+//   - WhatsApp a los participantes (flujo n8n "tareas") e invitación de Google Calendar.
+//   - Recordatorio por WhatsApp un día antes. La fecha y hora siempre son de Florida.
+// ══════════════════════════════════════════════════════════════════════════════
+const TAR_N8N = process.env.TAREAS_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/tareas';
+const TAR_LINK = `${PUBLIC_BASE_URL}/index.html?deepScreen=tareas`;
+const TAR_DIA_MS = 24 * 3600 * 1000;
+
+const tarColabs = (t) => (Array.isArray(t?.colaborador_ids) ? t.colaborador_ids : []).map(String);
+const tarParticipantes = (t) => [...new Set([String(t.asignada_a), String(t.asignada_por), ...tarColabs(t)])];
+const tarPuedeCompletar = (sesion, t) => [String(t.asignada_a), String(t.asignada_por)].includes(String(sesion.id));
+const tarError = (e) => (/tareas/.test(e.message || '') && /(does not exist|schema cache|find the table)/i.test(e.message)
+    ? 'Falta crear la tabla de tareas en Supabase (supabase_tareas.sql)' : (e.message || 'Error'));
+// Con menos de un día de anticipación no hay recordatorio del día anterior: se marca como resuelto
+const tarRecordatorioInicial = (fechaIso) => (new Date(fechaIso).getTime() - Date.now() <= TAR_DIA_MS ? new Date().toISOString() : null);
+
+// Manda mensajes [{ usuario, texto }] a los que tienen teléfono. true si n8n los recibió
+async function tarWhatsApp(evento, mensajes) {
+    const lista = mensajes.map(m => ({ nombre: nombreUsr(m.usuario), whatsapp: _whatsappNumero(m.usuario.telefono), texto: `${m.texto}\n\n${TAR_LINK}` }))
+        .filter(m => m.whatsapp.length >= 11);
+    if (!lista.length) return true;
+    try {
+        const r = await fetch(TAR_N8N, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ evento, mensajes: lista }), signal: AbortSignal.timeout(20000),
+        });
+        if (!r.ok) console.error(`[TAREAS] n8n respondió ${r.status} (${evento})`);
+        return r.ok;
+    } catch (e) {
+        console.error(`[TAREAS] n8n no disponible (${evento}):`, e.message);
+        return false;
+    }
+}
+
+function tarDetalle(t, mapa) {
+    const n = (id) => nombreUsr(mapa.get(String(id))) || 'Sin nombre';
+    const colabs = tarColabs(t).map(n);
+    return [
+        `📝 *Nota:* ${t.nota}`,
+        `📅 *Fecha:* ${servFechaLegible(t.fecha)} (hora de Florida)`,
+        `👤 *Asignada por:* ${n(t.asignada_por)}`,
+        `🎯 *La recibe:* ${n(t.asignada_a)}`,
+        colabs.length ? `🤝 *Colaboradores:* ${colabs.join(', ')}` : '',
+    ].filter(Boolean).join('\n');
+}
+// Título según el papel de cada quien al avisar de una tarea nueva
+function tarTituloNueva(t, id) {
+    if (String(t.asignada_a) === id) return '📋 *Tienes una nueva tarea*';
+    if (String(t.asignada_por) === id) return '✅ *Tarea asignada correctamente*';
+    return '🤝 *Te agregaron como colaborador en una tarea*';
+}
+async function tarMapa(ids) {
+    return new Map((await servUsuarios(ids.filter(Boolean))).map(u => [String(u.id), u]));
+}
+
+// Google Calendar: en cola por tarea, para que dos cambios seguidos no creen dos eventos
+const tarCola = new Map();
+function tarEnCola(id, fn) {
+    const p = (tarCola.get(id) || Promise.resolve()).then(fn).catch(e => console.error(`[TAREAS] Google Calendar (${id}):`, e.message));
+    tarCola.set(id, p);
+    p.finally(() => { if (tarCola.get(id) === p) tarCola.delete(id); });
+    return p;
+}
+const tarSincronizar = (id) => tarEnCola(id, async () => {
+    const { data: t } = await supabase.from('tareas').select('*').eq('id', id).maybeSingle();
+    if (!t) return;
+    const mapa = await tarMapa(tarParticipantes(t));
+    const inicio = new Date(t.fecha);
+    const hecha = t.estado === 'Completada';
+    const corta = t.nota.split('\n')[0].slice(0, 80);
+    const evento = {
+        summary: `${hecha ? '✅' : '📋'} Tarea: ${corta}`,
+        description: `${tarDetalle(t, mapa).replace(/\*/g, '')}\nEstado: ${t.estado}\n\nVer en Renew OS: ${TAR_LINK}`,
+        location: '',
+        start: { dateTime: inicio.toISOString(), timeZone: SERV_ZONA },
+        end: { dateTime: new Date(inicio.getTime() + 30 * 60000).toISOString(), timeZone: SERV_ZONA },
+        colorId: hecha ? '10' : '9',
+        attendees: tarParticipantes(t).map(x => mapa.get(x)).filter(u => _txt(u?.email)).map(u => ({ email: _txt(u.email), displayName: nombreUsr(u) })),
+    };
+    const enviar = (eventId) => servCalendario('actualizar', { id: t.id, google_event_id: eventId, evento }, null, []);
+    let r;
+    try { r = await enviar(t.google_event_id || null); } catch (e) {
+        if (!t.google_event_id || ![404, 410].includes(Number(e.code))) throw e;
+        r = await enviar(null); // lo borraron en Google: se crea de nuevo
+    }
+    if (r.eventId && r.eventId !== t.google_event_id) await supabase.from('tareas').update({ google_event_id: r.eventId }).eq('id', t.id);
+});
+
+// Valida lo que llega del formulario
+async function tarDatos(b, creador) {
+    const nota = _txt(b.nota).slice(0, 2000);
+    if (!nota) throw new Error('Escribe la nota de la tarea');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.hora || '')) throw new Error('Falta la fecha o la hora');
+    const fecha = _fechaFlorida(b.fecha, b.hora);
+    if (isNaN(fecha)) throw new Error('La fecha no es válida');
+    const asignada_a = _txt(b.asignada_a);
+    if (!asignada_a) throw new Error('Elige quién recibe la tarea');
+    const colabs = [...new Set((Array.isArray(b.colaborador_ids) ? b.colaborador_ids : []).map(String))].filter(id => id && id !== asignada_a && id !== String(creador));
+    const mapa = await tarMapa([asignada_a, ...colabs]);
+    if (!mapa.has(asignada_a)) throw new Error('No se encontró a la persona que recibe la tarea');
+    return { nota, fecha: fecha.toISOString(), asignada_a, colaborador_ids: colabs.filter(id => mapa.has(id)) };
+}
+
+function tarSalida(t, mapa, sesion) {
+    const p = (id) => { const u = mapa.get(String(id)); return { id: String(id), nombre: nombreUsr(u) || 'Usuario eliminado' }; };
+    const { fecha: iso } = t;
+    const hm = servPartes(new Date(iso));
+    const dos = (n) => String(n).padStart(2, '0');
+    return {
+        id: t.id, nota: t.nota, fecha: iso, estado: t.estado, fecha_completada: t.fecha_completada,
+        dia: `${hm.y}-${dos(hm.m + 1)}-${dos(hm.d)}`, hora: `${dos(hm.h)}:${dos(hm.min)}`, // en Florida
+        por: p(t.asignada_por), para: p(t.asignada_a), colaboradores: tarColabs(t).map(p),
+        completada_por: t.completada_por ? p(t.completada_por).nombre : '',
+        puede_gestionar: esAdmin(sesion), puede_completar: tarPuedeCompletar(sesion, t),
+    };
+}
+// Avisos que la pantalla muestra: a quién no le puede llegar WhatsApp o la invitación
+const tarFaltantes = (t, mapa) => {
+    const us = tarParticipantes(t).map(id => mapa.get(id)).filter(Boolean);
+    return { sin_telefono: us.filter(u => _whatsappNumero(u.telefono).length < 11).map(nombreUsr), sin_correo: us.filter(u => !_txt(u.email)).map(nombreUsr) };
+};
+
+app.get('/api/tareas', requiereSesion(), async (req, res) => {
+    try {
+        const { data, error } = await supabase.from('tareas').select('*').order('fecha', { ascending: true });
+        if (error) throw error;
+        const yo = String(req.usuario.id);
+        const visibles = (data || []).filter(t => esAdmin(req.usuario) || tarParticipantes(t).includes(yo));
+        const mapa = await tarMapa(visibles.flatMap(t => [...tarParticipantes(t), t.completada_por]));
+        res.json({ yo, puedeCrear: esAdmin(req.usuario), tareas: visibles.map(t => tarSalida(t, mapa, req.usuario)) });
+    } catch (e) { console.error('[TAREAS] GET:', e.message); res.status(500).json({ error: tarError(e) }); }
+});
+
+app.get('/api/tareas/personas', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        const { data, error } = await supabase.from('usuarios').select('id, nombre, apellido, rol, telefono, email, is_suspended');
+        if (error) throw error;
+        res.json({ yo: String(req.usuario.id), personas: (data || []).filter(u => !u.is_suspended && nombreUsr(u))
+            .map(u => ({ id: String(u.id), nombre: nombreUsr(u), rol: Array.isArray(u.rol) ? u.rol.join(', ') : _txt(u.rol), tel: !!_txt(u.telefono), email: !!_txt(u.email) }))
+            .sort((a, b) => a.nombre.localeCompare(b.nombre)) });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/tareas', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        let datos;
+        try {
+            datos = await tarDatos(req.body || {}, req.usuario.id);
+            if (new Date(datos.fecha) < new Date()) throw new Error('Esa fecha y hora ya pasaron (hora de Florida)');
+        } catch (e) { return res.status(400).json({ error: e.message }); }
+        const ahora = new Date().toISOString();
+        const { data: t, error } = await supabase.from('tareas').insert({
+            id: `tar_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`, ...datos, asignada_por: String(req.usuario.id),
+            estado: 'Pendiente', recordatorio_en: tarRecordatorioInicial(datos.fecha), created_at: ahora, updated_at: ahora,
+        }).select().single();
+        if (error) throw error;
+        const mapa = await tarMapa(tarParticipantes(t));
+        tarSincronizar(t.id);
+        const whatsapp = await tarWhatsApp('nueva', [...mapa].map(([id, usuario]) => ({ usuario, texto: `${tarTituloNueva(t, id)}\n\n${tarDetalle(t, mapa)}` })));
+        res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
+    } catch (e) { console.error('[TAREAS] POST:', e.message); res.status(500).json({ error: tarError(e) }); }
+});
+
+async function tarCargar(req, res) {
+    const { data: t, error } = await supabase.from('tareas').select('*').eq('id', req.params.id).maybeSingle();
+    if (error) { res.status(500).json({ error: tarError(error) }); return null; }
+    if (!t) { res.status(404).json({ error: 'Esta tarea ya no existe' }); return null; }
+    return t;
+}
+
+app.put('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        const antes = await tarCargar(req, res); if (!antes) return;
+        if (antes.estado !== 'Pendiente') return res.status(409).json({ error: 'La tarea ya está completada. Reábrela para poder cambiarla.' });
+        let datos;
+        const cambioFecha = (d) => new Date(d.fecha).getTime() !== new Date(antes.fecha).getTime();
+        try {
+            datos = await tarDatos(req.body || {}, antes.asignada_por);
+            if (cambioFecha(datos) && new Date(datos.fecha) < new Date()) throw new Error('Esa fecha y hora ya pasaron (hora de Florida)');
+        } catch (e) { return res.status(400).json({ error: e.message }); }
+        const { data: t, error } = await supabase.from('tareas').update({
+            ...datos, ...(cambioFecha(datos) ? { recordatorio_en: tarRecordatorioInicial(datos.fecha) } : {}), updated_at: new Date().toISOString(),
+        }).eq('id', antes.id).select().single();
+        if (error) throw error;
+        const viejos = tarParticipantes(antes), nuevos = tarParticipantes(t);
+        const mapa = await tarMapa([...viejos, ...nuevos]);
+        const igual = !cambioFecha(datos) && antes.nota === t.nota && String(antes.asignada_a) === String(t.asignada_a)
+            && [...tarColabs(antes)].sort().join() === [...tarColabs(t)].sort().join();
+        let whatsapp = true;
+        if (!igual) {
+            tarSincronizar(t.id);
+            const detalle = tarDetalle(t, mapa);
+            whatsapp = await tarWhatsApp('actualizada', [...mapa].map(([id, usuario]) => {
+                if (!nuevos.includes(id)) return { usuario, texto: `ℹ️ *Ya no participas en esta tarea*\n\n📝 *Nota:* ${antes.nota}` };
+                const estrena = !viejos.includes(id) || (String(t.asignada_a) === id && String(antes.asignada_a) !== id);
+                return { usuario, texto: `${estrena ? tarTituloNueva(t, id) : '🔁 *Tarea actualizada*'}\n\n${detalle}` };
+            }));
+        }
+        res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
+    } catch (e) { console.error('[TAREAS] PUT:', e.message); res.status(500).json({ error: tarError(e) }); }
+});
+
+// Completar / reabrir: quien la recibe o quien la asignó
+async function tarCambiarEstado(req, res, hecha) {
+    try {
+        const antes = await tarCargar(req, res); if (!antes) return;
+        if (!tarPuedeCompletar(req.usuario, antes)) return res.status(403).json({ error: 'Solo quien recibe la tarea o quien la asignó puede hacer esto' });
+        const ahora = new Date().toISOString();
+        const { data, error } = await supabase.from('tareas').update({
+            estado: hecha ? 'Completada' : 'Pendiente', fecha_completada: hecha ? ahora : null,
+            completada_por: hecha ? String(req.usuario.id) : null, updated_at: ahora,
+        }).eq('id', antes.id).eq('estado', hecha ? 'Pendiente' : 'Completada').select();
+        if (error) throw error;
+        const t = (data || [])[0];
+        if (!t) return res.status(409).json({ error: hecha ? 'La tarea ya estaba completada' : 'La tarea ya estaba pendiente' });
+        const mapa = await tarMapa([...tarParticipantes(t), req.usuario.id]);
+        tarSincronizar(t.id);
+        const quien = nombreUsr(mapa.get(String(req.usuario.id)));
+        const whatsapp = await tarWhatsApp(hecha ? 'completada' : 'reabierta', [...mapa].filter(([id]) => id !== String(req.usuario.id))
+            .map(([, usuario]) => ({ usuario, texto: `${hecha ? `🎉 *${quien} completó una tarea*` : `↩️ *${quien} reabrió una tarea*`}\n\n${tarDetalle(t, mapa)}` })));
+        res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp });
+    } catch (e) { console.error('[TAREAS] estado:', e.message); res.status(500).json({ error: tarError(e) }); }
+}
+app.post('/api/tareas/:id/completar', requiereSesion(), (req, res) => tarCambiarEstado(req, res, true));
+app.post('/api/tareas/:id/reabrir', requiereSesion(), (req, res) => tarCambiarEstado(req, res, false));
+
+app.delete('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        await tarCola.get(req.params.id); // si se está creando el evento de Google, esperar su id
+        const t = await tarCargar(req, res); if (!t) return;
+        const { error } = await supabase.from('tareas').delete().eq('id', t.id);
+        if (error) throw error;
+        if (t.google_event_id) tarEnCola(t.id, () => servCalendario('eliminar', { id: t.id, google_event_id: t.google_event_id }, null, []));
+        let whatsapp = true;
+        if (t.estado === 'Pendiente') {
+            const mapa = await tarMapa(tarParticipantes(t));
+            whatsapp = await tarWhatsApp('cancelada', [...mapa].filter(([id]) => id !== String(req.usuario.id))
+                .map(([, usuario]) => ({ usuario, texto: `❌ *Tarea cancelada*\n\n${tarDetalle(t, mapa)}` })));
+        }
+        res.json({ success: true, whatsapp });
+    } catch (e) { console.error('[TAREAS] DELETE:', e.message); res.status(500).json({ error: tarError(e) }); }
+});
+
+// Recordatorio un día antes, a la misma hora. Se revisa cada 5 minutos; si el servidor estuvo
+// apagado se manda al volver, mientras la tarea no haya pasado. TAREAS_RECORDATORIOS=off lo apaga.
+async function tarRecordatorios() {
+    const ahora = new Date();
+    const { data, error } = await supabase.from('tareas').select('*').eq('estado', 'Pendiente').is('recordatorio_en', null)
+        .gt('fecha', ahora.toISOString()).lte('fecha', new Date(ahora.getTime() + TAR_DIA_MS).toISOString());
+    if (error) throw new Error(tarError(error));
+    for (const f of data || []) {
+        // Se aparta antes de enviar para no mandarlo dos veces
+        const { data: tomada } = await supabase.from('tareas').update({ recordatorio_en: ahora.toISOString() })
+            .eq('id', f.id).eq('estado', 'Pendiente').is('recordatorio_en', null).select();
+        const t = (tomada || [])[0];
+        if (!t) continue;
+        const mapa = await tarMapa(tarParticipantes(t));
+        const ok = await tarWhatsApp('recordatorio', [...mapa.values()].map(usuario => ({ usuario, texto: `⏰ *Recordatorio de tarea*\n\n${tarDetalle(t, mapa)}` })));
+        if (!ok) await supabase.from('tareas').update({ recordatorio_en: null }).eq('id', t.id); // se reintenta en 5 minutos
+    }
+}
+if (String(process.env.TAREAS_RECORDATORIOS || '').toLowerCase() !== 'off') {
+    cron.schedule('*/5 * * * *', () => tarRecordatorios().catch(e => console.error('[TAREAS] Recordatorios:', e.message)));
 }
 
 // Sube un PDF a Supabase (3 intentos); si no se puede, lo guarda en /uploads de este servidor.

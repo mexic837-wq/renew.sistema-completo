@@ -30,7 +30,7 @@ export { getCurrentUser, logout }; // Re-export for compatibility
 
 import { renderLogin }    from './screens/login.js';
 import { renderHub }       from './screens/hub.js';
-import { renderDashboard } from './screens/dashboard.js?v=22';
+import { renderDashboard } from './screens/dashboard.js?v=23';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
 import { renderDetail }     from './screens/projectDetail.js?v=20';
@@ -39,9 +39,9 @@ import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=9';
 import { renderClients } from './screens/clients.js?v=29';
 import { renderCallCenter } from './screens/callCenter.js?v=3';
-import { renderMiCalendario } from './screens/calendar.js?v=9';
+import { renderMiCalendario } from './screens/calendar.js?v=10';
 import { renderMiMapa } from './screens/mapa.js?v=5';
-import { renderMiEquipo } from './screens/equipo.js?v=13';
+import { renderMiEquipo } from './screens/equipo.js?v=14';
 import { renderPartners } from './screens/partners.js';
 import { renderMisRecibos } from './screens/recibos.js?v=3';
 import { renderListaPrecios } from './screens/listadeprecios.js';
@@ -51,8 +51,9 @@ import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion
 import { renderPlantillaPozo } from './screens/plantillaPozo.js?v=2';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
-import { renderServicios } from './screens/servicios.js?v=10'; // Mantenimientos
-import { _renderToolsForPipeline } from './screens/dashboard.js?v=22';
+import { renderServicios } from './screens/servicios.js?v=11'; // Mantenimientos
+import { renderTareas } from './screens/tareas.js?v=1';
+import { _renderToolsForPipeline } from './screens/dashboard.js?v=23';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';
 
@@ -525,7 +526,7 @@ window.verificarAnunciosNuevos = async function() {
 setInterval(window.verificarAnunciosNuevos, 30000);
 
 // ── Router ──────────────────────────────────────────────────
-const SCREENS = ['login', 'hub', 'dashboard', 'new-client', 'detail', 'academy', 'menu', 'inventory-tech', 'clients', 'call-center', 'credit-app', 'work-order', 'contract-app', 'mi-calendario', 'mi-mapa', 'mi-equipo', 'partners', 'mis-recibos', 'lista-precios', 'catalogo', 'notificaciones', 'plantillas', 'confirmacion-instalacion', 'plantilla-pozo', 'extras-instalacion', 'mis-adelantos', 'servicios'];
+const SCREENS = ['login', 'hub', 'dashboard', 'new-client', 'detail', 'academy', 'menu', 'inventory-tech', 'clients', 'call-center', 'credit-app', 'work-order', 'contract-app', 'mi-calendario', 'mi-mapa', 'mi-equipo', 'partners', 'mis-recibos', 'lista-precios', 'catalogo', 'notificaciones', 'plantillas', 'confirmacion-instalacion', 'plantilla-pozo', 'extras-instalacion', 'mis-adelantos', 'servicios', 'tareas'];
 
 // Recuerda de qué pantalla (y en qué posición) se abrió el detalle de un proyecto,
 // para que la flecha de volver regrese ahí en vez de a Inicio
@@ -657,6 +658,7 @@ export function navigate(screen, param = null) {
     case 'extras-instalacion': renderExtrasInstalacion(param); break;
     case 'mis-adelantos': renderMisAdelantos(); break;
     case 'servicios': renderServicios(); break;
+    case 'tareas': renderTareas(); break;
     case 'credit-app':
       setTimeout(() => _sizeIframeScreen('credit-app', 'iframe-credit-app'), 50);
       break;
@@ -920,6 +922,7 @@ function handleHashChange() {
       case 'plantillas':  renderPlantillas();  break;
       case 'mis-adelantos': renderMisAdelantos(); break;
       case 'servicios': renderServicios(); break;
+      case 'tareas': renderTareas(); break;
       case 'contract-app': /* iframe */ break;
       case 'work-order': /* iframe */ break;
     }

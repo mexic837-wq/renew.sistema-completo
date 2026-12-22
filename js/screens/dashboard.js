@@ -897,6 +897,13 @@ export function _renderToolsForPipeline(user, activeUnit) {
       iconBg: 'rgba(20,184,166,0.12)', iconColor: '#14b8a6',
       icon: `<i class="fa-solid fa-screwdriver-wrench"></i>`,
       action: () => window.appNavigate('servicios'), delay: '0.26s', screen: 'servicios'
+    } : null,
+    ((user.permisos && 'app_tareas' in user.permisos) ? user.permisos.app_tareas : true) ? {
+      name: 'Tareas', tag: null,
+      gradient: 'linear-gradient(90deg,#818cf8,#4f46e5)',
+      iconBg: 'rgba(99,102,241,0.12)', iconColor: '#6366f1',
+      icon: `<i class="fa-solid fa-list-check"></i>`,
+      action: () => window.appNavigate('tareas'), delay: '0.27s', screen: 'tareas'
     } : null
   ];
 
