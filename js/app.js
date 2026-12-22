@@ -30,7 +30,7 @@ export { getCurrentUser, logout }; // Re-export for compatibility
 
 import { renderLogin }    from './screens/login.js';
 import { renderHub }       from './screens/hub.js';
-import { renderDashboard } from './screens/dashboard.js?v=21';
+import { renderDashboard } from './screens/dashboard.js?v=22';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
 import { renderDetail }     from './screens/projectDetail.js?v=20';
@@ -52,7 +52,7 @@ import { renderPlantillaPozo } from './screens/plantillaPozo.js?v=2';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
 import { renderServicios } from './screens/servicios.js?v=10'; // Mantenimientos
-import { _renderToolsForPipeline } from './screens/dashboard.js?v=21';
+import { _renderToolsForPipeline } from './screens/dashboard.js?v=22';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';
 

@@ -11886,7 +11886,7 @@ window.renderRolesBuilder = function() {
     const modulesApp = [
         { id: 'app_clientes', label: 'Mis Clientes' },
         { id: 'app_callcenter', label: 'Mis Llamadas / Leads' },
-        { id: 'app_inventario', label: 'Inventario Real' },
+        { id: 'app_inventario', label: 'Inventario' },
         { id: 'app_mapa', label: 'Mi Mapa' },
         { id: 'app_calendario', label: 'Calendario' },
         { id: 'app_pagos', label: 'Historial de Pagos' },

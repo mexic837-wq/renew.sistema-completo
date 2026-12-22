@@ -764,7 +764,7 @@ export function _renderToolsForPipeline(user, activeUnit) {
         action: () => window.showPlantillasModal(), delay: '0s', screen: 'plantillas'
       } : null,
       canInventory ? {
-        name: 'Inventario Real', tag: null,
+        name: 'Inventario', tag: null,
         gradient: 'linear-gradient(90deg,#3b82f6,#6366f1)',
         iconBg: 'rgba(59,130,246,0.1)', iconColor: 'var(--info)',
         icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`,
@@ -815,7 +815,7 @@ export function _renderToolsForPipeline(user, activeUnit) {
         action: () => window.showPlantillasModal(), delay: '0s', screen: 'plantillas'
       } : null,
       canInventory ? {
-        name: 'Inventario Real', tag: null,
+        name: 'Inventario', tag: null,
         gradient: 'linear-gradient(90deg,#3b82f6,#6366f1)',
         iconBg: 'rgba(59,130,246,0.1)', iconColor: 'var(--info)',
         icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`,
@@ -905,7 +905,7 @@ export function _renderToolsForPipeline(user, activeUnit) {
 
   const VARS = {
     'Plantillas':            'var(--bg-tool-credito)',
-    'Inventario Real':       'var(--bg-tool-inventario)',
+    'Inventario':       'var(--bg-tool-inventario)',
     'Mis Clientes':          'var(--bg-tool-clientes)',
       'Clientes / Citas':      'var(--bg-tool-clientes)',
     'Clientes':              'var(--bg-tool-clientes)',
