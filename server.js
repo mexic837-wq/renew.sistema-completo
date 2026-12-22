@@ -3287,11 +3287,12 @@ async function generarPozoPDF(moldePath, datos) {
 // TAREAS — tabla tareas (supabase_tareas.sql)
 //   - Crear, editar y eliminar: Admin/CEO. Completar o reabrir: quien la recibe o quien la asignó.
 //   - Ver: participantes (asigna, recibe, colaboradores) y Admin/CEO.
-//   - WhatsApp a los participantes (flujo n8n "tareas") e invitación de Google Calendar.
+//   - WhatsApp a los participantes, con una copia al grupo de administración (flujo n8n "tareas") e invitación de Google Calendar.
 //   - Recordatorio por WhatsApp un día antes. La fecha y hora siempre son de Florida.
 // ══════════════════════════════════════════════════════════════════════════════
 const TAR_N8N = process.env.TAREAS_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/tareas';
 const TAR_LINK = `${PUBLIC_BASE_URL}/index.html?deepScreen=tareas`;
+const TAR_GRUPO_ADMIN = process.env.TAREAS_GRUPO_ADMIN || '120363426665195754@g.us';
 const TAR_DIA_MS = 24 * 3600 * 1000;
 
 const tarColabs = (t) => (Array.isArray(t?.colaborador_ids) ? t.colaborador_ids : []).map(String);
@@ -3302,11 +3303,12 @@ const tarError = (e) => (/tareas/.test(e.message || '') && /(does not exist|sche
 // Con menos de un día de anticipación no hay recordatorio del día anterior: se marca como resuelto
 const tarRecordatorioInicial = (fechaIso) => (new Date(fechaIso).getTime() - Date.now() <= TAR_DIA_MS ? new Date().toISOString() : null);
 
-// Manda mensajes [{ usuario, texto }] a los que tienen teléfono. true si n8n los recibió
-async function tarWhatsApp(evento, mensajes) {
+// Manda mensajes [{ usuario, texto }] a los que tienen teléfono y una sola copia (textoGrupo)
+// al grupo de administración. true si n8n los recibió
+async function tarWhatsApp(evento, mensajes, textoGrupo) {
     const lista = mensajes.map(m => ({ nombre: nombreUsr(m.usuario), whatsapp: _whatsappNumero(m.usuario.telefono), texto: `${m.texto}\n\n${TAR_LINK}` }))
         .filter(m => m.whatsapp.length >= 11);
-    if (!lista.length) return true;
+    lista.push({ nombre: 'Administración', whatsapp: TAR_GRUPO_ADMIN, texto: `${textoGrupo}\n\n${TAR_LINK}` });
     try {
         const r = await fetch(TAR_N8N, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -3444,7 +3446,8 @@ app.post('/api/tareas', requiereSesion({ soloAdmin: true }), async (req, res) =>
         if (error) throw error;
         const mapa = await tarMapa(tarParticipantes(t));
         tarSincronizar(t.id);
-        const whatsapp = await tarWhatsApp('nueva', [...mapa].map(([id, usuario]) => ({ usuario, texto: `${tarTituloNueva(t, id)}\n\n${tarDetalle(t, mapa)}` })));
+        const whatsapp = await tarWhatsApp('nueva', [...mapa].map(([id, usuario]) => ({ usuario, texto: `${tarTituloNueva(t, id)}\n\n${tarDetalle(t, mapa)}` })),
+            `📋 *Nueva tarea asignada*\n\n${tarDetalle(t, mapa)}`);
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
     } catch (e) { console.error('[TAREAS] POST:', e.message); res.status(500).json({ error: tarError(e) }); }
 });
@@ -3482,7 +3485,7 @@ app.put('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, res)
                 if (!nuevos.includes(id)) return { usuario, texto: `ℹ️ *Ya no participas en esta tarea*\n\n📝 *Nota:* ${antes.nota}` };
                 const estrena = !viejos.includes(id) || (String(t.asignada_a) === id && String(antes.asignada_a) !== id);
                 return { usuario, texto: `${estrena ? tarTituloNueva(t, id) : '🔁 *Tarea actualizada*'}\n\n${detalle}` };
-            }));
+            }), `🔁 *Tarea actualizada*\n\n${detalle}`);
         }
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
     } catch (e) { console.error('[TAREAS] PUT:', e.message); res.status(500).json({ error: tarError(e) }); }
@@ -3504,8 +3507,9 @@ async function tarCambiarEstado(req, res, hecha) {
         const mapa = await tarMapa([...tarParticipantes(t), req.usuario.id]);
         tarSincronizar(t.id);
         const quien = nombreUsr(mapa.get(String(req.usuario.id)));
-        const whatsapp = await tarWhatsApp(hecha ? 'completada' : 'reabierta', [...mapa].filter(([id]) => id !== String(req.usuario.id))
-            .map(([, usuario]) => ({ usuario, texto: `${hecha ? `🎉 *${quien} completó una tarea*` : `↩️ *${quien} reabrió una tarea*`}\n\n${tarDetalle(t, mapa)}` })));
+        const texto = `${hecha ? `🎉 *${quien} completó una tarea*` : `↩️ *${quien} reabrió una tarea*`}\n\n${tarDetalle(t, mapa)}`;
+        const whatsapp = await tarWhatsApp(hecha ? 'completada' : 'reabierta',
+            [...mapa].filter(([id]) => id !== String(req.usuario.id)).map(([, usuario]) => ({ usuario, texto })), texto);
         res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp });
     } catch (e) { console.error('[TAREAS] estado:', e.message); res.status(500).json({ error: tarError(e) }); }
 }
@@ -3522,8 +3526,8 @@ app.delete('/api/tareas/:id', requiereSesion({ soloAdmin: true }), async (req, r
         let whatsapp = true;
         if (t.estado === 'Pendiente') {
             const mapa = await tarMapa(tarParticipantes(t));
-            whatsapp = await tarWhatsApp('cancelada', [...mapa].filter(([id]) => id !== String(req.usuario.id))
-                .map(([, usuario]) => ({ usuario, texto: `❌ *Tarea cancelada*\n\n${tarDetalle(t, mapa)}` })));
+            const texto = `❌ *Tarea cancelada*\n\n${tarDetalle(t, mapa)}`;
+            whatsapp = await tarWhatsApp('cancelada', [...mapa].filter(([id]) => id !== String(req.usuario.id)).map(([, usuario]) => ({ usuario, texto })), texto);
         }
         res.json({ success: true, whatsapp });
     } catch (e) { console.error('[TAREAS] DELETE:', e.message); res.status(500).json({ error: tarError(e) }); }
@@ -3543,7 +3547,8 @@ async function tarRecordatorios() {
         const t = (tomada || [])[0];
         if (!t) continue;
         const mapa = await tarMapa(tarParticipantes(t));
-        const ok = await tarWhatsApp('recordatorio', [...mapa.values()].map(usuario => ({ usuario, texto: `⏰ *Recordatorio de tarea*\n\n${tarDetalle(t, mapa)}` })));
+        const texto = `⏰ *Recordatorio de tarea*\n\n${tarDetalle(t, mapa)}`;
+        const ok = await tarWhatsApp('recordatorio', [...mapa.values()].map(usuario => ({ usuario, texto })), texto);
         if (!ok) await supabase.from('tareas').update({ recordatorio_en: null }).eq('id', t.id); // se reintenta en 5 minutos
     }
 }
