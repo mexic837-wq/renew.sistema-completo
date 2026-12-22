@@ -1859,25 +1859,15 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
          </div>
        `;
      } else if (c.tipo === 'FechaHora' || c.tipo === 'Fecha y Hora') {
-        const isInstalacionField = (c.etiqueta || '').toLowerCase().includes('instalaci');
-        if (isInstalacionField) {
-          const dateVal = (val || '').includes('T') ? val.split('T')[0] : (val || '');
-          html = `
-            <div class="input-wrap no-icon">
-              <input type="date" id="df_${c.id}" value="${dateVal}" ${disabledAttr}
-                     style="${lockedStyle}; width:100%; padding:12px 14px; border-radius:12px; font-size:0.9rem; font-weight:600; background:var(--surface-alt); border:1px solid var(--border); color:var(--text-primary);"
-                     onclick="this.showPicker ? this.showPicker() : ''">
-            </div>
-          `;
-        } else {
-          html = `
-            <div class="input-wrap no-icon">
-              <input type="datetime-local" id="df_${c.id}" value="${val}" ${disabledAttr}
-                     style="${lockedStyle}; width:100%; padding:12px 14px; border-radius:12px; font-size:0.9rem; font-weight:600; background:var(--surface-alt); border:1px solid var(--border); color:var(--text-primary);"
-                     onclick="this.showPicker ? this.showPicker() : ''">
-            </div>
-          `;
-        }
+        // Si antes solo se guardó el día, se propone las 9:00 am para no perder la fecha
+        const fechaHoraVal = /^\d{4}-\d{2}-\d{2}$/.test(val || '') ? `${val}T09:00` : (val || '');
+        html = `
+          <div class="input-wrap no-icon">
+            <input type="datetime-local" id="df_${c.id}" value="${fechaHoraVal}" ${disabledAttr}
+                   style="${lockedStyle}; width:100%; padding:12px 14px; border-radius:12px; font-size:0.9rem; font-weight:600; background:var(--surface-alt); border:1px solid var(--border); color:var(--text-primary);"
+                   onclick="this.showPicker ? this.showPicker() : ''">
+          </div>
+        `;
      } else if (c.tipo === 'Fecha') {
         const dateVal = (val || '').includes('T') ? val.split('T')[0] : (val || '');
         html = `
@@ -2780,6 +2770,11 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
         }
         if (val.startsWith('data:image')) {
             return `<img src="${val}" style="max-width:100%;max-height:160px;border-radius:10px;border:1px solid var(--border);object-fit:cover;">`;
+        }
+        const fh = val.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+        if (fh) {
+            const h = Number(fh[4]);
+            return `<span style="font-size:0.9rem;font-weight:600;color:var(--text-primary);">${fh[2]}/${fh[3]}/${fh[1]} ${h % 12 || 12}:${fh[5]} ${h < 12 ? 'AM' : 'PM'}</span>`;
         }
         // Completado badge
         if (['Completado', 'Completado en Formulario Externo'].includes(val)) {

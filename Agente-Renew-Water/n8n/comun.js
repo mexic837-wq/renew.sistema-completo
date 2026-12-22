@@ -139,10 +139,12 @@ async function nombresClientes(ctx, ids) {
   cls.forEach((c) => { ctx.N[c.id] = c.nombre; ctx.CL[c.id] = c; });
 }
 
+const esFecha = (c) => ['Fecha', 'FechaHora', 'Fecha y Hora'].includes(c.tipo);
+
 function preguntaCampo(c, ctx) {
   if (c.tipo === 'Técnico') return `${c.etiqueta} (elige: ${ctx.tecnicos.map((t) => t.nombre.trim()).join(' / ')})`;
   if (c.tipo === 'Desplegable') return `${c.etiqueta} (${opcionesDe(c).join(' / ')})`;
-  if (c.tipo === 'Fecha') return `${c.etiqueta} (fecha)`;
+  if (esFecha(c)) return `${c.etiqueta} (fecha)`;
   if (c.tipo === 'Archivo') return `${c.etiqueta} (envía foto o PDF)`;
   return c.etiqueta;
 }

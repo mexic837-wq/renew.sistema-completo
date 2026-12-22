@@ -265,7 +265,7 @@ async function handleCampos(proy) {
   }
   const hoy = new Date().toISOString().slice(0, 10);
   const ext = await llm(
-    `Extraes valores de campos de formulario desde un mensaje de WhatsApp. Responde SOLO JSON: {"valores":{"<campo_id>": string|null}}. Reglas: Desplegable => EXACTAMENTE una de las opciones. Fecha => YYYY-MM-DD (hoy es ${hoy}). Técnico => el id del técnico de la lista. Texto => el texto. null si no se menciona. NUNCA inventes.`,
+    `Extraes valores de campos de formulario desde un mensaje de WhatsApp. Responde SOLO JSON: {"valores":{"<campo_id>": string|null}}. Reglas: Desplegable => EXACTAMENTE una de las opciones. Fecha, FechaHora o "Fecha y Hora" => YYYY-MM-DD (hoy es ${hoy}). Técnico => el id del técnico de la lista. Texto => el texto. null si no se menciona. NUNCA inventes.`,
     `Campos:\n${pedibles.map((c) => `${c.id} | ${c.etiqueta} | ${c.tipo}${c.tipo === 'Desplegable' ? ' | opciones: ' + opcionesDe(c).join(' / ') : ''}`).join('\n')}\n\nTécnicos:\n${ctx.tecnicos.map((t) => `${t.id} = ${t.nombre.trim()}`).join('\n')}\n\nMensaje:\n${text}`);
   const guardados = [];
   for (const c of pedibles) {
@@ -274,7 +274,7 @@ async function handleCampos(proy) {
     v = String(v).trim();
     if (c.tipo === 'Desplegable') { const o = opcionesDe(c).find((x) => sinAcentos(x) === sinAcentos(v)); if (!o) continue; v = o; }
     if (c.tipo === 'Técnico') { const t = ctx.tecnicos.find((x) => x.id === v); if (!t) continue; await patch('proyectos_dinamicos', `id=eq.${proy.id}`, { tecnico_id: t.id }); proy.tecnico_id = t.id; }
-    if (c.tipo === 'Fecha' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
+    if (esFecha(c) && !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue;
     await guardarRespuesta(proy.id, c.id, v);
     guardados.push(c.etiqueta);
     if (c.id === CAMPO_EXTRAS_HUBO && sinAcentos(v) === 'si') guardados.extras = true;
@@ -357,7 +357,7 @@ async function handleTecnico(proy) {
   const cli = ctx.N[proy.cliente_id] || proy.cliente_id;
   const cs = camposFase(FASE_TEC, ctx.campos);
   const cTec = cs.find((c) => c.tipo === 'Técnico');
-  const cFecha = cs.find((c) => c.tipo === 'Fecha');
+  const cFecha = cs.find((c) => esFecha(c));
   if (!cTec) return handleCampos(proy); // la fase cambió en el admin: flujo genérico
 
   const st = (sd.inst[proy.id] = sd.inst[proy.id] || {});
@@ -591,13 +591,13 @@ async function confirmarCert(proy, st, cli) {
   // 2) Documento para firmar (todo lo que ya está en el sistema)
   const ficha = await fichaCliente(proy.cliente_id);
   const resp = await sel('respuestas_dinamicas', `select=campo_id,valor&proyecto_id=eq.${proy.id}`);
-  const cFecha = camposFase(FASE_TEC, ctx.campos).find((c) => c.tipo === 'Fecha');
+  const cFecha = camposFase(FASE_TEC, ctx.campos).find((c) => esFecha(c));
   const fInst = cFecha && (resp.find((r) => r.campo_id === cFecha.id) || {}).valor;
   const datos = {
     proyectoId: proy.id, clienteId: proy.cliente_id, fecha: hoyUS(), fecha_firma: hoyUS(),
     comprador: ficha.nombre || cli, telefono: ficha.telefono || '', email: ficha.email || '', direccion: ficha.direccion || '',
     ciudad: ficha.ciudad || '', estado: ficha.estado || '', zip: ficha.zipCode || '',
-    fecha_instalacion: fInst && !faltaValor({ valor: fInst }) ? fechaUS(fInst) : hoyUS(),
+    fecha_instalacion: fInst && !faltaValor({ valor: fInst }) ? fechaUS(String(fInst).slice(0, 10)) : hoyUS(),
     instalador: `${tec.nombre} ${tec.apellido || ''}`.trim(), representante_ventas: vend ? `${vend.nombre} ${vend.apellido || ''}`.trim() : '',
     water_treatment: !!st.equipos.casa, reverse_osmosis: !!st.equipos.osmosis, well_water: !!st.equipos.pozo,
   };

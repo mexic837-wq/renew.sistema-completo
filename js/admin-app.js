@@ -12,7 +12,7 @@ import {
   getCatalogos, saveCatalogo, deleteRecord,
   getInternalMessages, sendInternalMessage, markMessageAsRead, updateInternalMessage, deleteInternalMessage,
   getDeptArray, isProjectFinished
-} from './api.js?v=10';
+} from './api.js?v=11';
 window.getDB = getDB;
 window.saveDB = saveDB;
 import { showToast } from './components/toast.js';
@@ -1061,7 +1061,7 @@ window.adminCreateFolder = async () => {
     await saveDB(db);
     
     try {
-        const { saveGranular } = await import('./api.js?v=10');
+        const { saveGranular } = await import('./api.js?v=11');
         await saveGranular('academia_content', newFolder);
     } catch(err) {
         console.error('Error guardando carpeta granularmente', err);
@@ -8801,11 +8801,13 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
                 `;
               } else {
                 const isInstalacionField = (c.etiqueta || '').toLowerCase().includes('instalaci');
-                let inputType = c.tipo === 'Número' ? 'number' : (c.tipo==='Fecha'?'date':(c.tipo==='FechaHora'?'datetime-local':'text'));
+                let inputType = c.tipo === 'Número' ? 'number' : (c.tipo==='Fecha'?'date':(['FechaHora','Fecha y Hora'].includes(c.tipo)?'datetime-local':'text'));
                 let displayVal = val || '';
                 let displayEtiqueta = c.etiqueta;
 
-                if (isInstalacionField) {
+                if (inputType === 'datetime-local') {
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(displayVal)) displayVal += 'T09:00';
+                } else if (isInstalacionField) {
                   inputType = 'date';
                   if (displayVal.includes('T')) displayVal = displayVal.split('T')[0];
                   if (displayEtiqueta.toLowerCase().includes('hora')) displayEtiqueta = 'Fecha de Instalación';
