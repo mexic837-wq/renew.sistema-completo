@@ -16,7 +16,7 @@ import {
 window.getDB = getDB;
 window.saveDB = saveDB;
 import { showToast } from './components/toast.js';
-import { usaRango, htmlFechaRango } from './fecha-rango.js?v=1';
+import { usaRango, htmlFechaRango } from './fecha-rango.js?v=2';
 import { t, getLang, setLang } from './i18n.js';
 import { renderRendimientoGlobal } from './screens/rendimiento-global.js?v=6';
 import { renderHRHub } from './screens/hrhub.js';

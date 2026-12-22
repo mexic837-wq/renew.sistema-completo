@@ -8,7 +8,7 @@ import {
   getAdminCampos, saveGranular, saveRecibo, getDB
 } from '../api.js';
 import { showToast } from '../components/toast.js';
-import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=1';
+import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=2';
 import { navigate, getCurrentUser } from '../app.js';
 
 // ─── WEBHOOK CONFIG ─────────────────────────────────────────
@@ -2194,7 +2194,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
           if (woUrl) resp[woField.id] = woUrl;
         }
         if (campos.some(c => usaRango(c) && resp[c.id] && !partesFechaRango(resp[c.id]).rango)) {
-          showToast('<i class="fa-solid fa-triangle-exclamation text-orange-500"></i> Escoge el horario de la instalación (9am-12pm o 1pm-6pm).', 'warning');
+          showToast('<i class="fa-solid fa-triangle-exclamation text-orange-500"></i> Escoge el horario de la instalación (9am-2pm o 2pm-6pm).', 'warning');
           return;
         }
         const btnHtmlOrig = btnSubmit.innerHTML;

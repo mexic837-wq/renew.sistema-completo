@@ -1,5 +1,5 @@
-// Fecha de instalación con horario por rango. Se guarda como "YYYY-MM-DD 9:00am-12:00pm".
-export const RANGOS_INSTALACION = ['9:00am-12:00pm', '1:00pm-6:00pm'];
+// Fecha de instalación con horario por rango. Se guarda como "YYYY-MM-DD 9:00am-2:00pm".
+export const RANGOS_INSTALACION = ['9:00am-2:00pm', '2:00pm-6:00pm'];
 
 export const usaRango = (campo) => ['FechaHora', 'Fecha y Hora'].includes(campo?.tipo)
   && (campo.etiqueta || '').toLowerCase().includes('instalaci');
