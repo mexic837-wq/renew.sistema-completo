@@ -509,10 +509,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
               });
 
               // Check if they are filled (using the auto-affiliation logic for prospect templates fallback)
-              const dbClient = (db.Clientes_Maestro || []).find(client => String(client.id) === String(deal.cliente_id));
+              const dbClient = linkedCliente;
               const cliMeta = dbClient?.adjuntos_oficina || {};
-              const pip = db.Admin_Pipelines?.find(p => p.id === deal.pipeline_id) || {};
-              const prefix = (pip.nombre || '').toLowerCase().includes('solar') ? 'solar' : 'water';
+              const prefix = (pipeline.nombre || '').toLowerCase().includes('solar') ? 'solar' : 'water';
 
               let numRequiredFilled = 0;
               const filledFlags = [];
@@ -2195,6 +2194,12 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
           const val = c.tipo === 'Archivo' ? (fileAnswers[c.id] || "") : (el?.value || "").trim();
           resp[c.id] = val || "";
         }
+        // La orden pudo generarse después de pintar el formulario: guardar su PDF, no "SI_SIN_DOC"
+        if (woField && ['SI', 'SI_SIN_DOC'].includes(resp[woField.id])) {
+          const cliWo = (getDB().Clientes_Maestro || []).find(cl => String(cl.id) === String(deal.cliente_id));
+          const woUrl = cliWo?.adjuntos_oficina?.orden_trabajo_url || cliWo?.orden_trabajo_url || deal.orden_trabajo_url;
+          if (woUrl) resp[woField.id] = woUrl;
+        }
         const btnHtmlOrig = btnSubmit.innerHTML;
         btnSubmit.innerHTML = 'Espere...';
 
@@ -2708,6 +2713,17 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
     const allWorkers = db.Usuarios || [];
     const renderValue = (campo, resp) => {
         let val = resp?.valor || '';
+
+        // Orden de Trabajo: SI / SI_SIN_DOC / NO son códigos internos, se traducen a documento o texto
+        if (campo.tipo === 'Orden de Trabajo' || (campo.etiqueta || '').toLowerCase().includes('orden de trabajo')) {
+            const cli = (db.Clientes_Maestro || []).find(c => String(c.id) === String(deal.cliente_id));
+            const woUrl = cli?.adjuntos_oficina?.orden_trabajo_url || cli?.orden_trabajo_url || deal.orden_trabajo_url;
+            if (val === 'NO' || val === 'no') return `<span style="font-size:0.9rem;font-weight:600;color:var(--text-primary);">No se realizó</span>`;
+            if (['', 'SI', 'si', 'SI_SIN_DOC'].includes(val)) {
+                if (woUrl) val = woUrl;
+                else if (val) return `<span style="font-size:0.9rem;font-weight:600;color:#c2410c;">Falta el documento de la orden</span>`;
+            }
+        }
         
         // Auto-affiliation fallback for Read-Only Modal
         if (!val || val === 'No provisto' || val === 'No subido') {
