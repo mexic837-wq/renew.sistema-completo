@@ -211,7 +211,8 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
   try { discusionArray = typeof deal.discusion === 'string' ? JSON.parse(deal.discusion || '[]') : (deal.discusion || []); } catch(e) { discusionArray = []; }
   const isMentionedInChat = discusionArray.some(msg => (msg.mentions || []).includes(String(currentUser?.id)));
   const canSeeChat = true; // El usuario siempre tiene acceso al chat si puede ver el proyecto
-  const canManageObservers = isAdmin || isResponsable;
+  // La tarjeta Resumen (contacto, fecha límite, descripción y colaboradores) solo la editan Admin y CEO
+  const puedeEditarResumen = window.getUserRoles(currentUser).some(r => ['admin', 'administrador', 'ceo'].includes(r));
   const dbFull = getDB();
   const allWorkers = dbFull.Usuarios || [];
 
@@ -641,6 +642,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
         <div class="pd-card slide-in-bottom">
           <div class="pd-card-head">
             <div class="pd-card-title"><span class="pd-ico"><i class="fa-solid fa-address-card"></i></span><div><h3>Resumen</h3><p>Contacto y datos del proyecto</p></div></div>
+            ${puedeEditarResumen && linkedCliente ? '<button id="btn-editar-resumen" class="pd-link-btn"><i class="fa-solid fa-pen"></i> Editar</button>' : ''}
           </div>
           <div class="pd-card-body">
             <div class="pd-info">
@@ -667,7 +669,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
               <div><small>Proyecto</small><span><i class="fa-solid fa-circle" style="color:${pipeline.color};font-size:.5rem"></i> ${pdEsc(pipeline.nombre)}</span></div>
               <div><small>Creado el</small><span>${pdFmtFecha(deal.fecha) || '—'}</span></div>
               <div><small>Fecha límite</small>
-                ${isAdmin
+                ${puedeEditarResumen
                   ? `<input type="text" id="pd-deadline-input" class="pd-fecha" inputmode="numeric" maxlength="10" placeholder="MM/DD/YYYY" value="${pdFmtFecha(deal.fecha_finalizacion ? deal.fecha_finalizacion.substring(0, 10) : '')}" />`
                   : `<span>${pdFmtFecha(deal.fecha_finalizacion ? deal.fecha_finalizacion.substring(0, 10) : '') || 'Sin definir'}</span>`}
               </div>
@@ -680,7 +682,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
             <div class="pd-colab">
               <div class="pd-colab-head">
                 <small>Colaboradores</small>
-                ${canManageObservers ? `<button id="btn-manage-obs" class="pd-link-btn"><i class="fa-solid fa-user-plus"></i> Añadir</button>` : ''}
+                ${puedeEditarResumen ? `<button id="btn-manage-obs" class="pd-link-btn"><i class="fa-solid fa-user-plus"></i> Añadir</button>` : ''}
               </div>
               <div class="pd-colab-list">
                 ${obsHtml || `<span class="pd-vacio">Nadie más en este proyecto todavía</span>`}
@@ -755,9 +757,54 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
     });
   }
 
+  document.getElementById('btn-editar-resumen')?.addEventListener('click', () => {
+      const campos = [
+          ['email', 'Email', 'email', linkedCliente.email],
+          ['telefono', 'Teléfono', 'tel', linkedCliente.telefono],
+          ['direccion', 'Dirección', 'text', linkedCliente.direccion],
+          ['licencia', 'ID / Licencia de conducir', 'text', linkedCliente.licencia === '-' ? '' : linkedCliente.licencia],
+          ['descripcion', 'Descripción', 'textarea', deal.descripcion],
+      ].filter(([k]) => k in (k === 'descripcion' ? deal : linkedCliente));
+      const div = document.createElement('div');
+      div.id = 'pd-resumen-modal';
+      div.innerHTML = `
+        <form class="pd-resumen-caja" role="dialog" aria-modal="true" aria-label="Editar resumen" novalidate>
+          <div class="pd-resumen-cab"><h3>Editar resumen</h3><button type="button" data-cerrar aria-label="Cerrar">&times;</button></div>
+          ${campos.map(([k, t, tipo, v]) => `<label>${t}${tipo === 'textarea'
+              ? `<textarea name="${k}" rows="3" maxlength="2000">${pdEsc(v)}</textarea>`
+              : `<input name="${k}" type="${tipo}" autocomplete="off" value="${pdEsc(v)}">`}</label>`).join('')}
+          <div class="pd-resumen-pie"><button type="button" data-cerrar>Cancelar</button><button type="submit">Guardar</button></div>
+        </form>`;
+      document.body.appendChild(div);
+      const form = div.querySelector('form');
+      div.addEventListener('click', (e) => { if (e.target === div || e.target.closest('[data-cerrar]')) div.remove(); });
+      form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = form.querySelector('[type=submit]');
+          btn.disabled = true;
+          try {
+              const r = await fetch(`/api/proyectos/${encodeURIComponent(deal.id)}/resumen`, {
+                  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))),
+              });
+              const out = await r.json().catch(() => ({}));
+              if (!r.ok) throw new Error(out.error || `Error ${r.status}`);
+              window.__rsLastLocalWrite = Date.now(); // que la sincronización de fondo no traiga la versión anterior
+              const base = getDB();
+              Object.assign((base.Clientes_Maestro || []).find(c => String(c.id) === String(deal.cliente_id)) || {}, out.cliente);
+              Object.assign((base.Proyectos_Dinamicos || []).find(x => x.id === deal.id) || {}, out.proyecto);
+              div.remove();
+              showToast('Resumen actualizado', 'success');
+              renderDetail(deal.id);
+          } catch (err) {
+              btn.disabled = false;
+              showToast(err.message, 'error');
+          }
+      });
+  });
+
   // Deadline logic
   const deadlineInput = document.getElementById('pd-deadline-input');
-  if (deadlineInput && isAdmin) {
+  if (deadlineInput && puedeEditarResumen) {
       const fmtMDY = (iso) => iso ? `${iso.substring(5, 7)}/${iso.substring(8, 10)}/${iso.substring(0, 4)}` : '';
       deadlineInput.addEventListener('input', () => {
           let d = deadlineInput.value.replace(/\D/g, '').slice(0, 8);

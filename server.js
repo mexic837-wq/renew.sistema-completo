@@ -1949,11 +1949,30 @@ async function avisarPorCliente(cli, rep, mensaje) {
     }
 }
 
-async function avisarAsignacion(cli, rep, usuario) {
+// ¿Todos sus proyectos vigentes están terminados? Cerrados, o con la venta hecha (pasada la fase
+// "Certificado de Instalación" o en Comisión), igual que la pestaña "Cliente" de la app
+const proyCerrado = (p) => !!p.fecha_cierre || !p.fase_id || /^(completado|finalizado|finished|cerrado|closed|venta|liquidado)$/i.test(p.estado || '');
+async function proyectosFinalizados(proyectos) {
+    const vigentes = (proyectos || []).filter(p => p.estado !== 'Declinado');
+    if (!vigentes.length) return false;
+    if (vigentes.every(proyCerrado)) return true;
+    const { data: fases } = await supabase.from('admin_fases').select('id, nombre, orden, pipeline_id').in('pipeline_id', [...new Set(vigentes.map(p => p.pipeline_id).filter(Boolean))]);
+    return vigentes.every(p => {
+        if (proyCerrado(p)) return true;
+        const fase = (fases || []).find(f => String(f.id) === String(p.fase_id));
+        if (!fase) return false;
+        const cert = fases.find(f => f.pipeline_id === fase.pipeline_id && /certificad/i.test(f.nombre || ''));
+        return /comisi[oó]n|completado/i.test(fase.nombre || '') || (!!cert && Number(fase.orden) > Number(cert.orden));
+    });
+}
+
+async function avisarAsignacion(cli, rep, usuario, finalizado = false) {
     if (_whatsappNumero(rep.telefono).length < 11) return { enviado: false, motivo: 'no tiene un teléfono válido en su perfil' };
     const declinado = cli.macro_estado === 'Declinado';
     const mensaje = [
-        declinado ? '*Te asignaron un cliente declinado*' : '*Te asignaron un nuevo cliente*',
+        declinado ? '*Te asignaron un cliente declinado*'
+            : finalizado ? `*Te ${cli.vendedor_asignado_id ? 'reasignaron' : 'asignaron'} un proyecto finalizado*`
+                : '*Te asignaron un nuevo cliente*',
         '',
         `*Cliente:* ${cli.nombre || 'Sin nombre'}`,
         cli.telefono ? `*Teléfono:* ${cli.telefono}` : null,
@@ -2070,8 +2089,7 @@ app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async
         const { data: suyos, error: eP } = await supabase.from('proyectos_dinamicos').select('*').eq('cliente_id', cli.id);
         if (eP) console.error('[ASIGNACION] proyectos:', eP.message);
         for (const p of suyos || []) {
-            const cerrado = p.fecha_cierre || !p.fase_id || /^(completado|finalizado|finished|cerrado|closed|venta|liquidado)$/i.test(p.estado || '');
-            if (cerrado && p.estado !== 'Declinado') continue;
+            if (proyCerrado(p) && p.estado !== 'Declinado') continue;
             const resp = String(p.responsable_id || '').split(',').map(x => x.trim()).filter(Boolean);
             // Si hay varios responsables, solo se cambia al representante anterior
             if (resp.length && !resp.some(x => anteriores.includes(x)) && anteriores.length) continue;
@@ -2080,11 +2098,46 @@ app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async
             if (eR) console.error('[ASIGNACION] proyecto', p.id, eR.message);
             else proyectos.push({ id: p.id, responsable_id });
         }
-        const aviso = await avisarAsignacion(cli, rep, req.usuario);
+        const aviso = await avisarAsignacion(cli, rep, req.usuario, await proyectosFinalizados(suyos));
         res.json({ success: true, cliente: await sinRecibosAjenos({ id: cli.id, ...cambios }, req.usuario), proyectos, aviso });
     } catch (e) {
         console.error('[ASIGNACION]', e.message);
         res.status(500).json({ error: 'No se pudo asignar. Intenta de nuevo.' });
+    }
+});
+
+// Datos de la tarjeta "Resumen" de un proyecto (contacto del cliente y descripción): solo Admin/CEO
+app.put('/api/proyectos/:id/resumen', requiereSesion({ soloAdmin: true }), async (req, res) => {
+    try {
+        const { data: proy, error: e1 } = await supabase.from('proyectos_dinamicos').select('*').eq('id', req.params.id).maybeSingle();
+        if (e1) throw new Error(e1.message);
+        if (!proy) return res.status(404).json({ error: 'Proyecto no encontrado' });
+        const { data: cli, error: e2 } = await supabase.from('clientes_maestro').select('*').eq('id', proy.cliente_id).maybeSingle();
+        if (e2) throw new Error(e2.message);
+        if (!cli) return res.status(404).json({ error: 'Este proyecto no tiene cliente' });
+        const b = req.body || {};
+        // Solo lo que llegó y existe como columna
+        const tomar = (fila, campos) => Object.fromEntries(Object.entries(campos).filter(([k]) => typeof b[k] === 'string' && k in fila).map(([k, max]) => [k, b[k].trim().slice(0, max)]));
+        const cliente = tomar(cli, { email: 160, telefono: 30, direccion: 300, licencia: 60 });
+        const proyecto = tomar(proy, { descripcion: 2000 });
+        if (cliente.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cliente.email)) return res.status(400).json({ error: 'El email no es válido' });
+        if (cliente.telefono && cliente.telefono.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'El teléfono no es válido' });
+        if ('direccion' in cliente && cliente.direccion !== (cli.direccion || '')) {
+            const zip = zipDeCliente({ direccion: cliente.direccion });
+            if (zip) cliente.zip = zip;
+        }
+        if (Object.keys(cliente).length) {
+            const { error } = await supabase.from('clientes_maestro').update(cliente).eq('id', cli.id);
+            if (error) throw new Error(error.message);
+        }
+        if (Object.keys(proyecto).length) {
+            const { error } = await supabase.from('proyectos_dinamicos').update(proyecto).eq('id', proy.id);
+            if (error) throw new Error(error.message);
+        }
+        res.json({ success: true, cliente, proyecto });
+    } catch (e) {
+        console.error('[RESUMEN]', e.message);
+        res.status(500).json({ error: 'No se pudo guardar. Intenta de nuevo.' });
     }
 });
 
