@@ -6144,6 +6144,17 @@ function renderCalendario() {
     eventClick: function(info) {
       info.jsEvent.preventDefault();
       // Si el evento tiene URL (ej: Google Calendar), evitamos que navegue
+      if (info.event.extendedProps.isBirthday) {
+        const w = (getDB().Usuarios || []).find(x => String(x.id) === String(info.event.extendedProps.workerId));
+        const u = getCurrentUser();
+        const puedeQuitar = !!u && window.getUserRoles(u).some(r => /\b(admin|administrador|ceo|gerente)\b/i.test(r));
+        const { id, start } = info.event;
+        if (w) import('./components/cumpleanos.js?v=1').then(m => m.mostrarCumpleanos({
+          nombre: `${w.nombre || ''} ${w.apellido || ''}`, foto: w.foto, fecha: start,
+          alQuitar: puedeQuitar ? () => window.eliminarEventoCalendarioAdmin(id) : null
+        }));
+        return;
+      }
       mostrarDetalleEventoCalendario(info.event);
     },
     dateClick: function(info) {
@@ -6586,7 +6597,7 @@ window.eliminarEventoCalendarioAdmin = async function(passedEventId) {
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
 
     if (eventId.startsWith('bday_')) {
-        const workerId = eventId.split('_')[1];
+        const workerId = eventId.replace(/^bday_|_\d{4}$/g, ''); // el id puede llevar guiones bajos
         const db = getDB();
         const worker = (db.Usuarios || []).find(w => String(w.id) === String(workerId));
         if (worker) {

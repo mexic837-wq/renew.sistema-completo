@@ -1,7 +1,7 @@
 /* ============================================================
    RENEW SOLAR – screens/login.js
    ============================================================ */
-import { loginUser } from '../api.js';
+import { loginUser, initDB } from '../api.js';
 import { showToast } from '../components/toast.js';
 import { navigate } from '../app.js';
 import { t } from '../i18n.js';
@@ -106,6 +106,8 @@ export function renderLogin() {
 
       localStorage.setItem('active_unit', (user.unidades && user.unidades.length > 0) ? user.unidades[0] : 'Renew Solar');
       window.appNavigate('dashboard');
+      // Lo descargado antes de entrar no trae los datos propios del usuario (eventos, adelantos)
+      initDB().then(() => window.currentCalendarApp?.refetchEvents());
     } catch (err) {
       showToast(err.message, 'error');
     } finally {

@@ -5,6 +5,7 @@ import { getCurrentUser, navigate } from '../app.js';
 import { encabezado } from '../components/encabezado.js';
 import { getDB, saveGranular, deleteRecord, getAdminWorkers, genId } from '../api.js';
 import { t } from '../i18n.js';
+import { mostrarCumpleanos } from '../components/cumpleanos.js?v=1';
 
 export async function renderMiCalendario() {
   const user = getCurrentUser();
@@ -317,27 +318,14 @@ export async function renderMiCalendario() {
       try {
         const db = getDB();
         const data = db.calendario_eventos || [];
-        // Admin / CEO roles see ALL events regardless of participation
-        const isAdminRole = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'gerente', 'súper admin', 'super admin'].includes(r)) ||
-                            ['admin', 'administrador', 'ceo', 'gerente', 'súper admin', 'super admin'].includes((user.rango || '').toLowerCase());
-
-        const userEvents = isAdminRole ? data : data.filter(ev => {
-          let hasColab = false;
-          if (ev.colaboradores && Array.isArray(ev.colaboradores)) {
-            hasColab = ev.colaboradores.some(c => {
-              let colabObj = c;
-              if (typeof c === 'string') {
-                try { colabObj = JSON.parse(c); } catch(e) {}
-              }
-              return String(colabObj.id) === String(user.id);
-            });
-          }
-          let hasAttendee = false;
-          if (ev.attendees && Array.isArray(ev.attendees)) {
-            hasAttendee = ev.attendees.some(a => String(a.id) === String(user.id));
-          }
-          return hasColab || hasAttendee;
-        });
+        // Solo Admin/CEO ven todos los eventos; los demás, aquellos en los que participan (el servidor aplica la misma regla)
+        const veTodo = window.getUserRoles(user).some(r => /\b(admin|administrador|ceo)\b/i.test(r));
+        const idDe = (p) => {
+          if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { return ''; } }
+          return String(p?.id ?? '');
+        };
+        const userEvents = veTodo ? data : data.filter(ev => [ev.colaboradores, ev.attendees]
+          .some(g => Array.isArray(g) && g.some(p => idDe(p) === String(user.id))));
 
         const mapped = userEvents.map(ev => {
           const normalizedColab = (ev.colaboradores || []).map(c => {
@@ -472,6 +460,7 @@ export async function renderMiCalendario() {
     eventClick: function(info) {
       info.jsEvent.preventDefault();
       if (info.event.extendedProps.extra) { abrirExtra(info.event.extendedProps); return; }
+      if (info.event.extendedProps.isBirthday) { abrirCumpleanos(info.event); return; }
       mostrarDetalleEventoCalendario(info.event);
     },
     height: 'auto',
@@ -483,6 +472,16 @@ export async function renderMiCalendario() {
   window.currentCalendarApp = calendar;
   cargarExtra('servicios');
   cargarExtra('tareas');
+
+  function abrirCumpleanos(event) {
+    const w = (getDB().Usuarios || []).find(x => String(x.id) === String(event.extendedProps.workerId));
+    if (!w) return;
+    const puedeQuitar = window.getUserRoles(user).some(r => ['admin', 'súper admin', 'gerente', 'administrador', 'ceo'].includes(r));
+    mostrarCumpleanos({
+      nombre: `${w.nombre || ''} ${w.apellido || ''}`, foto: w.foto, fecha: event.start,
+      alQuitar: puedeQuitar ? () => { currentEventId = event.id; eliminarEventoCalendario(); } : null
+    });
+  }
 
   function mostrarDetalleEventoCalendario(event) {
     const modal = document.getElementById('modal-calendar-event');
@@ -1022,7 +1021,7 @@ export async function renderMiCalendario() {
           
           if (currentEventId.startsWith('bday_')) {
               // Delete birthday
-              const workerId = currentEventId.split('_')[1];
+              const workerId = currentEventId.replace(/^bday_|_\d{4}$/g, ''); // el id puede llevar guiones bajos
               const db = getDB();
               const worker = (db.Usuarios || []).find(w => String(w.id) === String(workerId));
               if (worker) {

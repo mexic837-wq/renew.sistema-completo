@@ -301,6 +301,17 @@ function filtrarAdelantos(lista, sesion) {
     return lista.filter(a => String(a.trabajador_id) === String(sesion.id));
 }
 
+// Calendario: Admin/CEO ven todos los eventos; cada quien solo aquellos en los que participa; sin sesión, ninguno.
+function filtrarEventos(lista, sesion) {
+    if (!sesion) return [];
+    if (esAdmin(sesion)) return lista;
+    const idDe = (p) => {
+        for (let i = 0; i < 2 && typeof p === 'string'; i++) { try { p = JSON.parse(p); } catch (e) { return ''; } }
+        return String(p?.id ?? '');
+    };
+    return lista.filter(ev => [ev.colaboradores, ev.attendees].some(g => Array.isArray(g) && g.some(p => idDe(p) === String(sesion.id))));
+}
+
 // Reglas al guardar usuarios desde una sesión que no es Admin/CEO:
 // - Nadie se cambia (ni le cambia a otro) el rol, la suspensión o los permisos.
 // - Su propio perfil sí lo puede editar, incluida su contraseña.
@@ -515,7 +526,7 @@ app.get('/api/db', async (req, res) => {
                 seguroUrl:   p.seguro_url || null,
                 created_at:  p.fecha_registro || null
             })),
-            calendario_eventos:      (results[12].data || []).map(ev => {
+            calendario_eventos:      filtrarEventos(results[12].data || [], sesion).map(ev => {
                 let parsedColab = [];
                 if (Array.isArray(ev.colaboradores)) {
                     parsedColab = ev.colaboradores.map(c => {
