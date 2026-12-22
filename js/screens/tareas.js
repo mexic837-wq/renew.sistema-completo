@@ -66,7 +66,7 @@ function filtradas() {
     const q = estado.q.trim().toLowerCase(), yo = estado.datos.yo;
     return estado.datos.tareas.filter(t => t.estado === estado.tab
         && (estado.papel === 'todas' || PAPELES[estado.papel][1](t, yo))
-        && (!q || [t.nota, t.por.nombre, t.para.nombre, ...t.colaboradores.map(c => c.nombre)].join(' ').toLowerCase().includes(q)));
+        && (!q || [t.nota, t.cliente?.nombre, t.por.nombre, t.para.nombre, ...t.colaboradores.map(c => c.nombre)].join(' ').toLowerCase().includes(q)));
 }
 
 function pintar(screen) {
@@ -126,10 +126,10 @@ function htmlLista(lista) {
         if (!grupos.has(g)) grupos.set(g, []);
         grupos.get(g).push(t);
     }
-    return [...grupos].map(([g, ts]) => `<p style="font-size:0.66rem;font-weight:900;text-transform:uppercase;letter-spacing:1.2px;margin:16px 4px 8px;color:${g === 'Atrasadas' ? ROJO : 'var(--text-muted)'};">${esc(g)} <span style="opacity:.6;">· ${ts.length}</span></p>${ts.map(tarjeta).join('')}`).join('');
+    return [...grupos].map(([g, ts]) => `<p style="font-size:0.66rem;font-weight:900;text-transform:uppercase;letter-spacing:1.2px;margin:16px 4px 8px;color:${g === 'Atrasadas' ? ROJO : 'var(--text-muted)'};">${esc(g)} <span style="opacity:.6;">· ${ts.length}</span></p>${ts.map(t => tarjeta(t)).join('')}`).join('');
 }
 
-function tarjeta(t) {
+function tarjeta(t, enCliente = false) {
     const c = colorDe(t);
     return `
         <div data-tarea="${esc(t.id)}" style="background:var(--surface);border:1px solid var(--border);border-left:4px solid ${c};border-radius:18px;padding:13px 14px;margin-bottom:10px;cursor:pointer;">
@@ -143,6 +143,7 @@ function tarjeta(t) {
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;font-size:0.72rem;font-weight:700;color:var(--text-muted);">
                 ${avatar(t.para.nombre, 24)}<span style="color:var(--text-primary);">${esc(t.para.nombre)}</span>
                 <span>· asignó ${esc(t.por.nombre)}</span>
+                ${t.cliente && !enCliente ? `<span><i class="fa-solid fa-address-card"></i> ${esc(t.cliente.nombre)}</span>` : ''}
                 ${t.colaboradores.length ? `<span title="${esc(t.colaboradores.map(x => x.nombre).join(', '))}"><i class="fa-solid fa-user-group"></i> ${t.colaboradores.length}</span>` : ''}
             </div>
             ${t.estado === 'Pendiente' ? resumenRespuestas([t.para, ...t.colaboradores], t.por_responder) : ''}
@@ -153,6 +154,7 @@ function tarjeta(t) {
 const boton = (id, html, estilo) => `<button id="${id}" type="button" style="flex:1;min-width:120px;min-height:48px;border-radius:14px;border:none;font-size:0.84rem;font-weight:900;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;${estilo}">${html}</button>`;
 
 function avisarFaltantes(out) {
+    if (out.sin_vinculo) toast('La tarea se asignó, pero no quedó vinculada al cliente: falta ejecutar supabase_tareas_cliente.sql en Supabase.', 'warning');
     if (out.whatsapp === false) toast('Se guardó, pero no se pudo enviar el WhatsApp. Revisa el flujo de Tareas en n8n.', 'warning');
     if (out.sin_telefono?.length) toast(`Sin teléfono, no recibe WhatsApp: ${out.sin_telefono.map(esc).join(', ')}`, 'warning');
     if (out.sin_correo?.length) toast(`Sin correo, no recibe la invitación: ${out.sin_correo.map(esc).join(', ')}`, 'warning');
@@ -168,6 +170,7 @@ export function abrirDetalleTarea(t, alCambiar) {
         <span style="display:inline-block;padding:5px 11px;border-radius:99px;background:${c}1f;color:${c};font-size:0.7rem;font-weight:900;margin-bottom:12px;">${hecha ? 'Completada' : atrasada(t) ? 'Atrasada' : 'Pendiente'}</span>
         <p style="margin:0 0 16px;font-size:1rem;font-weight:700;line-height:1.5;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere;">${esc(t.nota)}</p>
         <p style="margin:0 0 14px;font-size:0.86rem;font-weight:800;color:var(--text-primary);"><i class="fa-regular fa-calendar" style="color:${c};width:20px;"></i> ${esc(diaLargo(t.dia))}, ${horaTarea(t.hora)} <span style="font-weight:600;font-size:0.72rem;color:var(--text-muted);">hora de Florida</span></p>
+        ${t.cliente ? `<p style="margin:0 0 14px;font-size:0.86rem;font-weight:800;color:var(--text-primary);"><i class="fa-solid fa-address-card" style="color:${c};width:20px;"></i> ${esc(t.cliente.nombre)}</p>` : ''}
         <div style="border-top:1px solid var(--border);padding-top:8px;">
             ${persona('Recibe la tarea', t.para)}${persona('La asignó', t.por)}${t.colaboradores.map(p => persona('Colaborador', p)).join('')}
         </div>
@@ -202,8 +205,30 @@ export function abrirDetalleTarea(t, alCambiar) {
     });
 }
 
+/* ---------------- Tareas de un cliente (en su ficha) ---------------- */
+export async function pintarTareasCliente(cont, cliente) {
+    let datos;
+    try { datos = await api(`/api/tareas?cliente=${encodeURIComponent(cliente.id)}`); } catch (e) {
+        cont.innerHTML = `<p style="margin:0;font-size:0.8rem;color:var(--text-muted);">No se pudieron cargar las tareas: ${esc(e.message)}</p>`;
+        return;
+    }
+    const recargar = () => (cont.isConnected ? pintarTareasCliente(cont, cliente) : null);
+    // Quien no puede asignar y no participa en ninguna no ve el campo
+    cont.closest('[data-tareas-cliente]').style.display = datos.puedeCrear || datos.tareas.length ? '' : 'none';
+    const pendientes = datos.tareas.filter(t => t.estado === 'Pendiente'), hechas = datos.tareas.filter(t => t.estado !== 'Pendiente').reverse();
+    cont.innerHTML = `
+        ${[...pendientes, ...hechas].map(t => tarjeta(t, true)).join('')}
+        ${datos.puedeCrear ? `<button type="button" data-nueva-tarea style="width:100%;min-height:48px;border:1.5px dashed ${COLOR_TAREA};border-radius:14px;background:${COLOR_TAREA}14;color:${COLOR_TAREA};font-size:0.86rem;font-weight:800;font-family:inherit;cursor:pointer;"><i class="fa-solid fa-plus"></i> Asignar tarea</button>` : ''}`;
+    cont.onclick = (e) => {
+        if (e.target.closest('[data-nueva-tarea]')) return abrirFormularioTarea(recargar, null, cliente);
+        const t = datos.tareas.find(x => x.id === e.target.closest('[data-tarea]')?.dataset.tarea);
+        if (t) abrirDetalleTarea(t, recargar);
+    };
+}
+
 /* ---------------- Formulario ---------------- */
-export async function abrirFormularioTarea(alCambiar, tarea = null) {
+// cliente: { id, nombre } cuando se crea desde su ficha
+export async function abrirFormularioTarea(alCambiar, tarea = null, cliente = tarea?.cliente || null) {
     let personas, yo;
     try { ({ personas, yo } = await api('/api/tareas/personas')); } catch (e) { toast('No se pudo cargar el equipo: ' + e.message, 'error'); return; }
     // Si alguien que ya participa fue desactivado, se conserva en la lista
@@ -225,7 +250,7 @@ export async function abrirFormularioTarea(alCambiar, tarea = null) {
         </section>`;
     const { el, cerrar } = hoja('tar-form', tarea ? 'Editar tarea' : 'Nueva tarea', cuerpo,
         `<div style="display:flex;">${boton('tar-f-guardar', `<i class="fa-solid fa-check"></i> ${tarea ? 'Guardar cambios' : 'Asignar tarea'}`, 'min-height:52px;background:linear-gradient(135deg,#818cf8,#4f46e5);color:#fff;')}</div>`,
-        'Los participantes reciben WhatsApp e invitación de calendario');
+        cliente ? `Cliente: ${esc(cliente.nombre || 'Sin nombre')}` : 'Los participantes reciben WhatsApp e invitación de calendario');
     const $ = (q) => el.querySelector(q);
 
     const pintarSelector = (k) => {
@@ -262,7 +287,7 @@ export async function abrirFormularioTarea(alCambiar, tarea = null) {
     textoFecha();
 
     $('#tar-f-guardar').addEventListener('click', async () => {
-        const datos = { nota: $('#tar-f-nota').value.trim(), fecha: $('#tar-f-fecha').value, hora: $('#tar-f-hora').value, asignada_a: sel.para, colaborador_ids: [...sel.colabs] };
+        const datos = { nota: $('#tar-f-nota').value.trim(), fecha: $('#tar-f-fecha').value, hora: $('#tar-f-hora').value, asignada_a: sel.para, colaborador_ids: [...sel.colabs], ...(!tarea && cliente ? { cliente_id: cliente.id } : {}) };
         if (!datos.asignada_a) return toast('Elige quién recibe la tarea', 'error');
         if (!datos.nota) return toast('Escribe la nota de la tarea', 'error');
         if (!datos.fecha || !datos.hora) return toast('Elige la fecha y la hora', 'error');

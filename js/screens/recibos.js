@@ -87,7 +87,7 @@ export function renderMisRecibos() {
     </div>
 
     <!-- Receipt detail modal -->
-    <div id="modal-recibo-detalle" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);align-items:flex-end;justify-content:center;">
+    <div id="modal-recibo-detalle" role="dialog" aria-modal="true" aria-labelledby="modal-recibo-titulo" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px);align-items:flex-end;justify-content:center;">
       <div style="background:var(--surface);border-radius:24px 24px 0 0;width:100%;max-width:600px;max-height:90vh;overflow-y:auto;padding:24px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
           <h3 id="modal-recibo-titulo" style="font-size:1.1rem;font-weight:900;color:var(--text-primary);"></h3>
@@ -307,8 +307,13 @@ export function renderMisRecibos() {
   applyReciboFilters();
 
   // Close modal
-  document.getElementById('btn-cerrar-recibo-modal')?.addEventListener('click', () => {
-    document.getElementById('modal-recibo-detalle').style.display = 'none';
+  // La pantalla tiene una animación con transform: un "fixed" dentro de ella se coloca al final de
+  // toda la lista y no se ve. Por eso la ventana va directo en el body.
+  const modalRecibo = screen.querySelector('#modal-recibo-detalle');
+  document.querySelectorAll('body > #modal-recibo-detalle').forEach(x => x.remove());
+  document.body.appendChild(modalRecibo);
+  modalRecibo.addEventListener('click', (e) => {
+    if (e.target === modalRecibo || e.target.closest('#btn-cerrar-recibo-modal')) modalRecibo.style.display = 'none';
   });
 
   _attachReciboCardListeners();
@@ -498,4 +503,6 @@ function _showReciboModal(r) {
 
   cont.innerHTML = html;
   modal.style.display = 'flex';
+  modal.firstElementChild.scrollTop = 0;
+  window.addEventListener('hashchange', () => { modal.style.display = 'none'; }, { once: true });
 }

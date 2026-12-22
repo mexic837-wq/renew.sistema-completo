@@ -1242,6 +1242,12 @@ function _showProspectoModal(client, user, db) {
 
       ${_representanteHtml(client, user, db)}
 
+      <!-- Tareas (las mismas de la sección Tareas) -->
+      <div data-tareas-cliente style="margin:16px 24px 0;flex-shrink:0;">
+        <p style="font-size:0.75rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin:0 0 8px;">Tareas</p>
+        <div id="prospecto-tareas"><p style="margin:0;font-size:0.8rem;color:var(--text-muted);">Cargando...</p></div>
+      </div>
+
       <!-- Notas -->
       <div style="margin:16px 24px 0;flex-shrink:0;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -1286,6 +1292,7 @@ function _showProspectoModal(client, user, db) {
 
   document.body.appendChild(modal);
 
+  import('./tareas.js?v=3').then(m => m.pintarTareasCliente(modal.querySelector('#prospecto-tareas'), client)); // misma versión que en app.js
   modal.querySelector('#btn-abrir-proyecto')?.addEventListener('click', () => { modal.remove(); window.appNavigate('detail', proyecto.id); });
   _estilosAsignarRep();
   _activarPregunta(modal, client, () => _showProspectoModal(client, user, db));

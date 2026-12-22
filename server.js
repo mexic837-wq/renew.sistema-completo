@@ -3895,6 +3895,8 @@ const tarParticipantes = (t) => [...new Set([String(t.asignada_a), String(t.asig
 // Responden Sí o No quien la recibe y los colaboradores (no quien la asignó)
 const tarResponden = (t) => [...new Set([String(t.asignada_a), ...tarColabs(t)])].filter(id => id !== String(t.asignada_por));
 const tarPuedeCompletar = (sesion, t) => esAdmin(sesion) || [String(t.asignada_a), String(t.asignada_por)].includes(String(sesion.id));
+// Mientras no se ejecute supabase_tareas_cliente.sql las tareas se guardan sin el vínculo
+const tarFaltaCliente = (e) => /cliente_(id|nombre)/.test(e?.message || '');
 const tarError = (e) => (/tareas/.test(e.message || '') && /(does not exist|schema cache|find the table)/i.test(e.message)
     ? 'Falta crear la tabla de tareas en Supabase (supabase_tareas.sql)' : (e.message || 'Error'));
 // Con menos de un día de anticipación no hay recordatorio del día anterior: se marca como resuelto
@@ -3924,6 +3926,7 @@ function tarDetalle(t, mapa) {
     const n = (id) => nombreUsr(mapa.get(String(id))) || 'Sin nombre';
     const colabs = tarColabs(t).map(n);
     return [
+        t.cliente_nombre ? `*Cliente:* ${t.cliente_nombre}` : '',
         `*Nota:* ${t.nota}`,
         `*Fecha:* ${servFechaLegible(t.fecha)} (hora de Florida)`,
         `*Asignada por:* ${n(t.asignada_por)}`,
@@ -3957,7 +3960,7 @@ const tarSincronizar = (id) => tarEnCola(id, async () => {
     const hecha = t.estado === 'Completada';
     const corta = t.nota.split('\n')[0].slice(0, 80);
     const evento = {
-        summary: `${hecha ? '✅' : '📋'} Tarea: ${corta}`,
+        summary: `${hecha ? '✅' : '📋'} Tarea: ${corta}${t.cliente_nombre ? ` (${t.cliente_nombre})` : ''}`,
         description: `${tarDetalle(t, mapa).replace(/\*/g, '')}\nEstado: ${t.estado}\n\nVer en Renew OS: ${TAR_LINK}`,
         location: '',
         start: { dateTime: inicio.toISOString(), timeZone: SERV_ZONA },
@@ -3996,6 +3999,7 @@ function tarSalida(t, mapa, sesion) {
     const dos = (n) => String(n).padStart(2, '0');
     return {
         id: t.id, nota: t.nota, fecha: iso, estado: t.estado, fecha_completada: t.fecha_completada,
+        cliente: t.cliente_id ? { id: String(t.cliente_id), nombre: t.cliente_nombre || 'Cliente' } : null,
         dia: `${hm.y}-${dos(hm.m + 1)}-${dos(hm.d)}`, hora: `${dos(hm.h)}:${dos(hm.min)}`, // en Florida
         por: p(t.asignada_por), para: { ...p(t.asignada_a), respuesta: respDe(t, t.asignada_a) },
         colaboradores: tarColabs(t).map(id => ({ ...p(id), respuesta: respDe(t, id) })),
@@ -4010,9 +4014,13 @@ const tarFaltantes = (t, mapa) => {
     return { sin_telefono: us.filter(u => _whatsappNumero(u.telefono).length < 11).map(nombreUsr), sin_correo: us.filter(u => !_txt(u.email)).map(nombreUsr) };
 };
 
+// ?cliente=ID: solo las de ese cliente (para su ficha)
 app.get('/api/tareas', requiereSesion(), async (req, res) => {
     try {
-        const { data, error } = await supabase.from('tareas').select('*').order('fecha', { ascending: true });
+        let consulta = supabase.from('tareas').select('*');
+        if (req.query.cliente) consulta = consulta.eq('cliente_id', String(req.query.cliente));
+        let { data, error } = await consulta.order('fecha', { ascending: true });
+        if (error && req.query.cliente && tarFaltaCliente(error)) ({ data, error } = { data: [], error: null });
         if (error) throw error;
         const yo = String(req.usuario.id);
         const visibles = (data || []).filter(t => esAdmin(req.usuario) || tarParticipantes(t).includes(yo));
@@ -4038,19 +4046,35 @@ app.post('/api/tareas', requiereSesion({ soloAdmin: true }), async (req, res) =>
             datos = await tarDatos(req.body || {}, req.usuario.id);
             if (new Date(datos.fecha) < new Date()) throw new Error('Esa fecha y hora ya pasaron (hora de Florida)');
         } catch (e) { return res.status(400).json({ error: e.message }); }
+        // Creada desde la ficha de un cliente: queda vinculada a él
+        if (_txt(req.body?.cliente_id)) {
+            const { data: cli, error: eC } = await supabase.from('clientes_maestro').select('id, nombre').eq('id', _txt(req.body.cliente_id)).maybeSingle();
+            if (eC) throw new Error(eC.message);
+            if (!cli) return res.status(404).json({ error: 'Este cliente ya no existe' });
+            Object.assign(datos, { cliente_id: String(cli.id), cliente_nombre: _txt(cli.nombre) || 'Sin nombre' });
+        }
+        let sin_vinculo = false;
+        const insertar = async (v) => {
+            const r = await supabase.from('tareas').insert(v).select().single();
+            if (!r.error || !datos.cliente_id || !tarFaltaCliente(r.error)) return r;
+            console.warn('[TAREAS] Faltan las columnas de cliente en Supabase (supabase_tareas_cliente.sql)');
+            sin_vinculo = true;
+            const { cliente_id, cliente_nombre, ...resto } = v;
+            return supabase.from('tareas').insert(resto).select().single();
+        };
         const ahora = new Date().toISOString();
         const responden = tarResponden({ ...datos, asignada_por: req.usuario.id });
         const { data: t, error } = await respGuardar({
             id: `tar_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`, ...datos, asignada_por: String(req.usuario.id),
             respuestas: respArmar({}, responden, responden, req.usuario),
             estado: 'Pendiente', recordatorio_en: tarRecordatorioInicial(datos.fecha), created_at: ahora, updated_at: ahora,
-        }, v => supabase.from('tareas').insert(v).select().single());
+        }, insertar);
         if (error) throw error;
         const mapa = await tarMapa(tarParticipantes(t));
         tarSincronizar(t.id);
         const whatsapp = await tarWhatsApp('nueva', [...mapa].map(([id, usuario]) => ({ usuario, texto: `${tarTituloNueva(t, id)}\n\n${tarDetalle(t, mapa)}${respTexto(t, id)}` })),
             `*Nueva tarea asignada*\n\n${tarDetalle(t, mapa)}`, t);
-        res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, ...tarFaltantes(t, mapa) });
+        res.json({ success: true, tarea: tarSalida(t, mapa, req.usuario), whatsapp, sin_vinculo, ...tarFaltantes(t, mapa) });
     } catch (e) { console.error('[TAREAS] POST:', e.message); res.status(500).json({ error: tarError(e) }); }
 });
 
