@@ -1927,7 +1927,7 @@ function conAsignacion(cli, nuevo, usuario, extra = {}) {
 
 // Aviso por el flujo n8n de notificaciones generales: a la persona, con copia al grupo de
 // administración. Sin persona (o sin teléfono válido) va solo al grupo.
-async function avisarPorCliente(cli, rep, mensaje) {
+async function avisarPorCliente(cli, rep, mensaje, link = `${PUBLIC_BASE_URL}/index.html?deepCliente=${encodeURIComponent(cli.id)}`) {
     const telefono = _whatsappNumero(rep?.telefono), directo = telefono.length >= 11;
     try {
         const r = await fetch(SERV_N8N_NOTIF, {
@@ -1936,7 +1936,7 @@ async function avisarPorCliente(cli, rep, mensaje) {
                 event: 'notificacion_general', destinatario_nombre: rep ? nombreUsr(rep) : 'Administración',
                 destinatario_telefono: directo ? telefono : '', mensaje_directo: mensaje,
                 mensaje_admin: directo ? `[Notificación para ${nombreUsr(rep)}] ${mensaje}` : mensaje,
-                link: `${PUBLIC_BASE_URL}/index.html?deepCliente=${encodeURIComponent(cli.id)}`,
+                link,
                 timestamp: new Date().toISOString(), is_admin_only: !directo,
             }),
             signal: AbortSignal.timeout(20000),
@@ -2103,6 +2103,53 @@ app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async
     } catch (e) {
         console.error('[ASIGNACION]', e.message);
         res.status(500).json({ error: 'No se pudo asignar. Intenta de nuevo.' });
+    }
+});
+
+// "Requiere atención": marca el proyecto, deja la nota en su chat y avisa por WhatsApp al representante
+app.post('/api/proyectos/:id/atencion', requiereSesion(), async (req, res) => {
+    try {
+        const nota = String(req.body?.nota || '').trim().slice(0, 1000);
+        if (!nota) return res.status(400).json({ error: 'Escribe qué necesita atención' });
+        const { data: proy, error } = await supabase.from('proyectos_dinamicos').select('*').eq('id', req.params.id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!proy) return res.status(404).json({ error: 'Proyecto no encontrado' });
+        const { data: cli, error: e2 } = await supabase.from('clientes_maestro').select(SERV_CAMPOS_CLIENTE).eq('id', proy.cliente_id).maybeSingle();
+        if (e2) throw new Error(e2.message);
+        if (!cli) return res.status(404).json({ error: 'Este proyecto no tiene cliente' });
+
+        let discusion = proy.discusion;
+        if (typeof discusion === 'string') { try { discusion = JSON.parse(discusion); } catch (e) { discusion = []; } }
+        discusion = [...(Array.isArray(discusion) ? discusion : []), {
+            type: 'user', user_id: req.usuario.id, user: req.usuario.nombre || 'Usuario', text: `Requiere atención: ${nota}`,
+            mentions: [], date: new Date().toISOString(),
+        }];
+        const { error: e3 } = await supabase.from('proyectos_dinamicos').update({ tiene_problema: true, discusion }).eq('id', proy.id);
+        if (e3) throw new Error(e3.message);
+
+        // Representante del cliente; si no tiene, quien lleva el proyecto
+        const ids = idsVendedor(cli).length ? idsVendedor(cli) : String(proy.responsable_id || '').split(',').map(x => x.trim()).filter(Boolean);
+        const { data: usuarios } = ids.length ? await supabase.from('usuarios').select('id, nombre, apellido, telefono, is_suspended').in('id', ids) : { data: [] };
+        const reps = (usuarios || []).filter(u => !u.is_suspended);
+        const mensaje = [
+            '*Un proyecto requiere tu atención*', '',
+            `*Cliente:* ${cli.nombre || 'Sin nombre'}`,
+            cli.telefono ? `*Teléfono:* ${cli.telefono}` : null,
+            `*Nota:* ${nota}`,
+            `*Avisa:* ${nombreUsr(req.usuario)}`, '',
+            'Abre el proyecto aquí:',
+        ].filter(l => l !== null).join('\n');
+        const link = `${PUBLIC_BASE_URL}/index.html?deepProyecto=${encodeURIComponent(proy.id)}&deepCliente=${encodeURIComponent(cli.id)}`;
+        // Sin representante (o sin teléfono válido) el aviso llega solo al grupo de administración
+        const avisos = await Promise.all((reps.length ? reps : [null]).map(async (rep) => {
+            const r = await avisarPorCliente(cli, rep, mensaje, link);
+            const directo = !!rep && _whatsappNumero(rep.telefono).length >= 11;
+            return { nombre: rep ? nombreUsr(rep) : '', enviado: r.enviado, directo };
+        }));
+        res.json({ success: true, discusion, avisos });
+    } catch (e) {
+        console.error('[ATENCION]', e.message);
+        res.status(500).json({ error: 'No se pudo guardar. Intenta de nuevo.' });
     }
 });
 

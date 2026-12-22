@@ -1185,11 +1185,61 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       });
   }
 
+  // Al marcar "Requiere atención" se escribe la nota y le llega por WhatsApp al representante
+  const pedirNotaAtencion = () => {
+      const div = document.createElement('div');
+      div.id = 'pd-resumen-modal';
+      div.innerHTML = `
+        <form class="pd-resumen-caja" role="dialog" aria-modal="true" aria-label="Requiere atención">
+          <div class="pd-resumen-cab"><h3>Requiere atención</h3><button type="button" data-cerrar aria-label="Cerrar">&times;</button></div>
+          <p style="margin:0;font-size:.86rem;color:var(--text-muted);">${assigneeUser ? `Le llegará por WhatsApp a <b>${pdEsc(assigneeName)}</b> con el enlace del proyecto.` : 'Este cliente no tiene representante: el aviso llegará al grupo de administración.'}</p>
+          <label>¿Qué necesita atención?<textarea name="nota" rows="4" maxlength="1000" placeholder="Escribe el mensaje..." required></textarea></label>
+          <div class="pd-resumen-pie"><button type="button" data-cerrar>Cancelar</button><button type="submit">Enviar aviso</button></div>
+        </form>`;
+      document.body.appendChild(div);
+      const form = div.querySelector('form');
+      form.elements.nota.focus();
+      div.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) div.remove(); });
+      form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const nota = form.elements.nota.value.trim();
+          if (!nota) { showToast('Escribe qué necesita atención', 'error'); return; }
+          const btn = form.querySelector('[type=submit]');
+          btn.disabled = true;
+          btn.textContent = 'Enviando...';
+          try {
+              const r = await fetch(`/api/proyectos/${encodeURIComponent(deal.id)}/atencion`, {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nota }),
+              });
+              const out = await r.json().catch(() => ({}));
+              if (!r.ok) throw new Error(out.error || `Error ${r.status}`);
+              window.__rsLastLocalWrite = Date.now(); // que la sincronización de fondo no traiga la versión anterior
+              Object.assign((getDB().Proyectos_Dinamicos || []).find(x => x.id === deal.id) || {}, { tiene_problema: true, discusion: out.discusion });
+              div.remove();
+              out.avisos.forEach(a => {
+                  if (a.enviado && a.directo) showToast(`Se le avisó por WhatsApp a ${a.nombre}`, 'success');
+                  else if (a.enviado) showToast(a.nombre ? `${a.nombre} no tiene un teléfono válido: se avisó al grupo de administración` : 'Se avisó al grupo de administración', 'warning');
+                  else showToast('Quedó marcado, pero el servicio de WhatsApp no respondió', 'error');
+              });
+              renderDetail(deal.id);
+          } catch (err) {
+              btn.disabled = false;
+              btn.textContent = 'Enviar aviso';
+              showToast(err.message, 'error');
+          }
+      });
+  };
+
   if (chkIssue) {
       chkIssue.addEventListener('change', async () => {
+          if (chkIssue.checked) {
+              chkIssue.checked = false; // queda marcada al enviar la nota
+              pedirNotaAtencion();
+              return;
+          }
           try {
-              await guardarProyecto({ tiene_problema: chkIssue.checked });
-              showToast(chkIssue.checked ? 'Marcado como problema' : 'Problema resuelto', 'success');
+              await guardarProyecto({ tiene_problema: false });
+              showToast('Problema resuelto', 'success');
           } catch(e) {
               console.error("Save issue state error:", e);
               chkIssue.checked = !chkIssue.checked;
