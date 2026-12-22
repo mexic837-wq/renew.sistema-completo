@@ -228,7 +228,11 @@ async function handleWorkOrderSubmit(e) {
       window.URL.revokeObjectURL(url);
       a.remove();
 
-      showToast('¡Orden de Trabajo enviada y generada exitosamente! <i class="fa-solid fa-check text-green-500"></i>', 'success');
+      if (response.headers.get('X-Foto-Id') === 'error') {
+        showToast('La orden se guardó, pero la foto del ID NO se pudo guardar. Súbela en la ficha del cliente.', 'error', 10000);
+      } else {
+        showToast('¡Orden de Trabajo enviada y generada exitosamente! <i class="fa-solid fa-check text-green-500"></i>', 'success');
+      }
       resetWorkOrderForm(form);
       
       const pdfUrl = response.headers.get('X-Document-Url');

@@ -3141,6 +3141,12 @@ app.post('/api/generar-contrato', async (req, res) => {
     }
 });
 
+// Copia del ID en la columna id_photo (compatibilidad). Va aparte: si falla, no afecta al resto
+async function guardarColumnaIdPhoto(clienteId, url) {
+  const { error } = await supabase.from('clientes_maestro').update({ id_photo: url }).eq('id', clienteId);
+  if (error) console.warn(`[ID] No se pudo escribir id_photo del cliente ${clienteId}:`, error.message);
+}
+
 async function uploadBase64ToSupabase(base64Data, pathPrefix) {
   if (!base64Data || !base64Data.startsWith('data:image')) return null;
   
@@ -3371,7 +3377,6 @@ app.post('/api/generar-pdf', async (req, res) => {
                     const cambiosCli = { credit_app_url: finalUrl };
                     if (idPhotoUrl) {
                         adjuntos.id_photo_url = idPhotoUrl;
-                        cambiosCli.id_photo = idPhotoUrl;
                         cambiosCli.adjunto_id_url = idPhotoUrl;
                     }
                     if (coIdPhotoUrl) adjuntos.co_applicant_id_url = coIdPhotoUrl;
@@ -3386,6 +3391,7 @@ app.post('/api/generar-pdf', async (req, res) => {
                         console.error(`[PDF-SYNC ERROR] Falló actualización cliente ${cliId}:`, updateError.message);
                     } else {
                         console.log(`[SUCCESS] Base de datos actualizada para cliente ${cliId}.`);
+                        if (idPhotoUrl) await guardarColumnaIdPhoto(cliId, idPhotoUrl);
                     }
                 } else {
                     console.warn(`[PDF-SYNC] <i class="fa-solid fa-triangle-exclamation text-orange-500"></i> No se pudo vincular el documento. El ID "${datos.proyectoId}" no fue encontrado en Supabase.`);
@@ -3461,6 +3467,17 @@ app.post('/api/generar-orden', async (req, res) => {
         const pdfBytes = await generarPDF(moldePath, datos, { fitImages: true });
         console.log('[PDF] Generado correctamente. Tamaño:', pdfBytes.length, 'bytes');
 
+        // 0. Foto del ID: se sube antes de actualizar al cliente, para poder guardarla en su ficha
+        const fotoId = rawData.comprador?.fotoId;
+        let idPhotoUrl = null;
+        if (fotoId && !rawData._borrador) {
+            idPhotoUrl = await uploadBase64ToSupabase(fotoId, 'ordenes_ids');
+            if (idPhotoUrl) rawData.comprador.fotoIdUrl = idPhotoUrl;
+        }
+        // El agente de WhatsApp no manda la imagen sino el enlace de una foto ya guardada
+        const idDelCliente = idPhotoUrl || rawData.comprador?.fotoIdUrl || null;
+        const fotoIdEstado = !fotoId ? 'sin-foto' : (idPhotoUrl ? 'ok' : 'error');
+
         // 1. Subir PDF a Supabase Storage
         // _borrador: vista previa para firmar (no toca al cliente ni avisa al grupo de aplicaciones)
         const esBorrador = !!rawData._borrador;
@@ -3524,6 +3541,7 @@ app.post('/api/generar-orden', async (req, res) => {
                             adjuntos = {};
                         }
                         
+                        if (idDelCliente) adjuntos.id_photo_url = idDelCliente;
                         adjuntos.orden_trabajo_url = finalUrl;
                         adjuntos.ultima_orden_fecha = new Date().toISOString();
                         // Datos (sin firmas ni fotos) para la Orden de Instalación del técnico
@@ -3537,6 +3555,7 @@ app.post('/api/generar-orden', async (req, res) => {
                         const { error: uErr } = await supabase.from('clientes_maestro')
                             .update({ 
                                 adjuntos_oficina: adjuntos,
+                                ...(idDelCliente && { adjunto_id_url: idDelCliente }),
                                 ...(zipDeCliente({ adjuntos_oficina: adjuntos }) && { zip: zipDeCliente({ adjuntos_oficina: adjuntos }) })
                             })
                             .eq('id', cliId);
@@ -3546,6 +3565,8 @@ app.post('/api/generar-orden', async (req, res) => {
                         } else {
                             console.log(`[SUCCESS] Cliente ${cliId} vinculado correctamente con Orden de Trabajo: ${finalUrl}`);
                         }
+
+                        if (idDelCliente) await guardarColumnaIdPhoto(cliId, idDelCliente);
 
                         // Actualizar también en el proyecto dinámico
                         await supabase.from('proyectos_dinamicos')
@@ -3558,13 +3579,6 @@ app.post('/api/generar-orden', async (req, res) => {
                     console.error(`[CRITICAL SYNC ERROR ORDEN]`, syncErr);
                 }
             }
-        }
-
-        // 3. Procesar foto del ID si existe
-        let idPhotoUrl = null;
-        if (rawData.comprador?.fotoId && !esBorrador) {
-            idPhotoUrl = await uploadBase64ToSupabase(rawData.comprador.fotoId, 'ordenes_ids');
-            if (idPhotoUrl) rawData.comprador.fotoIdUrl = idPhotoUrl;
         }
 
         // Webhook Trigger a n8n (solo la orden oficial)
@@ -3591,8 +3605,9 @@ app.post('/api/generar-orden', async (req, res) => {
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', 'attachment; filename="orden_trabajo.pdf"');
+        res.setHeader('X-Foto-Id', fotoIdEstado);
+        res.setHeader('Access-Control-Expose-Headers', 'X-Document-Url, X-Foto-Id');
         if (finalUrl) {
-          res.setHeader('Access-Control-Expose-Headers', 'X-Document-Url');
           res.setHeader('X-Document-Url', finalUrl);
         }
         return res.status(200).send(Buffer.from(pdfBytes));
