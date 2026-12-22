@@ -22,7 +22,12 @@ export async function pintarEstadoFirma(proyectoId, caja) {
   try {
     const r = await fetch(`/api/firmas-cliente/proyecto/${encodeURIComponent(proyectoId)}`);
     if (!r.ok) return;
-    s = (await r.json()).solicitud;
+    const j = await r.json();
+    s = j.solicitud;
+    // Con una firmada, solo administración puede enviar otra (el servidor también lo exige)
+    const btnEnviar = document.getElementById('pd-firma-enviar');
+    if (btnEnviar && !j.puede_enviar) btnEnviar.style.display = 'none';
+    else if (btnEnviar && j.ya_firmada) btnEnviar.querySelector('span').textContent = 'Enviar otra confirmación (ya hay una firmada)';
   } catch (e) { return; }
   if (!s || !caja.isConnected) return;
 

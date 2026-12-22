@@ -2764,6 +2764,19 @@ const firmaEnviarCliente = (s) => firmaN8n({
     cliente: { nombre: s.cliente_nombre || '', whatsapp: _whatsappNumero(s.datos.telefono) },
 });
 
+// ¿El proyecto ya tiene una confirmación firmada? (por enlace, o en persona con el formulario)
+async function confirmacionYaFirmada(proyectoId, clienteId) {
+    let q = supabase.from('solicitudes_firma').select('token').eq('tipo', 'confirmacion_instalacion').in('estado', ['firmado', 'procesando']);
+    q = proyectoId ? q.eq('proyecto_id', proyectoId) : q.eq('cliente_id', clienteId);
+    const { data, error } = await q.limit(1);
+    if (error) throw new Error(/solicitudes_firma/.test(error.message) ? 'Falta crear la tabla solicitudes_firma en Supabase' : error.message);
+    if (data?.length) return true;
+    if (!proyectoId) return false;
+    const { data: resp, error: rErr } = await supabase.from('respuestas_dinamicas').select('valor').eq('proyecto_id', proyectoId);
+    if (rErr) throw new Error(rErr.message);
+    return (resp || []).some(r => /\/confirmaciones\/confirmacion_instalacion_/.test(_txt(r.valor)));
+}
+
 app.post('/api/firmas-cliente', requiereSesion(), async (req, res) => {
     try {
         const datos = { ...(req.body?.datos || {}) };
@@ -2776,6 +2789,9 @@ app.post('/api/firmas-cliente', requiereSesion(), async (req, res) => {
             clienteId = proy.cliente_id || clienteId;
         }
         if (!clienteId) return res.status(400).json({ error: 'Elige al cliente de la lista para poder guardar su firma' });
+        if (!esAdmin(req.usuario) && await confirmacionYaFirmada(datos.proyectoId, clienteId)) {
+            return res.status(403).json({ error: 'Esta confirmación ya está firmada. Solo administración puede enviar otra.' });
+        }
         Object.assign(datos, { clienteId, firma_comprador: '', confirmacion_cliente: '', iniciales: '', _origen: 'app' });
 
         // El cliente no ve los extras: son internos (técnico y administración)
@@ -2814,11 +2830,13 @@ app.get('/api/firmas-cliente/proyecto/:id', requiereSesion(), async (req, res) =
         const { data, error } = await supabase.from('solicitudes_firma').select('token, estado, created_at, expira_en, firmado_en, pdf_url, datos')
             .eq('proyecto_id', req.params.id).eq('tipo', 'confirmacion_instalacion').order('created_at', { ascending: false }).limit(1);
         if (error) throw new Error(error.message);
+        const ya_firmada = await confirmacionYaFirmada(req.params.id);
+        const puede_enviar = !ya_firmada || esAdmin(req.usuario);
         const s = (data || [])[0];
-        if (!s || s.datos?._origen !== 'app') return res.json({ solicitud: null });
+        if (!s || s.datos?._origen !== 'app') return res.json({ solicitud: null, ya_firmada, puede_enviar });
         const vencida = s.estado === 'pendiente' && s.expira_en && new Date(s.expira_en) < new Date();
         const firmado = s.estado === 'firmado';
-        res.json({ solicitud: {
+        res.json({ ya_firmada, puede_enviar, solicitud: {
             token: s.token, estado: vencida ? 'vencida' : s.estado, enviado_en: s.created_at, firmado_en: s.firmado_en,
             telefono: _txt(s.datos.telefono), url: firmaUrl(s.token), pdf_url: firmado ? (s.datos._pdf_oficial || s.pdf_url) : null,
             respuestas: firmado ? (s.datos._respuestas || []) : [],

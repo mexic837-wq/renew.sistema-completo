@@ -615,7 +615,7 @@ window.ciSubmit = async () => {
       if (out.enviado) showToast('Enviada al WhatsApp del cliente. Te aparecerá aquí cuando firme.', 'success');
       else {
         // El enlace sí quedó creado: se le puede mandar a mano
-        const { mostrarEnlaceFirma } = await import('../firma-cliente.js?v=1');
+        const { mostrarEnlaceFirma } = await import('../firma-cliente.js?v=2');
         await mostrarEnlaceFirma(out.url);
       }
       const pid = window._ci_proyectoId;
