@@ -51,7 +51,7 @@ app.use(express.urlencoded({ limit: '500mb', extended: true }));
 // código del servidor, scripts sueltos con claves, SQL, configuración y documentos internos.
 const RUTAS_PRIVADAS = [
     /^\/[^/]+\.(js|mjs|cjs|json|sql|sh|ps1|py|yml|yaml|md|txt|diff|patch|xlsx|csv|env)$/i, // archivos sueltos en la raíz
-    /^\/(scratch|scripts|Agente-Renew-Water|node_modules|reportes|uploads_tmp)(\/|$)/i,
+    /^\/(scratch|scripts|n8n|Agente-Renew-Water|node_modules|reportes|uploads_tmp)(\/|$)/i,
     /^\/(CONTRATO-RENEW-WATER|FORMULARIO-RENEW-WATER-main)\/(server\.js|api\/|package|\.env|vercel\.json|README)/i,
     /\/\./, // archivos ocultos (.env, .git, …)
 ];
@@ -70,6 +70,11 @@ app.use(express.static(path.join(__dirname), {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('Expires', '0');
+        }
+        // El enlace de firma lleva la clave en la dirección: no se comparte con otros sitios ni se incrusta
+        if (filePath.endsWith('firmar.html')) {
+            res.setHeader('Referrer-Policy', 'no-referrer');
+            res.setHeader('X-Frame-Options', 'DENY');
         }
     }
 }));
@@ -190,7 +195,8 @@ function requiereSesion({ soloAdmin = false } = {}) {
             if (!token) return rechazar('Inicia sesión de nuevo');
             let datos;
             try { datos = jwt.verify(token, AUTH_SECRET); } catch (e) { return rechazar('Tu sesión expiró. Inicia sesión de nuevo.'); }
-            const { data: u } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended, equipo_ids').eq('id', datos.sub).maybeSingle();
+            const { data: u, error } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended, equipo_ids').eq('id', datos.sub).maybeSingle();
+            if (error) throw error; // un fallo de la base no debe cerrarle la sesión a nadie
             if (!u || u.is_suspended) return rechazar('Tu cuenta no está activa');
             if (soloAdmin && !ROLES_ADMIN.test(rolesTexto(u))) return res.status(403).json({ error: 'Solo Admin o CEO' });
             req.usuario = u;
@@ -279,21 +285,6 @@ app.post('/api/mi-perfil/pago', requiereSesion(), async (req, res) => {
         res.status(500).json({ error: e.message });
     }
 });
-
-// Sesión opcional: devuelve el usuario activo del pase (si lo hay y es válido) o null.
-// Se usa en lecturas que no deben romperse sin sesión, pero que filtran datos privados.
-async function usuarioOpcional(req) {
-    try {
-        const cab = req.headers.authorization || '';
-        const token = cab.startsWith('Bearer ') ? cab.slice(7) : String(req.query.t || '');
-        if (!token) return null;
-        const datos = jwt.verify(token, AUTH_SECRET);
-        const { data: u } = await supabase.from('usuarios').select('id, nombre, apellido, rol, is_suspended, equipo_ids').eq('id', datos.sub).maybeSingle();
-        return u && !u.is_suspended ? u : null;
-    } catch (e) {
-        return null;
-    }
-}
 
 // Préstamos y adelantos: Admin/CEO ven todos; cada trabajador solo los suyos; sin sesión, ninguno.
 function filtrarAdelantos(lista, sesion) {
@@ -455,7 +446,7 @@ const fixUrl = (url) => {
     return url;
 };
 
-app.get('/api/db', async (req, res) => {
+app.get('/api/db', requiereSesion(), async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     try {
         const tables = [
@@ -466,10 +457,8 @@ app.get('/api/db', async (req, res) => {
             'rrhh_adelantos', 'admin_roles'
         ];
         
-        const [results, sesion] = await Promise.all([
-            Promise.all(tables.map(t => fetchWithTimeout(t))),
-            usuarioOpcional(req)
-        ]);
+        const sesion = req.usuario;
+        const results = await Promise.all(tables.map(t => fetchWithTimeout(t)));
         
         // Recibos: Admin/CEO y managers ven todos; supervisores, los de su equipo; los demás, solo los suyos
         const idsRecibos = trabajadoresVisibles(sesion);
@@ -671,7 +660,7 @@ app.get('/api/db', async (req, res) => {
 });
 
 // GET: Mensajes Internos (endpoint dedicado para el chat — evita depender del /api/db completo)
-app.get('/api/messages', async (req, res) => {
+app.get('/api/messages', requiereSesion(), async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     try {
         const { data, error } = await supabase
@@ -707,7 +696,7 @@ app.get('/api/messages', async (req, res) => {
 });
 
 // GET: Obtener info de un proyecto y su cliente asociado para auto-relleno
-app.get('/api/project-info', async (req, res) => {
+app.get('/api/project-info', requiereSesion(), async (req, res) => {
     try {
         const { id } = req.query;
         if (!id) return res.status(400).json({ error: 'ID de proyecto requerido' });
@@ -745,7 +734,7 @@ app.get('/api/project-info', async (req, res) => {
 });
 
 // GET: Buscar clientes para autocompletar en formularios
-app.get('/api/search-clients', async (req, res) => {
+app.get('/api/search-clients', requiereSesion(), async (req, res) => {
     try {
         const { q } = req.query;
         if (!q || q.length < 2) return res.json([]);
@@ -2781,7 +2770,10 @@ async function generarPDF(moldePath, datos, opciones = {}) {
 }
 
 // ── CONFIRMACION DE INSTALACION WATER PDF ENDPOINT ──
-app.post('/api/generar-confirmacion-instalacion', async (req, res) => {
+// Guarda en la ficha del cliente: solo el equipo, o el propio servidor cuando el cliente firma
+const CLAVE_INTERNA = crypto.randomBytes(32).toString('hex');
+const sesionOInterno = (req, res, next) => req.headers['x-interno'] === CLAVE_INTERNA ? next() : requiereSesion()(req, res, next);
+app.post('/api/generar-confirmacion-instalacion', sesionOInterno, async (req, res) => {
     console.log('[/api/generar-confirmacion-instalacion] Petición recibida.');
     try {
         let d = req.body.datos || req.body;
@@ -2925,7 +2917,7 @@ async function generarPdfInterno(tipo, datos) {
     const conf = FIRMA_TIPOS[tipo];
     const r = await fetch(`http://127.0.0.1:${port}${conf.endpoint}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-interno': CLAVE_INTERNA },
         body: JSON.stringify({ datos }),
     });
     if (!r.ok) throw new Error(`No se pudo generar ${conf.titulo} (${r.status})`);
@@ -3110,11 +3102,39 @@ app.get('/api/firmas/:token', async (req, res) => {
     const s = await leerSolicitud(req.params.token);
     if (!s) return res.status(404).json({ error: 'Enlace no válido' });
     const vencida = s.estado === 'pendiente' && s.expira_en && new Date(s.expira_en) < new Date();
-    res.json({
-        tipo: s.tipo, titulo: FIRMA_TIPOS[s.tipo]?.titulo || 'Documento',
-        cliente_nombre: s.cliente_nombre, estado: vencida ? 'vencida' : s.estado,
-        preview_url: s.preview_url, pdf_url: s.estado === 'firmado' ? s.pdf_url : null, firmado_en: s.firmado_en,
+    const estado = vencida ? 'vencida' : s.estado;
+    const doc = documentoFirma(s) ? `/api/firmas/${s.token}/documento` : null;
+    res.set('Cache-Control', 'no-store').json({
+        tipo: s.tipo, titulo: FIRMA_TIPOS[s.tipo]?.titulo || 'Documento', estado,
+        cliente_nombre: estado === 'pendiente' ? s.cliente_nombre : null,
+        preview_url: estado === 'pendiente' ? doc : null, pdf_url: estado === 'firmado' ? doc : null,
     });
+});
+
+// Archivo que puede ver el cliente con su enlace: el borrador mientras está vigente, o su copia
+// firmada durante 30 días. La dirección real del archivo nunca se le entrega.
+const FIRMA_DIAS_COPIA = 30;
+function documentoFirma(s) {
+    const ahora = Date.now();
+    if (s.estado === 'pendiente') return s.expira_en && new Date(s.expira_en) < ahora ? null : s.preview_url;
+    if (s.estado === 'firmado') return ahora - new Date(s.firmado_en) > FIRMA_DIAS_COPIA * 864e5 ? null : s.pdf_url;
+    return null;
+}
+app.get('/api/firmas/:token/documento', async (req, res) => {
+    try {
+        const s = await leerSolicitud(req.params.token);
+        const url = s && documentoFirma(s);
+        if (!url) return res.status(404).send('Documento no disponible. Pide uno nuevo a tu representante de Renew.');
+        const r = await fetch(url.startsWith('/') ? `http://127.0.0.1:${port}${url}` : url, { signal: AbortSignal.timeout(30000) });
+        if (!r.ok) throw new Error(`archivo ${r.status}`);
+        res.set({
+            'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="documento-renew.pdf"',
+            'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex',
+        }).send(Buffer.from(await r.arrayBuffer()));
+    } catch (e) {
+        console.error('[FIRMA] No se pudo entregar el documento:', e.message);
+        res.status(502).send('No se pudo cargar el documento. Intenta de nuevo.');
+    }
 });
 
 // 3) El cliente firma: se genera el PDF oficial con su firma y se avisa al agente
@@ -3197,10 +3217,10 @@ app.post('/api/firmas/:token', async (req, res) => {
             }).catch(err => console.error('[FIRMA] No se pudo avisar al agente:', err.message));
         }
 
-        res.json({ success: true, pdf_url });
+        res.json({ success: true, pdf_url: `/api/firmas/${s.token}/documento` });
     } catch (err) {
         console.error('[/api/firmas/:token] Error:', err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: 'No se pudo firmar. Intenta de nuevo en un momento.' });
     }
 });
 
@@ -5701,7 +5721,7 @@ app.get('/api/agente-chats/media/:id', requiereSesion({ soloAdmin: true }), asyn
 });
 
 // GET: Usuarios (para asignaciones manuales en Call Center)
-app.get('/api/usuarios', async (req, res) => {
+app.get('/api/usuarios', requiereSesion(), async (req, res) => {
     try {
         const { data, error } = await supabase.from('usuarios').select('id, nombre, apellido, rol');
         if (error) throw error;
@@ -5713,7 +5733,7 @@ app.get('/api/usuarios', async (req, res) => {
 });
 
 // GET: Listar prospectos — filtrado por operador_id o estado
-app.get('/api/cc-prospectos', async (req, res) => {
+app.get('/api/cc-prospectos', requiereSesion(), async (req, res) => {
     try {
         const { operador_id, estado } = req.query;
         let query = supabase
@@ -5735,7 +5755,7 @@ app.get('/api/cc-prospectos', async (req, res) => {
 });
 
 // GET: Prospecto individual
-app.get('/api/cc-prospectos/:id', async (req, res) => {
+app.get('/api/cc-prospectos/:id', requiereSesion(), async (req, res) => {
     try {
         const { data, error } = await supabase
             .from('call_center_prospectos')
@@ -5750,7 +5770,7 @@ app.get('/api/cc-prospectos/:id', async (req, res) => {
 });
 
 // DEBUG ONLY
-app.get('/api/zadarma/debug', (req, res) => {
+app.get('/api/zadarma/debug', requiereSesion({ soloAdmin: true }), (req, res) => {
     const fs = require('fs');
     try {
         const log = fs.readFileSync(path.join(__dirname, 'zadarma_debug.jsonl'), 'utf8');
@@ -6361,7 +6381,7 @@ app.post('/api/zadarma/call', requiereSesion(), async (req, res) => {
     }
 });
 
-app.get('/api/zadarma/webrtc-key', async (req, res) => {
+app.get('/api/zadarma/webrtc-key', requiereSesion(), async (req, res) => {
     try {
         const { sip } = req.query;
         if (!sip) return res.status(400).json({ error: 'Falta parámetro (sip)' });

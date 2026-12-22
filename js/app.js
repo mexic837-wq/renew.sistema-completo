@@ -28,7 +28,7 @@ import { initDB, getCurrentUser, logout } from './api.js';
 import { iniciarEnlacePago } from './components/datos-pago.js?v=3'; // Info de pago del trabajador (enlace ?completar=pago)
 export { getCurrentUser, logout }; // Re-export for compatibility
 
-import { renderLogin }    from './screens/login.js?v=2';
+import { renderLogin }    from './screens/login.js?v=3';
 import { renderHub }       from './screens/hub.js';
 import { renderDashboard } from './screens/dashboard.js?v=23';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';

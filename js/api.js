@@ -359,6 +359,13 @@ function applyPostProcessing(freshDB) {
 
 // ─── DB INITIALIZATION ──────────────────────────────────────
 export async function initDB() {
+  // Sin iniciar sesión el servidor no entrega datos: se deja todo vacío hasta entrar
+  if (!localStorage.getItem('rs_token')) {
+    localStorage.removeItem('rs_user');
+    localStorage.removeItem('rs_admin_db');
+    cachedDB = null;
+    return;
+  }
   const syncTask = async () => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s for massive first fetch

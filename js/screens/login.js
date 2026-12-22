@@ -114,9 +114,9 @@ export function renderLogin() {
       }
 
       localStorage.setItem('active_unit', (user.unidades && user.unidades.length > 0) ? user.unidades[0] : 'Renew Solar');
+      // Sin sesión no se descarga nada: los datos se traen ahora
+      await initDB();
       window.appNavigate('dashboard');
-      // Lo descargado antes de entrar no trae los datos propios del usuario (eventos, adelantos)
-      initDB().then(() => window.currentCalendarApp?.refetchEvents());
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
