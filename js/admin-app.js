@@ -11,7 +11,7 @@ import {
   syncClientStatuses, deleteAdminProject, advanceDealPhase, syncKanbanActivity, getCurrentUser,
   getCatalogos, saveCatalogo, deleteRecord,
   getInternalMessages, sendInternalMessage, markMessageAsRead, updateInternalMessage, deleteInternalMessage,
-  getDeptArray, isProjectFinished
+  getDeptArray, isProjectFinished, isVentaWaterEnCurso
 } from './api.js?v=12';
 window.getDB = getDB;
 window.saveDB = saveDB;
@@ -21,6 +21,7 @@ import { borrarRecibo, esCampoRecibo, recibosDeFicha } from './components/borrar
 import { usaRango, htmlFechaRango } from './fecha-rango.js?v=2';
 import { t, getLang, setLang } from './i18n.js';
 import { renderRendimientoGlobal } from './screens/rendimiento-global.js?v=6';
+import { renderKanban, pipelineGuardado, marcarMovido, aviso as avisoKanban } from './screens/kanban.js?v=1';
 import { renderHRHub } from './screens/hrhub.js';
 import { renderCallCenterAdmin } from './screens/callCenterAdmin.js';
 import { renderChatsAgente, iniciarAvisosChats } from './screens/chatsAgente.js';
@@ -1188,7 +1189,7 @@ window.adminBulkDeleteClients = async () => {
 
 window.adminDeleteProject = async (id, e) => {
     if(e) { e.stopPropagation(); e.preventDefault(); }
-    if (confirm('¿ESTÑÂS SEGURO DE ELIMINAR ESTE PROYECTO?')) {
+    if (confirm('¿ESTÁS SEGURO DE ELIMINAR ESTE PROYECTO?')) {
         await deleteAdminProject(id);
         const drawer = document.getElementById('kanban-drawer-overlay');
         if(drawer) drawer.remove();
@@ -2176,83 +2177,6 @@ function bindGlobalEvents() {
       chk.checked = hasAccess;
     });
   }
-
-  // Kanban Drag & Drop Listeners
-  document.addEventListener('dragstart', (e) => {
-    const card = e.target.closest('.kanban-card');
-    if (card) {
-      e.dataTransfer.setData('text/plain', card.dataset.proyectoid);
-      setTimeout(() => card.style.opacity = '0.4', 0);
-    }
-  });
-
-  document.addEventListener('dragend', (e) => {
-    const card = e.target.closest('.kanban-card');
-    if (card) card.style.opacity = '1';
-  });
-
-  document.addEventListener('dragover', (e) => {
-    if (e.target.closest('.kanban-drop-zone')) {
-      e.preventDefault();
-    }
-  });
-
-  document.addEventListener('drop', async (e) => {
-    const zone = e.target.closest('.kanban-drop-zone');
-    if (zone) {
-      e.preventDefault();
-      const projectId = e.dataTransfer.getData('text/plain');
-      const newFaseId = zone.dataset.faseid;
-      
-      const { saveGranular } = await import('./api.js');
-      const db = getDB();
-      const p = db.Proyectos_Dinamicos.find(x => x.id === projectId);
-      if (p && p.fase_id !== newFaseId) {
-        const oldFaseId = p.fase_id;
-        p.fase_id = newFaseId;
-        
-        // AUTO-SET CLOSURE DATE IF FINISHED
-        const { isProjectFinished, isVentaWaterEnCurso } = await import('./api.js');
-        const isNowFinished = isProjectFinished(p, db);
-        if (isNowFinished) {
-            p.fecha_cierre = p.fecha_cierre || new Date().toISOString().split('T')[0];
-            // Water: la venta ya cuenta, pero el proyecto sigue en el pipeline hasta Comisión
-            if (!isVentaWaterEnCurso(p, db)) p.estado = 'Completado';
-            console.log(`[KANBAN] Project ${projectId} marked as closed today.`);
-        } else if (p.estado === 'Completado' || oldFaseId === 'Completado' || oldFaseId === null) {
-            // If moved BACK from finished to open
-            p.estado = 'En Proceso';
-            // p.fecha_cierre = null;
-        }
-
-        await saveGranular('proyectos_dinamicos', [p]);
-        
-        const wrapper = document.getElementById('kanban-wrapper');
-        const scrollPos = wrapper ? wrapper.scrollLeft : 0;
-        
-        await renderView();
-        
-        setTimeout(() => {
-            const newWrapper = document.getElementById('kanban-wrapper');
-            if (newWrapper) {
-                newWrapper.style.scrollBehavior = 'auto';
-                newWrapper.scrollLeft = scrollPos;
-                setTimeout(() => newWrapper.style.scrollBehavior = 'smooth', 50);
-            }
-        }, 50);
-      }
-    }
-  });
-
-  // Kanban Card Click - Open Project Detail Drawer
-  document.addEventListener('click', (e) => {
-    const card = e.target.closest('.kanban-card');
-    // Ignore if currently dragging
-    if (card && !e.target.closest('[draggable]')?.style.opacity?.includes('0.4')) {
-      const projectId = card.dataset.proyectoid;
-      if (projectId) openKanbanDrawer(projectId);
-    }
-  });
 
   // ââ‚¬ââ‚¬ Global Modal Close Delegate ââ‚¬ââ‚¬
   document.addEventListener('click', (e) => {
@@ -3267,6 +3191,23 @@ const SKELETON_VISTA = {
   constructor: 'list', roles: 'list', 'chats-agente': 'list', whatsapp: 'list', marketing: 'grid'
 };
 
+let _kanbanAbierto = false;
+
+// Cambia la fase en memoria con las mismas reglas de siempre (quien llama guarda el proyecto)
+function moverProyectoAFase(p, nuevaFase) {
+  const db = getDB();
+  const veniaDeFin = !p.fase_id || p.fase_id === 'Completado' || p.estado === 'Completado';
+  p.fase_id = nuevaFase;
+  if (isProjectFinished(p, db)) {
+    p.fecha_cierre = p.fecha_cierre || new Date().toLocaleDateString('en-CA');
+    // Water: la venta ya cuenta, pero el proyecto sigue en el pipeline hasta Comisión
+    if (!isVentaWaterEnCurso(p, db)) p.estado = 'Completado';
+    else if (veniaDeFin) p.estado = 'En Proceso';
+  } else if (veniaDeFin) {
+    p.estado = 'En Proceso';
+  }
+}
+
 window.renderView = async function renderView() {
   let db = getDB();
   if (!db) return; // Wait for initDB if called too early
@@ -4205,8 +4146,8 @@ window.renderView = async function renderView() {
       renderCallCenterAdmin();
   }
   else if (state.activeView === 'kanban') {
-    UI.viewTitle.textContent = "Kanban Pulse";
-    UI.viewDesc.textContent = "Real-time visualization of all deals across the RENEW spectrum.";
+    UI.viewTitle.textContent = "Kanban";
+    UI.viewDesc.textContent = "Arrastra un proyecto a su nueva fase, o usa los tres puntos de la tarjeta para moverlo.";
     setGlobalButton(false);
     
     const currentUser = JSON.parse(localStorage.getItem('rs_user') || '{}');
@@ -4225,241 +4166,28 @@ window.renderView = async function renderView() {
        });
     }
 
+    if (!_kanbanAbierto) { // al recargar la página se vuelve a la última unidad que se estaba viendo
+      _kanbanAbierto = true;
+      state.activePipId = pipelineGuardado() || state.activePipId;
+    }
     const activePip = userPips.find(p => p.id === state.activePipId) || userPips[0];
-    if (!activePip) return UI.canvas.innerHTML = '<div class="py-20 text-center text-gray-600 font-black uppercase tracking-[0.3em]">System Offline: No Pipelines Installed or Assigned</div>';
+    if (!activePip) return UI.canvas.innerHTML = '<div class="py-20 text-center text-gray-500 font-bold">No tienes ninguna unidad asignada en el Kanban.</div>';
     state.activePipId = activePip.id;
 
-    const tabsHtml = userPips.map(p => `
-      <button class="pip-tab px-10 py-5 rounded-t-3xl font-black text-[10px] uppercase tracking-[0.2em] border-t-2 transition-all ${p.id === state.activePipId ? 'bg-white dark:bg-darkCard border-tealAccent text-tealAccent' : 'bg-transparent border-transparent text-gray-400 dark:text-gray-700 hover:text-tealAccent'}" data-id="${p.id}">
-        ${p.nombre}
-      </button>
-    `).join('');
-
-    const pFases = state.fases.filter(f => f.pipeline_id === state.activePipId).sort((a,b) => a.orden - b.orden);
-    // Las aplicaciones declinadas (estado 'Declinado') salen del Kanban; el cliente queda en Declinado
-    const pDeals = (db.Proyectos_Dinamicos || []).filter(p => p.pipeline_id === state.activePipId && p.estado !== 'Declinado');
-
-    const columnsHtml = pFases.map(f => {
-      const dealsInFase = pDeals.filter(d => d.fase_id === f.id);
-      const cardsHtml = dealsInFase.map(d => {
-        const cli = (db.Clientes_Maestro || []).find(c => c.id === d.cliente_id) || { nombre: 'Prospect Unknown' };
-        const resp = (db.Usuarios || []).find(u => u.id === d.responsable_id) || { nombre: 'System Admin', initials: 'SA' };
-        
-        return `
-          <div class="kanban-card bg-white dark:bg-darkCard border border-gray-100 dark:border-white/5 rounded-xl p-4 shadow-sm dark:shadow-premium hover:shadow-teal-glow hover:border-tealAccent/30 transition-all cursor-grab active:cursor-grabbing mb-3 group" draggable="true" data-proyectoid="${d.id}">
-            <div class="flex justify-between items-start mb-3">
-              <span class="text-[8px] font-black text-gray-400 dark:text-gray-700 uppercase tracking-widest">RENEW-${d.id.toUpperCase()}</span>
-              <div class="flex gap-2 items-center">
-                ${d.tiene_problema 
-                  ? `<span class="cursor-pointer flex items-center gap-1 bg-red-50 dark:bg-red-500/10 text-red-500 text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border border-red-200 dark:border-red-500/20" onclick="event.stopPropagation(); window.showProblemModal('${d.id}')">
-                      <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse inline-block"></span>
-                      PROBLEMA
-                    </span>`
-                  : ''}
-                ${d.ultima_actividad && (Date.now() - new Date(d.ultima_actividad).getTime() < 7200000) 
-                  ? `<span class="flex items-center gap-1 bg-tealAccent/10 text-tealAccent text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border border-tealAccent/20">
-                      <span class="w-1.5 h-1.5 rounded-full bg-tealAccent animate-pulse inline-block"></span>
-                      UPDATED
-                    </span>` 
-                  : `<div class="w-2 h-2 rounded-full bg-tealAccent animate-pulse"></div>`}
-              </div>
-            </div>
-            
-            <h4 class="text-gray-900 dark:text-white font-black text-sm mb-0.5 tracking-tighter limit-text-1 group-hover:text-tealAccent transition-colors">${cli.nombre}</h4>
-            <div class="flex items-center gap-2 mb-3">
-               <i class="fa-solid fa-clock text-[9px] text-gray-300 dark:text-gray-700"></i>
-               <span class="text-[9px] text-gray-400 dark:text-gray-600 font-black uppercase tracking-tighter">${d.created_at || 'Recently synced'}</span>
-            </div>
-
-            ${d.ultima_actividad_label ? `
-            <div class="bg-gray-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 mb-3 border border-gray-100 dark:border-white/5">
-              <p class="text-[8px] font-black text-gray-400 dark:text-gray-600 uppercase tracking-widest mb-0.5">ÑÅ¡ltima Actividad</p>
-              <p class="text-[10px] font-bold text-gray-700 dark:text-gray-300 truncate">${d.ultima_actividad_label}</p>
-              <p class="text-[8px] text-gray-400 dark:text-gray-600">${d.ultima_actividad ? new Date(d.ultima_actividad).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : ''}</p>
-            </div>` : ''}
-
-            <div class="flex items-center justify-between border-t border-gray-100 dark:border-white/5 pt-3">
-              <div class="flex items-center gap-2.5">
-                <div class="w-6 h-6 rounded-full bg-gray-50 dark:bg-white/5 flex items-center justify-center text-[9px] font-black text-tealAccent border border-gray-200 dark:border-white/10">
-                  ${resp.initials || 'UA'}
-                </div>
-                <div class="flex flex-col">
-                   <span class="text-[8px] text-gray-400 dark:text-gray-600 font-black uppercase tracking-tighter">Assigned Head</span>
-                   <span class="text-[10px] text-gray-600 dark:text-gray-400 font-bold tracking-tight">${resp.nombre}</span>
-                </div>
-              </div>
-              <div class="flex gap-3">
-                <button class="btn-delete-kanban-project text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100" data-id="${d.id}"><i class="fa-solid fa-trash-can text-[10px]"></i></button>
-                <i class="fas fa-ellipsis-v text-gray-300 dark:text-gray-700 group-hover:text-tealAccent transition-colors text-[10px]"></i>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      return `
-        <div class="kanban-col flex flex-col min-w-[260px] max-w-[260px] h-full" data-faseid="${f.id}">
-          <div class="px-4 py-3 mb-4 bg-white dark:bg-white/[0.01] rounded-xl border border-gray-100 dark:border-white/5 flex justify-between items-center shadow-sm dark:shadow-lg">
-            <h3 class="text-[9px] font-black text-gray-900 dark:text-white uppercase tracking-[0.2em] truncate mr-2 flex items-center gap-1">
-              ${f.nombre}
-              <button onclick="adminEditFaseName('${f.id}', event)" class="text-gray-300 hover:text-tealAccent transition-colors p-1 cursor-pointer" title="Editar nombre">
-                <i class="fa-solid fa-pen text-[7px]" style="pointer-events: none;"></i>
-              </button>
-            </h3>
-            <span class="bg-tealAccent/5 text-tealAccent text-[9px] px-2 py-0.5 rounded-full font-black border border-tealAccent/10 shrink-0">${dealsInFase.length}</span>
-          </div>
-          <div class="kanban-drop-zone flex-1 overflow-y-auto pb-12 hide-scrollbar min-h-[500px]" data-faseid="${f.id}">
-            ${cardsHtml}
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    // --- Add a virtual "Finalizados" column at the end ---
-    const completedDeals = pDeals.filter(d => d.estado === 'Completado' || d.fase_id === 'Completado' || d.fase_id === null);
-    let completedColumnHtml = '';
-    if (completedDeals.length > 0) {
-      const cardsHtml = completedDeals.map(d => {
-        const cli = (db.Clientes_Maestro || []).find(c => c.id === d.cliente_id) || { nombre: 'Prospect Unknown' };
-        const resp = (db.Usuarios || []).find(u => u.id === d.responsable_id) || { nombre: 'System Admin', initials: 'SA' };
-        
-        return `
-          <div class="kanban-card bg-teal-50/50 dark:bg-teal-900/10 border border-teal-200 dark:border-teal-500/20 rounded-xl p-4 shadow-sm dark:shadow-premium hover:shadow-teal-glow transition-all cursor-grab active:cursor-grabbing mb-3 group" draggable="true" data-proyectoid="${d.id}">
-            <div class="flex justify-between items-start mb-3">
-              <span class="text-[8px] font-black text-teal-600 dark:text-teal-400 uppercase tracking-widest">RENEW-${d.id.toUpperCase()} (COMPLETADO)</span>
-              <div class="flex gap-2 items-center">
-                ${d.tiene_problema 
-                  ? `<span class="cursor-pointer flex items-center gap-1 bg-red-50 dark:bg-red-500/10 text-red-500 text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border border-red-200 dark:border-red-500/20" onclick="event.stopPropagation(); window.showProblemModal('${d.id}')">
-                      <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse inline-block"></span>
-                      PROBLEMA
-                    </span>`
-                  : ''}
-                <div class="w-2 h-2 rounded-full bg-teal-500"></div>
-              </div>
-            </div>
-            
-            <h4 class="text-gray-900 dark:text-white font-black text-sm mb-0.5 tracking-tighter limit-text-1 group-hover:text-tealAccent transition-colors">${cli.nombre}</h4>
-            <div class="flex items-center gap-2 mb-3">
-               <i class="fa-solid fa-check-circle text-[9px] text-teal-500"></i>
-               <span class="text-[9px] text-teal-600 dark:text-teal-400 font-black uppercase tracking-tighter">Proyecto Finalizado</span>
-            </div>
-
-            <div class="flex items-center justify-between border-t border-teal-100 dark:border-white/5 pt-3">
-              <div class="flex items-center gap-2.5">
-                <div class="w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-500/20 flex items-center justify-center text-[9px] font-black text-teal-600 border border-teal-200 dark:border-teal-500/30">
-                  ${resp.initials || 'UA'}
-                </div>
-                <div class="flex flex-col">
-                   <span class="text-[8px] text-teal-600 dark:text-teal-400 font-black uppercase tracking-tighter">Account Owner</span>
-                   <span class="text-[10px] text-teal-700 dark:text-teal-300 font-bold tracking-tight">${resp.nombre}</span>
-                </div>
-              </div>
-              <div class="flex gap-3">
-                <button class="btn-delete-kanban-project text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100" data-id="${d.id}"><i class="fa-solid fa-trash-can text-[10px]"></i></button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      completedColumnHtml = `
-        <div class="kanban-col flex flex-col min-w-[260px] max-w-[260px] h-full" data-faseid="Completado">
-          <div class="px-4 py-3 mb-4 bg-teal-50 dark:bg-teal-500/5 rounded-xl border border-teal-100 dark:border-teal-500/10 flex justify-between items-center shadow-sm dark:shadow-lg">
-            <h3 class="text-[9px] font-black text-teal-700 dark:text-teal-400 uppercase tracking-[0.2em] truncate mr-2 flex items-center gap-1">
-              <i class="fa-solid fa-flag-checkered"></i> FINALIZADOS
-            </h3>
-            <span class="bg-teal-500/10 text-teal-600 text-[9px] px-2 py-0.5 rounded-full font-black border border-teal-500/20 shrink-0">${completedDeals.length}</span>
-          </div>
-          <div class="kanban-drop-zone flex-1 overflow-y-auto pb-12 custom-h-scrollbar min-h-[500px]" data-faseid="Completado">
-            ${cardsHtml}
-          </div>
-        </div>
-      `;
-    }
-
-    UI.canvas.innerHTML = `
-      <div class="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center border-b border-gray-100 dark:border-white/5 mb-6 overflow-x-auto custom-h-scrollbar">
-        <div class="flex gap-4 min-w-max">
-            ${tabsHtml}
-        </div>
-        <div class="w-full sm:w-auto min-w-[250px] mb-4 sm:mb-0 relative">
-            <input type="text" id="kanban-search" placeholder="Buscar proyecto o cliente..." class="w-full bg-white dark:bg-darkCard border border-gray-200 dark:border-white/10 rounded-full px-4 py-2 pl-10 text-xs font-bold text-gray-800 dark:text-white focus:outline-none focus:border-tealAccent shadow-sm">
-            <i class="fa-solid fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
-        </div>
-      </div>
-      <div class="scroll-container-kanban flex flex-nowrap gap-4 overflow-x-auto h-[calc(100vh-280px)] items-start pb-12 custom-h-scrollbar scroll-smooth" id="kanban-wrapper" style="width: 100%; max-width: 100%;">
-        ${columnsHtml}
-        ${completedColumnHtml}
-      </div>
-    `;
-
-    setTimeout(() => {
-        const searchInput = document.getElementById('kanban-search');
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                const term = e.target.value.toLowerCase().trim();
-                document.querySelectorAll('.kanban-card').forEach(card => {
-                    if (!term) {
-                        card.style.display = 'block';
-                        return;
-                    }
-                    const text = card.textContent.toLowerCase();
-                    card.style.display = text.includes(term) ? 'block' : 'none';
-                });
-            });
-        }
-    }, 100);
-
-    // Arrows Logic for Kanban
-    setTimeout(() => {
-      const wrap = document.getElementById('kanban-wrapper');
-      const l = document.getElementById('ctrl-scroll-left');
-      const r = document.getElementById('ctrl-scroll-right');
-      if (!wrap || !l || !r) return;
-
-      // Always make arrows visible initially by using Tailwind classes
-      l.classList.remove('hidden');
-      r.classList.remove('hidden');
-
-      let move;
-      l.onmouseenter = () => { move = setInterval(() => { wrap.scrollLeft -= 15; updateArrows(); }, 16); };
-      r.onmouseenter = () => { move = setInterval(() => { wrap.scrollLeft += 15; updateArrows(); }, 16); };
-      [l, r].forEach(btn => btn.onmouseleave = () => clearInterval(move));
-      function updateArrows() {
-        const wrapDyn = document.getElementById('kanban-wrapper');
-        if (!wrapDyn || !l || !r) return;
-        const maxScroll = wrapDyn.scrollWidth - wrapDyn.clientWidth;
-        
-        const atStart = wrapDyn.scrollLeft <= 10;
-        const atEnd = wrapDyn.scrollLeft >= maxScroll - 10;
-
-        if (atStart) {
-            l.classList.add('opacity-0', 'pointer-events-none');
-            l.classList.remove('opacity-100', 'pointer-events-auto');
-        } else {
-            l.classList.remove('opacity-0', 'pointer-events-none');
-            l.classList.add('opacity-100', 'pointer-events-auto');
-        }
-
-        if (atEnd) {
-            r.classList.add('opacity-0', 'pointer-events-none');
-            r.classList.remove('opacity-100', 'pointer-events-auto');
-        } else {
-            r.classList.remove('opacity-0', 'pointer-events-none');
-            r.classList.add('opacity-100', 'pointer-events-auto');
-        }
-      }
-      wrap.addEventListener('scroll', updateArrows);
-      window.addEventListener('resize', updateArrows);
-      
-      // Robust observation
-      if (window._kanbanArrowInterval) clearInterval(window._kanbanArrowInterval);
-      window._kanbanArrowInterval = setInterval(updateArrows, 500);
-      updateArrows();
-    }, 200);
-
-    // ââ‚¬ââ‚¬ââ‚¬ Kanban Project Drawer ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬
-    renderView._openKanbanDrawer = openKanbanDrawer;
+    renderKanban({
+      canvas: UI.canvas,
+      pipelines: userPips,
+      fases: () => state.fases,
+      pipId: activePip.id,
+      alCambiarPipeline: (id) => { state.activePipId = id; },
+      getDB,
+      mover: moverProyectoAFase,
+      guardar: (p) => saveGranular('proyectos_dinamicos', [p]),
+      abrir: (id) => openKanbanDrawer(id),
+      borrar: (id, e) => window.adminDeleteProject(id, e),
+      renombrar: (id, e) => window.adminEditFaseName(id, e),
+      verProblema: (id) => window.showProblemModal(id),
+    });
   }
   else if (state.activeView === 'rendimiento-global') {
     UI.viewTitle.textContent = "Rendimiento Global";
@@ -8707,9 +8435,12 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
                  btnAdv.textContent = 'Espere...';
                  const res = await advanceDealPhase(p.id, {});
                  if (res.didAdvance) {
-                    showToast('Fase completada', 'success');
+                    avisoKanban('Fase completada');
+                    marcarMovido(p.id);
                     closeDrawer();
-                    renderView();
+                 } else {
+                    btnAdv.textContent = 'AVANZAR FASE';
+                    avisoKanban('No se pudo avanzar de fase');
                  }
               };
             }
@@ -8888,12 +8619,25 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
                             if(el) updates[c.id] = el.value;
                         }
                     });
-                    const res = await advanceDealPhase(p.id, updates);
-                    if(res.didAdvance) {
-                        showToast('Fase completada', 'success');
-                        closeDrawer();
-                        renderView();
+                    let mensaje;
+                    try {
+                        const res = await advanceDealPhase(p.id, updates);
+                        if (res.didAdvance) {
+                            avisoKanban('Fase completada');
+                            marcarMovido(p.id);
+                            closeDrawer();
+                            return;
+                        }
+                        const faltan = res.missingFields || [];
+                        mensaje = faltan.length
+                            ? `Se guardó. Para avanzar falta: ${faltan.slice(0, 3).join(', ')}${faltan.length > 3 ? ` y ${faltan.length - 3} más` : ''}`
+                            : 'Se guardó, pero la fase todavía no se puede avanzar. Revisa que la aprobación esté en "Aprobado".';
+                    } catch (e) {
+                        console.error('[KANBAN] avanzar:', e);
+                        mensaje = 'No se pudo avanzar: ' + e.message;
                     }
+                    await openKanbanDrawer(p.id, displayPhaseId);
+                    avisoKanban(mensaje); // después de redibujar el proyecto, para que quede encima
                 };
             }
           }
@@ -8908,10 +8652,12 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
 
   // Close handlers
   const closeDrawer = () => {
+    if (!overlay.isConnected) return;
     const panel = document.getElementById('kanban-split-modal');
     if (panel) panel.style.animation = 'zoomOut 0.2s ease-in both';
     setTimeout(() => {
         overlay.remove();
+        if (state.activeView === 'kanban') renderView(); // refleja lo que se cambió en el proyecto
         // Restaurar z-index de modales previos
         ['modal-client-detail', 'modal-project-detail'].forEach(id => {
             const m = document.getElementById(id);
@@ -11883,7 +11629,7 @@ window.renderRolesBuilder = function() {
         { id: 'hrhub', label: 'RRHH (Adelantos/Staff)' },
         { id: 'inventario', label: 'Inventario' },
         { id: 'lista_precios', label: 'Lista de Precios' },
-        { id: 'kanban', label: 'Kanban Pulse' },
+        { id: 'kanban', label: 'Kanban' },
         { id: 'academia', label: 'Gestor Academia' },
         { id: 'anuncios', label: 'Anuncios Globales' },
         { id: 'admin_config', label: 'Constructor / Config. Admin' }

@@ -2612,7 +2612,7 @@ export async function advanceDealPhase(dealId, respuestas, options = {}) {
   }
 
   const missingFields = [];
-  const allFilled = (camposFase || []).every(c => {
+  const allFilled = (camposFase || []).map(c => { // revisa todos, para decir cuáles faltan
     const labelLower = (c.etiqueta || '').toLowerCase();
     if (isCash && (c.tipo === 'Aplicación de Crédito' || labelLower.includes('aprobación') || labelLower.includes('aprobacion'))) {
         return true; // Ignore credit/approval fields for Cash
@@ -2622,7 +2622,7 @@ export async function advanceDealPhase(dealId, respuestas, options = {}) {
     const hasValue = r && r.valor && r.valor !== "No subido" && r.valor !== "No provisto";
     if (!hasValue) missingFields.push(c.etiqueta || c.id);
     return hasValue;
-  });
+  }).every(Boolean);
 
   if (!allFilled && (camposFase || []).length > 0) {
       console.log(`[API] Phase cannot advance. Missing fields:`, missingFields);
@@ -2700,6 +2700,7 @@ export async function advanceDealPhase(dealId, respuestas, options = {}) {
     nextFase: isCompletado ? null : p.fase_id, 
     isCompletado, 
     didAdvance, 
+    missingFields,
     missingCount: camposFase.length - db.Respuestas_Dinamicas.filter(r => String(r.proyecto_id) === String(dealId) && camposFase.some(c => String(c.id) === String(r.campo_id)) && r.valor && r.valor !== "No subido" && r.valor !== "No provisto").length
   };
 }
