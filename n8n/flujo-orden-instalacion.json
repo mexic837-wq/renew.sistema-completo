@@ -8,7 +8,7 @@
         "options": {}
       },
       "id": "9b1d0c20-0001-4a00-9000-000000000001",
-      "name": "Webhook",
+      "name": "Webhook1",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
@@ -68,11 +68,11 @@
           "parameters": [
             {
               "name": "number",
-              "value": "={{ $('Webhook').item.json.body.tecnico.whatsapp }}"
+              "value": "={{ $('Webhook1').item.json.body.tecnico.whatsapp }}"
             },
             {
               "name": "text",
-              "value": "=🔧 *¡Nueva Orden de Instalación - Renew Water!* 🔧\n\nHola {{ $('Webhook').item.json.body.tecnico.nombre || '' }}, tienes una instalación asignada:\n\n👤 *Cliente:* {{ $('Webhook').item.json.body.cliente.nombre || '-' }}\n📞 *Teléfono:* {{ $('Webhook').item.json.body.cliente.telefono || '-' }}\n📍 *Dirección:* {{ $('Webhook').item.json.body.cliente.direccion || '-' }}\n🗺️ *Mapa:* https://www.google.com/maps/search/?api=1&query={{ encodeURIComponent($('Webhook').item.json.body.cliente.direccion || '') }}\n\n📅 *Fecha:* {{ $('Webhook').item.json.body.instalacion.fecha || '-' }}\n🕒 *Hora:* {{ $('Webhook').item.json.body.instalacion.hora || '-' }}\n\n💧 *Tipo de equipo:* {{ $('Webhook').item.json.body.equipo.tipo || '-' }}\n{{ $('Webhook').item.json.body.equipo.detalle ? '• ' + $('Webhook').item.json.body.equipo.detalle.split('\\n').join('\\n• ') + '\\n' : '' }}{{ $('Webhook').item.json.body.equipo.pozo ? '\\n*Datos del pozo:*\\n' + $('Webhook').item.json.body.equipo.pozo + '\\n' : '' }}\n📝 *Instrucciones:* {{ $('Webhook').item.json.body.instrucciones || '-' }}\n🤝 *Representante:* {{ $('Webhook').item.json.body.vendedor || '-' }}\n\n📄 *Orden de Instalación (PDF):*\n{{ $('Webhook').item.json.body.pdf_url || 'No se pudo generar el enlace' }}"
+              "value": "=🔧 *¡Nueva Orden de Instalación - Renew Water!* 🔧\n\nHola {{ $('Webhook1').item.json.body.tecnico.nombre || '' }}, tienes una instalación asignada:\n\n👤 *Cliente:* {{ $('Webhook1').item.json.body.cliente.nombre || '-' }}\n📞 *Teléfono:* {{ $('Webhook1').item.json.body.cliente.telefono || '-' }}\n📍 *Dirección:* {{ $('Webhook1').item.json.body.cliente.direccion || '-' }}\n🗺️ *Mapa:* https://www.google.com/maps/search/?api=1&query={{ encodeURIComponent($('Webhook1').item.json.body.cliente.direccion || '') }}\n\n📅 *Fecha:* {{ $('Webhook1').item.json.body.instalacion.fecha || '-' }}\n🕒 *Hora:* {{ $('Webhook1').item.json.body.instalacion.hora || '-' }}\n\n💧 *Tipo de equipo:* {{ $('Webhook1').item.json.body.equipo.tipo || '-' }}\n{{ $('Webhook1').item.json.body.equipo.detalle ? '• ' + $('Webhook1').item.json.body.equipo.detalle.split('\\n').join('\\n• ') + '\\n' : '' }}{{ $('Webhook1').item.json.body.equipo.pozo ? '\\n*Especificaciones de pozo:*\\n' + $('Webhook1').item.json.body.equipo.pozo + '\\n' : '' }}\n📝 *Instrucciones:* {{ $('Webhook1').item.json.body.instrucciones || '-' }}\n🤝 *Representante:* {{ $('Webhook1').item.json.body.vendedor || '-' }}\n{{ $('Webhook1').item.json.body.calendario?.invitado ? '\\n📆 Te enviamos la invitación de Google Calendar a tu correo.\\n' : '' }}\n📄 *Orden de Instalación (PDF):*\n{{ $('Webhook1').item.json.body.pdf_url || 'No se pudo generar el enlace' }}"
             }
           ]
         },
@@ -102,7 +102,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ number: $('Webhook').item.json.body.tecnico.whatsapp, mediatype: 'document', mimetype: 'application/pdf', media: $('Webhook').item.json.body.pdf_url, fileName: 'Orden_Instalacion_' + ($('Webhook').item.json.body.cliente.nombre || 'cliente').replace(/\\s+/g, '_') + '.pdf', caption: 'Orden de Instalación - ' + ($('Webhook').item.json.body.cliente.nombre || '') }) }}",
+        "jsonBody": "={{ JSON.stringify({ number: $('Webhook1').item.json.body.tecnico.whatsapp, mediatype: 'document', mimetype: 'application/pdf', media: $('Webhook1').item.json.body.pdf_url, fileName: 'Orden_Instalacion_' + ($('Webhook1').item.json.body.cliente.nombre || 'cliente').replace(/\\s+/g, '_') + '.pdf', caption: 'Orden de Instalación - ' + ($('Webhook1').item.json.body.cliente.nombre || '') }) }}",
         "options": {}
       },
       "id": "9b1d0c20-0004-4a00-9000-000000000004",
@@ -114,20 +114,70 @@
         -80
       ],
       "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $('Webhook1').item.json.body.equipo?.pozo_pdf_url || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9b1d0c20-0005-4a00-9000-000000000005",
+      "name": "¿Tiene PDF de pozo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        940,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendMedia/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Webhook1').item.json.body.tecnico.whatsapp, mediatype: 'document', mimetype: 'application/pdf', media: $('Webhook1').item.json.body.equipo.pozo_pdf_url, fileName: 'Especificaciones_Pozo_' + ($('Webhook1').item.json.body.cliente.nombre || 'cliente').replace(/\\s+/g, '_') + '.pdf', caption: 'Especificaciones de Pozo - ' + ($('Webhook1').item.json.body.cliente.nombre || '') }) }}",
+        "options": {}
+      },
+      "id": "9b1d0c20-0006-4a00-9000-000000000006",
+      "name": "PDF de pozo - WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        -160
+      ],
+      "continueOnFail": true
     }
   ],
   "connections": {
-    "Webhook": {
-      "main": [
-        [
-          {
-            "node": "¿Técnico tiene WhatsApp?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "¿Técnico tiene WhatsApp?": {
       "main": [
         [
@@ -149,6 +199,40 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "¿Técnico tiene WhatsApp?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF al técnico - WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "¿Tiene PDF de pozo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Tiene PDF de pozo?": {
+      "main": [
+        [
+          {
+            "node": "PDF de pozo - WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },

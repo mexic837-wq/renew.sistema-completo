@@ -1160,7 +1160,7 @@ function servEvento(s, cli, tecnicos) {
 // Devuelve { eventId, invitaciones } o lanza error.
 async function servCalendario(accion, s, cli, tecnicos) {
     if (accion === 'actualizar' && !s.google_event_id) accion = 'crear';
-    const evento = accion === 'eliminar' ? null : servEvento(s, cli, tecnicos);
+    const evento = accion === 'eliminar' ? null : (s.evento || servEvento(s, cli, tecnicos));
     try {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), 15000);
@@ -1327,7 +1327,7 @@ async function servInstalaciones(sesion) {
     let conFiltro = true;
     for (let off = 0; off < 20000; off += 1000) {
         let q = supabase.from('clientes_maestro')
-            .select(`${SERV_CAMPOS_CLIENTE}, ot:adjuntos_oficina->orden_trabajo_datos, ot_url:adjuntos_oficina->>orden_trabajo_url`);
+            .select(`${SERV_CAMPOS_CLIENTE}, ot:adjuntos_oficina->orden_trabajo_datos, ot_url:adjuntos_oficina->>orden_trabajo_url, prog:adjuntos_oficina->instalacion_programada`);
         if (conFiltro) q = q.not('adjuntos_oficina->orden_trabajo_datos', 'is', null);
         const { data, error } = await q.range(off, off + 999);
         if (error && conFiltro && off === 0) { conFiltro = false; off -= 1000; continue; } // sin filtro JSON: se filtra aquí
@@ -1340,12 +1340,13 @@ async function servInstalaciones(sesion) {
         .filter(c => tecnico || servGestiona(sesion, c))
         .map(c => {
             const inst = (c.ot && c.ot.instalacion) || {};
-            const fecha = servFechaOrden(inst.fechaEstimada);
+            // La fecha asignada al técnico manda sobre la estimada en la orden de trabajo
+            const fecha = servFechaOrden(c.prog?.fecha) || servFechaOrden(inst.fechaEstimada);
             if (!fecha) return null;
             return {
                 id: 'inst_' + c.id,
                 fecha,
-                horario: String(inst.horario || ''),
+                horario: String((c.prog?.fecha && c.prog.horario) || inst.horario || ''),
                 instrucciones: String(inst.instruccionesEspeciales || ''),
                 unidad: /solar/i.test(c.departamento || '') ? 'Renew Solar' : 'Renew Water',
                 orden_url: c.ot_url || '',
@@ -2862,6 +2863,69 @@ function _pozoDetalle(p) {
     ].filter(Boolean).join('\n');
 }
 
+// ── Instalación en los calendarios (plataforma y Google) ──
+// "YYYY-MM-DD" + "HH:MM" en hora de Florida → Date (respeta el horario de verano)
+function _fechaFlorida(fecha, hm) {
+    const utc = new Date(`${fecha}T${hm}:00Z`);
+    const local = new Date(utc.toLocaleString('en-US', { timeZone: SERV_ZONA }) + ' UTC');
+    return new Date(utc.getTime() + (utc.getTime() - local.getTime()));
+}
+// "9:00am-2:00pm" o "2:30 PM" → { inicio: '09:00', fin: '14:00' }. Sin hora: todo el horario laboral
+function _rangoHoras(hora) {
+    const hs = [...String(hora || '').matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/gi)]
+        .map(m => (Number(m[1]) % 12 + (/pm/i.test(m[3]) ? 12 : 0)) * 60 + Number(m[2] || 0));
+    const hm = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    if (!hs.length) return { inicio: '09:00', fin: '18:00' };
+    const fin = hs[1] > hs[0] ? hs[1] : Math.min(hs[0] + 120, 23 * 60 + 59);
+    return { inicio: hm(hs[0]), fin: hm(fin) };
+}
+
+// Un evento por proyecto: si se reasigna el técnico o la fecha se actualiza, no se duplica
+async function agendarInstalacion({ proy, cli, tec, vendedorUsr, fechaIso, hora, equipo, instrucciones, pdfUrl, googleEventId }) {
+    const { inicio, fin } = _rangoHoras(hora);
+    const desde = _fechaFlorida(fechaIso, inicio), hasta = _fechaFlorida(fechaIso, fin);
+    const nombre = `🔧 Instalación — ${_txt(cli.nombre) || 'Cliente'}`;
+    const descripcion = [
+        `Cliente: ${_txt(cli.nombre)}`, cli.telefono && `Teléfono: ${_txt(cli.telefono)}`, cli.direccion && `Dirección: ${_txt(cli.direccion)}`,
+        `Horario: ${hora || 'por confirmar'}`, `Técnico: ${_nombreUsuario(tec)}`,
+        vendedorUsr && `Representante: ${_nombreUsuario(vendedorUsr)}`,
+        `\nTipo de equipo: ${equipo.tipo}`, equipo.detalle, equipo.pozo && `\nEspecificaciones de pozo:\n${equipo.pozo}`,
+        equipo.pozo_pdf_url && `PDF de pozo: ${equipo.pozo_pdf_url}`,
+        instrucciones && `\nInstrucciones: ${instrucciones}`, `\nOrden de Instalación (PDF): ${pdfUrl}`,
+    ].filter(Boolean).join('\n');
+    const persona = (u) => ({ id: u.id, nombre: _nombreUsuario(u), email: _txt(u.email) });
+
+    const plataforma = (async () => {
+        const ev = {
+            id: `ev_inst_${proy.id}`, nombre, fecha_inicio: desde.toISOString(), fecha_fin: hasta.toISOString(),
+            direccion: _txt(cli.direccion), descripcion, color: 'Verde', departamentos: ['Water'],
+            colaboradores: vendedorUsr ? [persona(vendedorUsr)] : [], attendees: tec ? [persona(tec)] : [],
+            created_at: new Date().toISOString(),
+        };
+        const { error } = await supabase.from('calendario_eventos')
+            .upsert({ ...ev, colaboradores: ev.colaboradores.map(c => JSON.stringify(c)) }, { onConflict: 'id' });
+        if (error) throw new Error(error.message);
+        return ev;
+    })().catch(e => { console.error('[ORDEN INSTALACION] Calendario de la plataforma:', e.message); return null; });
+
+    const google = (async () => {
+        const evento = {
+            summary: nombre, description: descripcion, location: _txt(cli.direccion), colorId: '3',
+            start: { dateTime: desde.toISOString(), timeZone: SERV_ZONA }, end: { dateTime: hasta.toISOString(), timeZone: SERV_ZONA },
+            attendees: _txt(tec?.email) ? [{ email: _txt(tec.email), displayName: _nombreUsuario(tec) }] : [],
+        };
+        const enviar = (id) => servCalendario('actualizar', { id: `inst_${proy.id}`, google_event_id: id, evento }, cli, []);
+        try { return await enviar(googleEventId || null); } catch (e) {
+            // El evento guardado se borró en Google: se crea de nuevo
+            if (!googleEventId || ![404, 410].includes(Number(e.code))) throw e;
+            return enviar(null);
+        }
+    })().catch(e => { console.error('[ORDEN INSTALACION] Google Calendar:', e.message); return null; });
+
+    const [evPlataforma, g] = await Promise.all([plataforma, google]);
+    return { evento: evPlataforma, googleEventId: g?.eventId || null, invitado: !!(g?.eventId && g.invitaciones && _txt(tec?.email)) };
+}
+
 app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) => {
     try {
         const b = req.body || {};
@@ -2877,11 +2941,13 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
         const { data: cli } = await supabase.from('clientes_maestro').select('*').eq('id', proy.cliente_id).single();
         if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
 
-        const { data: tec } = await supabase.from('usuarios').select('id, nombre, apellido, telefono').eq('id', tecnicoId).single();
+        const { data: tec } = await supabase.from('usuarios').select('id, nombre, apellido, telefono, email').eq('id', tecnicoId).single();
         const vendedorId = _txt(cli.vendedor_asignado_id || proy.responsable_id).split(',')[0].trim();
         let vendedor = _txt(cli.vendedor_asignado_nombre);
+        let vendedorUsr = null;
         if (vendedorId) {
-            const { data: v } = await supabase.from('usuarios').select('nombre, apellido').eq('id', vendedorId).single();
+            const { data: v } = await supabase.from('usuarios').select('id, nombre, apellido, email').eq('id', vendedorId).single();
+            vendedorUsr = v || null;
             if (v) vendedor = _nombreUsuario(v) || vendedor;
         }
 
@@ -2897,7 +2963,9 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
         let detalleEquipo = eq.detalle;
         if (!detalleEquipo && adj.orden_trabajo_url) detalleEquipo = 'Ver la Orden de Trabajo del cliente.';
         let detallePozo = esPozo ? _pozoDetalle(pozoDatos) : '';
-        if (esPozo && !detallePozo && (adj.plantilla_pozo_url || cli.plantilla_pozo_url)) detallePozo = 'Ver la Especificación de Pozo del cliente.';
+        const pozoUrl = esPozo ? _txt(adj.plantilla_pozo_url || cli.plantilla_pozo_url) : '';
+        const pozoPdfUrl = pozoUrl.startsWith('/') ? PUBLIC_BASE_URL + pozoUrl : pozoUrl;
+        if (esPozo && !detallePozo) detallePozo = pozoUrl ? 'Ver la Especificación de Pozo del cliente.' : 'Pendiente: falta llenar la plantilla de Especificaciones de Pozo.';
 
         // Fecha y hora: lo elegido en la fase manda; si no hay hora se usa el horario de la Orden de Trabajo
         let fecha = _txt(b.fecha) || _txt(ot?.instalacion?.fechaEstimada);
@@ -2937,6 +3005,8 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
         const adjNow = (cliNow?.adjuntos_oficina && typeof cliNow.adjuntos_oficina === 'object' && !Array.isArray(cliNow.adjuntos_oficina)) ? cliNow.adjuntos_oficina : {};
         adjNow.orden_instalacion_url = finalUrl;
         adjNow.ultima_orden_instalacion_fecha = new Date().toISOString();
+        const fechaIso = servFechaOrden(fecha);
+        if (fechaIso) adjNow.instalacion_programada = { fecha: fechaIso, horario: hora, tecnico_id: tec?.id || tecnicoId, proyecto_id: proy.id };
         const { error: cErr } = await supabase.from('clientes_maestro').update({ adjuntos_oficina: adjNow }).eq('id', cli.id);
         if (cErr) console.error('[ORDEN INSTALACION] No se pudo ligar al cliente:', cErr.message);
 
@@ -2947,12 +3017,23 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
             tecnico: { id: tec?.id || tecnicoId, nombre: _nombreUsuario(tec), telefono: _txt(tec?.telefono), whatsapp: _whatsappNumero(tec?.telefono) },
             cliente: { id: cli.id, nombre: datos.cliente_nombre, telefono: datos.telefono, direccion: datos.direccion, email: datos.email },
             instalacion: { fecha: datos.inst_fecha, hora: datos.inst_hora },
-            equipo: { tipo: tipoEquipo, detalle: detalleEquipo || '', pozo: detallePozo || '' },
+            equipo: { tipo: tipoEquipo, detalle: detalleEquipo || '', pozo: detallePozo || '', pozo_pdf_url: pozoPdfUrl },
             instrucciones: datos.instrucciones,
             vendedor: vendedor || '',
             proyecto: { id: proy.id },
             creado_por: _nombreUsuario(req.usuario) || null,
         };
+        const claveGoogle = `google_evento_inst_${proy.id}`;
+        const agendado = !fechaIso ? { evento: null, invitado: false } : await agendarInstalacion({
+            proy, cli, tec, vendedorUsr, fechaIso, hora, equipo: payload.equipo, instrucciones: datos.instrucciones,
+            pdfUrl: finalUrl, googleEventId: adjNow[claveGoogle],
+        });
+        if (agendado.googleEventId && agendado.googleEventId !== adjNow[claveGoogle]) {
+            const { data: c2 } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', cli.id).single();
+            if (c2) await supabase.from('clientes_maestro').update({ adjuntos_oficina: { ...(c2.adjuntos_oficina || {}), [claveGoogle]: agendado.googleEventId } }).eq('id', cli.id);
+        }
+        payload.calendario = { plataforma: !!agendado.evento, google: !!agendado.googleEventId, invitado: agendado.invitado };
+
         let avisado = false;
         if (payload.tecnico.whatsapp) {
             try {
@@ -2965,7 +3046,8 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
             } catch (e) { console.error('[ORDEN INSTALACION] Error al avisar a n8n:', e.message); }
         }
 
-        res.json({ success: true, url: finalUrl, tecnico_avisado: avisado, tecnico_sin_telefono: !payload.tecnico.whatsapp, ligado_cliente: !cErr });
+        res.json({ success: true, url: finalUrl, tecnico_avisado: avisado, tecnico_sin_telefono: !payload.tecnico.whatsapp, ligado_cliente: !cErr,
+            evento: agendado.evento, google_calendar: !!agendado.googleEventId, tecnico_invitado: agendado.invitado, tecnico_sin_email: !_txt(tec?.email) });
     } catch (err) {
         console.error('[/api/generar-orden-instalacion] Error:', err);
         res.status(500).json({ error: err.message });

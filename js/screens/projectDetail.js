@@ -2231,6 +2231,13 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
                 if (!cliL.adjuntos_oficina || Array.isArray(cliL.adjuntos_oficina)) cliL.adjuntos_oficina = {};
                 cliL.adjuntos_oficina.orden_instalacion_url = out.url;
               }
+              if (out.evento && dbL) {
+                dbL.calendario_eventos = [...(dbL.calendario_eventos || []).filter(e => e.id !== out.evento.id), out.evento];
+              }
+              if (!out.evento) showToast('No se pudo guardar la instalación en el calendario de la plataforma.', 'warning');
+              if (!out.tecnico_invitado) showToast(out.tecnico_sin_email
+                ? 'El técnico no tiene correo registrado: no se le envió la invitación de Google Calendar.'
+                : 'No se pudo enviar la invitación de Google Calendar al técnico.', 'warning');
               if (out.tecnico_sin_telefono) showToast('Orden de Instalación generada, pero el técnico no tiene teléfono registrado: no se le envió por WhatsApp.', 'warning');
               else if (!out.tecnico_avisado) showToast('Orden de Instalación generada, pero no se pudo enviar al WhatsApp del técnico.', 'warning');
               else showToast('<i class="fa-solid fa-check text-green-500"></i> Orden de Instalación enviada al WhatsApp del técnico.', 'success');
