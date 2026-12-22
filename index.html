@@ -65,7 +65,7 @@
   </style>
 
   <!-- Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=25" />
+  <link rel="stylesheet" href="css/styles.css?v=26" />
   <link rel="stylesheet" href="css/formularios.css?v=1" />
   <link rel="stylesheet" href="css/proyecto-detalle.css?v=5" />
   <link rel="stylesheet" href="css/catalogo.css?v=10" />
@@ -741,152 +741,94 @@
 
   <!-- GLOBAL MODAL REMOVED PER USER REQUEST -->
   <!-- MODAL: AÑADIR/VER EVENTO CALENDARIO -->
-     <div id="modal-calendar-event" class="fixed inset-0 bg-black/80 nuclear-hidden flex items-start sm:items-center justify-center z-[200] p-2 sm:p-6" style="display: none;">
-        <div class="bg-surface dark:bg-[#121212] border border-gray-100 dark:border-white/5 w-full max-w-[480px] rounded-[1.5rem] sm:rounded-[2.5rem] shadow-2xl p-4 sm:p-8 max-h-[80vh] sm:max-h-[90vh] overflow-y-auto overflow-x-hidden hide-scrollbar animate-scaleIn relative group">
-            <div class="absolute -top-24 -right-24 w-48 h-48 bg-tealAccent/10 rounded-full blur-3xl pointer-events-none"></div>
-            
-            <div class="flex items-center justify-between mb-5 relative z-10">
-                <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 bg-tealAccent/10 rounded-2xl flex items-center justify-center text-tealAccent shadow-inner border border-tealAccent/20 shrink-0">
-                        <i class="fa-solid fa-calendar-plus text-xl"></i>
+     <div id="modal-calendar-event" class="evf nuclear-hidden" style="display: none;">
+        <form id="form-calendario-evento" class="evf-panel" role="dialog" aria-modal="true" aria-labelledby="modal-calendar-title" novalidate>
+            <header class="evf-cabeza">
+                <span class="evf-icono"><i id="modal-calendar-icono" class="fa-solid fa-calendar-plus"></i></span>
+                <div class="evf-titulos">
+                    <h3 id="modal-calendar-title">Nuevo evento</h3>
+                    <p id="modal-calendar-sub"></p>
+                </div>
+                <button type="button" class="evf-cerrar" onclick="window.closeModals()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+            </header>
+
+            <div class="evf-cuerpo">
+                <div class="evf-col">
+                    <div class="evf-campo">
+                        <label for="ev-nombre">Nombre de la cita</label>
+                        <input type="text" id="ev-nombre" class="evf-input evf-grande" placeholder="Ej. Instalación Juan Pérez" autocomplete="off">
                     </div>
-                    <div>
-                        <h3 id="modal-calendar-title" class="text-xl font-black text-gray-900 dark:text-white tracking-tight leading-none uppercase">Añadir Evento</h3>
-                        <p class="text-[9px] text-gray-400 dark:text-white/40 mt-1 font-bold tracking-widest uppercase">Planifica tu cita</p>
+                    <div class="evf-fila">
+                        <div class="evf-campo">
+                            <label for="ev-fecha-inicio">Fecha y hora</label>
+                            <input type="datetime-local" id="ev-fecha-inicio" class="evf-input">
+                        </div>
+                        <div class="evf-campo">
+                            <label for="ev-duracion">Duración</label>
+                            <select id="ev-duracion" class="evf-input"></select>
+                        </div>
+                    </div>
+                    <p id="ev-cuando" class="evf-nota" aria-live="polite"></p>
+                    <div class="evf-campo evf-direccion">
+                        <label for="ev-direccion">Dirección</label>
+                        <div class="evf-conicono"><i class="fa-solid fa-location-dot"></i><input type="text" id="ev-direccion" class="evf-input" autocomplete="off" placeholder="Ej. 123 Main St"></div>
+                        <div id="ev-map-preview" class="evf-mapa hidden"><div id="ev-map-canvas" style="width: 100%; height: 100%;"></div></div>
+                        <a id="ev-direccion-link" class="evf-enlace" href="#" target="_blank" rel="noopener"><i class="fa-solid fa-diamond-turn-right"></i> Abrir en Google Maps</a>
+                    </div>
+                    <div class="evf-campo evf-detalles">
+                        <label for="ev-descripcion">Detalles</label>
+                        <textarea id="ev-descripcion" class="evf-input" rows="3" placeholder="Notas u observaciones..."></textarea>
                     </div>
                 </div>
-                <button onclick="window.closeModals()" class="w-8 h-8 shrink-0 rounded-full bg-gray-100 dark:bg-white/5 flex items-center justify-center text-gray-500 hover:bg-gray-200 dark:hover:bg-white/10 transition-all">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
+
+                <div class="evf-col">
+                    <div class="evf-campo" role="radiogroup" aria-label="Estado">
+                        <span class="evf-label">Estado</span>
+                        <div class="evf-pills">
+                            <label style="--c:#4caf50"><input type="radio" name="ev-color" value="Cita" checked><span><i></i>Cita</span></label>
+                            <label style="--c:#ffb300"><input type="radio" name="ev-color" value="Hold"><span><i></i>Hold</span></label>
+                            <label style="--c:#1e88e5"><input type="radio" name="ev-color" value="Reagendar"><span><i></i>Reagendar</span></label>
+                            <label style="--c:#d32f2f"><input type="radio" name="ev-color" value="Cancelado"><span><i></i>Cancelado</span></label>
+                        </div>
+                    </div>
+                    <div class="evf-campo evf-deptos" role="group" aria-label="Departamentos">
+                        <span class="evf-label">Departamentos</span>
+                        <div class="evf-pills">
+                            <label style="--c:#0d9488"><input type="checkbox" name="ev-depto" value="Solar"><span><i></i>Solar</span></label>
+                            <label style="--c:#84cc16"><input type="checkbox" name="ev-depto" value="Home"><span><i></i>Home</span></label>
+                            <label style="--c:#38bdf8"><input type="checkbox" name="ev-depto" value="Water"><span><i></i>Water</span></label>
+                        </div>
+                    </div>
+                    <div id="ev-colaboradores-wrapper" class="evf-campo">
+                        <span class="evf-label">Colaboradores <b id="ev-colab-n"></b></span>
+                        <div class="evf-equipo">
+                            <div class="evf-conicono evf-buscar"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="ev-colab-buscar" class="evf-input" placeholder="Buscar en el equipo..." aria-label="Buscar en el equipo" autocomplete="off"></div>
+                            <div id="ev-colaboradores-list" class="evf-lista"></div>
+                        </div>
+                    </div>
+                    <!-- Crear prospecto desde la cita -->
+                    <div id="ev-prospecto-wrap" class="evf-prospecto">
+                        <label>
+                            <span class="evf-pros-txt"><b>Crear también como prospecto</b><small>Se guarda en Clientes con esta dirección y departamentos</small></span>
+                            <input type="checkbox" id="ev-crear-prospecto" class="evf-switch" role="switch">
+                        </label>
+                        <div id="ev-prospecto-campos" class="nuclear-hidden" style="display:none;">
+                            <input type="text" id="ev-pros-nombre" class="evf-input" placeholder="Nombre completo del cliente *" aria-label="Nombre del cliente" autocomplete="off">
+                            <input type="tel" id="ev-pros-telefono" class="evf-input" placeholder="Teléfono *" aria-label="Teléfono" autocomplete="off">
+                            <input type="email" id="ev-pros-email" class="evf-input" placeholder="Correo (opcional)" aria-label="Correo" autocomplete="off">
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <form id="form-calendario-evento" class="space-y-3 relative z-10">
-                <div class="space-y-1.5">
-                    <label class="text-[9px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-user-tag mr-1"></i> Nombre de la cita</label>
-                    <input type="text" id="ev-nombre" placeholder="Ej. Instalación Juan Pérez" required
-                        class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 transition-all dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/20">
-                </div>
-
-                <div class="grid grid-cols-1 gap-3">
-                    <div class="space-y-1.5">
-                        <label class="text-[9px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-clock mr-1"></i> Inicio</label>
-                        <input type="datetime-local" id="ev-fecha-inicio" oninput="window.onStartDateChange(this)" required
-                            class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 transition-all dark:text-white">
-                    </div>
-                    <div class="space-y-1.5 hidden">
-                        <label class="text-[9px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-clock-rotate-left mr-1"></i> Fin</label>
-                        <input type="datetime-local" id="ev-fecha-fin"
-                            class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 transition-all dark:text-white">
-                    </div>
-                </div>
-
-                <div class="space-y-3">
-                    <div class="space-y-1.5">
-                        <label class="text-[9px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-location-dot mr-1"></i> Dirección</label>
-                        <div class="relative">
-                            <input type="text" id="ev-direccion" autocomplete="off" placeholder="Ej. 123 Main St"
-                                class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 pr-10 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 transition-all dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/20">
-                            <i class="fas fa-search-location absolute right-3 top-1/2 -translate-y-1/2 text-tealAccent text-base pointer-events-none"></i>
-                        </div>
-                        <div id="ev-map-preview" class="hidden mt-2 rounded-xl overflow-hidden border border-gray-100 dark:border-white/5" style="height: 100px;">
-                            <div id="ev-map-canvas" style="width: 100%; height: 100%;"></div>
-                        </div>
-                        <a id="ev-direccion-link" href="#" target="_blank" class="hidden items-center gap-2 p-3 bg-tealAccent/10 rounded-xl text-tealAccent font-bold text-sm mt-2">
-                            <i class="fa-solid fa-map-location-dot"></i> Abrir Google Maps
-                        </a>
-                    </div>
-                </div>
-
-                <div class="space-y-1.5">
-                    <label class="text-[9px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-align-left mr-1"></i> Detalles</label>
-                    <textarea id="ev-descripcion" placeholder="Notas u observaciones..." rows="2"
-                        class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 transition-all dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/20"></textarea>
-                </div>
-
-                <div id="ev-colaboradores-wrapper" class="space-y-2 hidden">
-                    <label class="text-[10px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-users mr-1"></i> Colaboradores</label>
-                    <div id="ev-colaboradores-list" class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-2xl p-4 space-y-2 max-h-36 overflow-y-auto hide-scrollbar"></div>
-                </div>
-
-                <div class="space-y-3">
-                    <label class="text-[10px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-building mr-1"></i> Departamentos</label>
-                    <div class="flex flex-wrap gap-3">
-                        <label class="flex items-center gap-2 cursor-pointer p-2 rounded-xl bg-gray-50 dark:bg-white/5 border border-transparent hover:border-[#0d9488] transition-all">
-                            <input type="checkbox" name="ev-depto" value="Solar" class="w-4 h-4 rounded text-[#0d9488] focus:ring-[#0d9488] bg-white border-gray-300 dark:bg-black/20 dark:border-white/10">
-                            <span class="text-sm font-bold text-gray-700 dark:text-white">Solar</span>
-                            <div class="w-3 h-3 rounded-full bg-[#064e3b]"></div>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer p-2 rounded-xl bg-gray-50 dark:bg-white/5 border border-transparent hover:border-[#84cc16] transition-all">
-                            <input type="checkbox" name="ev-depto" value="Home" class="w-4 h-4 rounded text-[#84cc16] focus:ring-[#84cc16] bg-white border-gray-300 dark:bg-black/20 dark:border-white/10">
-                            <span class="text-sm font-bold text-gray-700 dark:text-white">Home</span>
-                            <div class="w-3 h-3 rounded-full bg-[#84cc16]"></div>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer p-2 rounded-xl bg-gray-50 dark:bg-white/5 border border-transparent hover:border-[#1e3a8a] transition-all">
-                            <input type="checkbox" name="ev-depto" value="Water" class="w-4 h-4 rounded text-[#1e3a8a] focus:ring-[#1e3a8a] bg-white border-gray-300 dark:bg-black/20 dark:border-white/10">
-                            <span class="text-sm font-bold text-gray-700 dark:text-white">Water</span>
-                            <div class="w-3 h-3 rounded-full bg-[#1e3a8a]"></div>
-                        </label>
-                    </div>
-                </div>
-
-                <!-- Crear prospecto desde la cita -->
-                <div id="ev-prospecto-wrap" class="space-y-2">
-                    <label class="flex items-center gap-3 cursor-pointer p-3 rounded-2xl bg-tealAccent/10 border border-tealAccent/30">
-                        <input type="checkbox" id="ev-crear-prospecto" class="w-5 h-5 rounded text-[#0d9488] focus:ring-[#0d9488]">
-                        <span class="flex-1">
-                            <span class="block text-sm font-black text-gray-800 dark:text-white"><i class="fa-solid fa-user-plus mr-1 text-tealAccent"></i> Crear también como prospecto</span>
-                            <span class="block text-[11px] font-semibold text-gray-500 dark:text-white/50">Se guarda en Mis Clientes → Prospectos con la dirección y departamentos de la cita</span>
-                        </span>
-                    </label>
-                    <div id="ev-prospecto-campos" class="space-y-2 nuclear-hidden" style="display:none;">
-                        <input type="text" id="ev-pros-nombre" placeholder="Nombre completo del cliente *" autocomplete="off"
-                            class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/20">
-                        <input type="tel" id="ev-pros-telefono" placeholder="Teléfono *" autocomplete="off"
-                            class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/20">
-                        <input type="email" id="ev-pros-email" placeholder="Correo (opcional)" autocomplete="off"
-                            class="w-full bg-gray-50 dark:bg-white/5 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 focus:ring-tealAccent/50 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/20">
-                    </div>
-                </div>
-
-                <div class="space-y-3">
-                    <label class="text-[10px] font-black text-tealAccent uppercase tracking-[0.2em] ml-2"><i class="fa-solid fa-palette mr-1"></i> Color de Etiqueta</label>
-                    
-                    <div class="flex gap-4">
-                        <label class="relative cursor-pointer group flex flex-col items-center">
-                            <input type="radio" name="ev-color" value="Cita" checked class="peer sr-only">
-                            <div class="w-10 h-10 rounded-full bg-[#4caf50] border-4 border-transparent peer-checked:border-white dark:peer-checked:border-[#121212] peer-checked:scale-110 shadow-lg transition-all opacity-70 peer-checked:opacity-100" title="Cita"></div>
-                            <span class="text-[9px] font-bold mt-1 text-gray-500 uppercase">Cita</span>
-                        </label>
-                        <label class="relative cursor-pointer group flex flex-col items-center">
-                            <input type="radio" name="ev-color" value="Hold" class="peer sr-only">
-                            <div class="w-10 h-10 rounded-full bg-[#ffb300] border-4 border-transparent peer-checked:border-white dark:peer-checked:border-[#121212] peer-checked:scale-110 shadow-lg transition-all opacity-70 peer-checked:opacity-100" title="Hold (Seguimiento)"></div>
-                            <span class="text-[9px] font-bold mt-1 text-gray-500 uppercase">Hold</span>
-                        </label>
-                        <label class="relative cursor-pointer group flex flex-col items-center">
-                            <input type="radio" name="ev-color" value="Reagendar" class="peer sr-only">
-                            <div class="w-10 h-10 rounded-full bg-[#1e88e5] border-4 border-transparent peer-checked:border-white dark:peer-checked:border-[#121212] peer-checked:scale-110 shadow-lg transition-all opacity-70 peer-checked:opacity-100" title="Reagendar"></div>
-                            <span class="text-[9px] font-bold mt-1 text-gray-500 uppercase">Reagendar</span>
-                        </label>
-                        <label class="relative cursor-pointer group flex flex-col items-center">
-                            <input type="radio" name="ev-color" value="Cancelado" class="peer sr-only">
-                            <div class="w-10 h-10 rounded-full bg-[#d32f2f] border-4 border-transparent peer-checked:border-white dark:peer-checked:border-[#121212] peer-checked:scale-110 shadow-lg transition-all opacity-70 peer-checked:opacity-100" title="Cancelado"></div>
-                            <span class="text-[9px] font-bold mt-1 text-gray-500 uppercase">Cancelar</span>
-                        </label>
-                    </div>
-                </div>
-
-                <div class="flex gap-3 pt-3">
-                    <button type="button" id="btn-eliminar-evento" 
-                        class="px-4 bg-red-500/10 text-red-500 font-black text-[9px] uppercase tracking-widest p-3 rounded-xl hover:bg-red-500/20 transition-all hidden">Eliminar</button>
-                    <button type="button" onclick="window.closeModals()" id="btn-cancelar-evento"
-                        class="flex-1 bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-white/60 font-black text-[9px] uppercase tracking-widest p-3 rounded-xl hover:bg-gray-200 dark:hover:bg-white/10 transition-all">Cancelar</button>
-                    <button type="button" id="btn-editar-evento"
-                        class="flex-1 bg-tealAccent/10 text-tealAccent font-black text-[9px] uppercase tracking-widest p-3 rounded-xl border border-tealAccent/20 hidden">Editar</button>
-                    <button type="submit" id="btn-guardar-evento" 
-                        class="flex-[1.5] bg-tealAccent text-black font-black text-[9px] uppercase tracking-[0.2em] p-3 rounded-xl shadow-xl shadow-tealAccent/20 hover:scale-[1.02] active:scale-95 transition-all">Guardar Evento</button>
-                </div>
-            </form>
-        </div>
+            <footer class="evf-pie">
+                <button type="button" id="btn-eliminar-evento" class="evf-btn evf-rojo hidden">Eliminar</button>
+                <span class="evf-hueco"></span>
+                <button type="button" id="btn-cancelar-evento" class="evf-btn" onclick="window.closeModals()">Cancelar</button>
+                <button type="button" id="btn-editar-evento" class="evf-btn evf-principal hidden"><i class="fa-solid fa-pen"></i> Editar</button>
+                <button type="submit" id="btn-guardar-evento" class="evf-btn evf-principal">Guardar evento</button>
+            </footer>
+        </form>
     </div>
 
     <!-- MODAL: SELECCIONAR PLANTILLA (Unificación) -->
@@ -1213,7 +1155,7 @@
 
   <!-- ── Archivos principales de la aplicación ── -->
   <script type="module" src="./js/api.js?v=67"></script>
-  <script type="module" src="./js/app.js?v=1134"></script>
+  <script type="module" src="./js/app.js?v=1135"></script>
 
   <!-- Zadarma WebRTC -->
   <script src="https://my.zadarma.com/webphoneWebRTCWidget/v9/js/loader-phone-lib.js?sub_v=1"></script>

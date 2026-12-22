@@ -23,7 +23,7 @@ const CSS_CAL = `
 .cal-vistas button{height:30px;padding:0 14px;border:0;border-radius:9px;background:none;color:var(--text-muted);font-size:.76rem;font-weight:800;}
 .cal-vistas button[aria-pressed=true]{background:var(--primary);color:#04201c;}
 .cal-nuevo{display:none;height:36px;padding:0 16px;border:0;border-radius:11px;background:linear-gradient(135deg,#00dfbf,#05d564);color:#04201c;font-size:.78rem;font-weight:900;align-items:center;gap:7px;box-shadow:0 6px 16px rgba(0,223,191,.28);}
-.cal-filtros{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 -14px 12px;padding:2px 14px;}
+.cal-filtros{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;order:9;width:calc(100% + 28px);box-sizing:border-box;margin:0 -14px;padding:2px 14px;}
 .cal-filtros::-webkit-scrollbar{display:none;}
 .cal-filtros button{flex-shrink:0;height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-size:.73rem;font-weight:800;display:flex;align-items:center;gap:7px;opacity:.65;}
 .cal-filtros button[aria-pressed=true]{opacity:1;color:var(--text-primary);background:color-mix(in srgb,var(--c) 14%,transparent);border-color:color-mix(in srgb,var(--c) 45%,transparent);}
@@ -77,14 +77,21 @@ const CSS_CAL = `
   .cal-filtros{gap:5px;}.cal-filtros button{height:30px;padding:0 9px;gap:5px;font-size:.69rem;}
 }
 @media (min-width:768px){
-  .cal{padding:18px 24px 40px;}
+  .cal{padding:0 24px 16px;}
+  #screen-mi-calendario{padding-bottom:0!important;} /* el espacio es para la barra inferior del teléfono */
+  #screen-mi-calendario .rs-head-in{padding-top:18px;padding-bottom:12px;}
+  #screen-mi-calendario .rs-head-icono{width:42px;height:42px;border-radius:13px;font-size:1.1rem;}
+  #screen-mi-calendario .rs-head-titulo{font-size:1.45rem;}
+  #screen-mi-calendario .rs-head-sub{font-size:.76rem;margin-top:2px;}
   .cal-fab{display:none;}
   .cal-nuevo{display:flex;}
-  .cal-titulo{font-size:1.45rem;}
-  .cal-filtros{margin:0 0 14px;padding:2px 0;}
+  .cal-titulo{font-size:1.25rem;}
+  .cal-filtros{width:100%;margin:0;padding:2px 0;}
   .cal-dias{padding:0;}
-  .cal-cab{border-bottom:1px solid var(--border);}
-  .cal-dia{height:106px;padding:5px;box-sizing:border-box;border-radius:0;align-items:stretch;justify-content:flex-start;gap:3px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);transition:background .15s;}
+  .cal-cab{height:33px;box-sizing:border-box;border-bottom:1px solid var(--border);}
+  .cal-caja{box-sizing:border-box;}
+  .cal-chip{height:20px;flex-shrink:0;}
+  .cal-dia{height:var(--dia,106px);overflow:hidden;padding:5px;box-sizing:border-box;border-radius:0;align-items:stretch;justify-content:flex-start;gap:3px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);transition:background .15s;}
   .cal-dia:nth-child(7n){border-right:0;}.cal-dia:nth-last-child(-n+7){border-bottom:0;}
   .cal-dia:hover{background:var(--cal-suave);}
   .cal-dia.cal-sel{background:color-mix(in srgb,var(--primary) 9%,transparent);}
@@ -92,11 +99,12 @@ const CSS_CAL = `
   .cal-puntos{display:none;}
   .cal-chips{display:flex;flex-direction:column;gap:3px;min-width:0;}
 }
+@media (min-width:1480px){.cal-filtros{order:0;width:auto;}.cal-vistas,.cal-nuevo{order:1;}}
 @media (min-width:1100px){
   .cal-mes{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start;}
-  .cal-lado{margin-top:0;}
+  .cal-lado{margin-top:0;max-height:var(--alto);overflow-y:auto;scrollbar-width:thin;padding-right:4px;box-sizing:border-box;}
   .cal-semana{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;}
-  .cal-col{flex-direction:column;gap:8px;padding:8px;min-height:380px;border:1px solid var(--border);border-radius:18px;background:var(--surface);}
+  .cal-col{flex-direction:column;gap:8px;padding:8px;min-height:max(300px,var(--alto,0px));box-sizing:border-box;border:1px solid var(--border);border-radius:18px;background:var(--surface);}
   .cal-hoy.cal-col{border-color:var(--primary);}
   .cal-col .cal-fecha{width:100%;height:46px;background:var(--cal-suave);border:0;}
   .cal-hoy .cal-fecha{background:var(--primary)!important;}
@@ -109,7 +117,90 @@ const CSS_CAL = `
   .cal-col .cal-avs{padding-left:7px;}
   .cal-vacio-dia{text-align:center;padding:12px 0;}
 }
-@media (prefers-reduced-motion:reduce){.cal *{transition:none!important;}}
+@media (prefers-reduced-motion:reduce){.cal *,.evf *{transition:none!important;animation:none!important;}}
+/* ---------- Formulario de evento ---------- */
+.evf{position:fixed;inset:0;z-index:1100;display:flex;align-items:flex-end;justify-content:center;background:rgba(2,10,16,.6);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);}
+.evf .hidden{display:none!important;}
+.evf-panel{width:100%;max-height:94dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:26px 26px 0 0;box-shadow:0 30px 80px rgba(0,0,0,.4);animation:evfSube .26s cubic-bezier(.2,.8,.2,1);}
+@keyframes evfSube{from{transform:translateY(36px);opacity:.4}}
+.evf-cabeza{display:flex;align-items:center;gap:12px;padding:16px 18px 14px;border-bottom:1px solid var(--border);background:linear-gradient(100deg,rgba(0,223,191,.16),rgba(5,213,100,.05) 45%,transparent 75%);}
+.evf-icono{width:42px;height:42px;flex-shrink:0;border-radius:13px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#00dfbf,#05d564);color:#04201c;font-size:1.05rem;}
+.evf-titulos{flex:1;min-width:0;}
+.evf-titulos h3{margin:0;font-size:1.1rem;font-weight:900;letter-spacing:-.02em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.evf-titulos p{margin:3px 0 0;font-size:.74rem;font-weight:600;color:var(--text-muted);}
+.evf-cerrar{width:36px;height:36px;flex-shrink:0;border:0;border-radius:11px;background:rgba(148,163,184,.16);color:var(--text-secondary);font-size:.95rem;cursor:pointer;}
+.evf-cuerpo{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:18px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin;}
+.evf-col{display:flex;flex-direction:column;gap:16px;min-width:0;}
+.evf-campo{min-width:0;}
+.evf-campo>label,.evf-label{display:block;margin:0 0 6px;font-size:.74rem;font-weight:800;color:var(--text-secondary);}
+.evf-label b{color:var(--primary-dark);margin-left:4px;}
+.evf-input{width:100%;min-width:0;height:44px;padding:0 13px;box-sizing:border-box;border:1.5px solid var(--border);border-radius:13px;background:var(--bg);color:var(--text-primary);font-family:inherit;font-size:.88rem;font-weight:600;outline:none;transition:border-color .15s,box-shadow .15s;}
+textarea.evf-input{height:auto;padding:11px 13px;line-height:1.45;resize:vertical;min-height:74px;display:block;}
+.evf-grande{height:48px;font-size:1rem;font-weight:800;}
+.evf-input::placeholder{color:var(--text-muted);font-weight:500;}
+.evf-input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(0,223,191,.18);}
+.evf button:focus-visible,.evf-pills input:focus-visible+span,.evf-switch:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+body.dark-theme .evf-input{color-scheme:dark;}
+.evf-fila{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px;}
+.evf-nota{margin:-8px 2px 0;font-size:.75rem;font-weight:700;color:var(--primary-dark);}
+.evf-nota:empty{display:none;}
+.evf-conicono{position:relative;}
+.evf-conicono>i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--text-muted);font-size:.82rem;pointer-events:none;}
+.evf-conicono .evf-input{padding-left:38px;}
+.evf-mapa{height:104px;margin-top:8px;border-radius:13px;overflow:hidden;border:1px solid var(--border);}
+.evf-enlace{display:none;margin-top:8px;font-size:.78rem;font-weight:800;color:var(--primary-dark);text-decoration:none;align-items:center;gap:7px;}
+.evf-pills{display:flex;flex-wrap:wrap;gap:6px;}
+.evf-pills label{position:relative;cursor:pointer;}
+.evf-pills input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:inherit;}
+.evf-pills span{height:36px;padding:0 10px;display:flex;align-items:center;gap:6px;border:1.5px solid var(--border);border-radius:11px;font-size:.75rem;font-weight:800;color:var(--text-secondary);transition:all .15s;}
+.evf-pills i{width:9px;height:9px;border-radius:50%;background:var(--c);}
+.evf-pills input:checked+span{border-color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--text-primary);}
+.evf-equipo{border:1.5px solid var(--border);border-radius:15px;overflow:hidden;background:var(--bg);}
+.evf-buscar{border-bottom:1px solid var(--border);}
+.evf-buscar .evf-input{height:40px;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:.82rem;}
+.evf-lista{max-height:178px;overflow-y:auto;padding:5px;scrollbar-width:thin;}
+.evf-lista label{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;cursor:pointer;}
+.evf-lista label:hover{background:rgba(148,163,184,.12);}
+.evf-lista label:has(:checked){background:rgba(0,223,191,.13);}
+.evf-lista label[hidden]{display:none;}
+.evf-av{width:30px;height:30px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(0,223,191,.18);color:var(--primary-dark);font-size:.74rem;font-weight:900;}
+.evf-lista span.evf-per{flex:1;min-width:0;}
+.evf-per b,.evf-per small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.evf-per b{font-size:.8rem;font-weight:800;}
+.evf-per small{font-size:.68rem;font-weight:600;color:var(--text-muted);}
+.evf-lista input{width:18px;height:18px;flex-shrink:0;accent-color:#00bfa3;cursor:pointer;}
+.evf-lista p{margin:0;padding:14px;text-align:center;font-size:.78rem;color:var(--text-muted);}
+.evf-prospecto{border:1.5px solid rgba(0,223,191,.4);border-radius:15px;padding:11px 13px;background:rgba(0,223,191,.07);}
+.evf-prospecto label{display:flex;align-items:center;gap:12px;cursor:pointer;}
+.evf-pros-txt{flex:1;min-width:0;}
+.evf-pros-txt b{display:block;font-size:.82rem;font-weight:800;}
+.evf-pros-txt small{display:block;margin-top:2px;font-size:.69rem;font-weight:600;color:var(--text-muted);}
+#ev-prospecto-campos .evf-input{margin-top:9px;}
+.evf-switch{appearance:none;-webkit-appearance:none;position:relative;width:42px;height:24px;flex-shrink:0;margin:0;border-radius:99px;background:rgba(148,163,184,.45)!important;border:0;cursor:pointer;transition:background .18s;}
+.evf-switch::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s;}
+.evf-switch:checked{background:#00bfa3!important;}
+.evf-switch:checked::after{transform:translateX(18px);}
+.evf-pie{display:flex;align-items:center;gap:9px;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border);}
+.evf-hueco{flex:1;}
+.evf-btn{height:44px;padding:0 18px;border:0;border-radius:13px;background:rgba(148,163,184,.16);color:var(--text-primary);font-family:inherit;font-size:.83rem;font-weight:800;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;}
+.evf-principal{background:linear-gradient(135deg,#00dfbf,#05d564);color:#04201c;font-weight:900;box-shadow:0 6px 18px rgba(0,223,191,.28);}
+.evf-btn:disabled{opacity:.6;cursor:default;}
+.evf-rojo{background:rgba(239,68,68,.12);color:#ef4444;}
+/* Solo lectura: se ve como ficha, sin campos vacíos ni opciones sin marcar */
+.evf[data-modo=ver] .evf-input{border-color:transparent;background:rgba(148,163,184,.1);box-shadow:none;}
+.evf[data-modo=ver] .evf-buscar .evf-input{background:transparent;}
+.evf[data-modo=ver] :is(.evf-pills label:not(:has(:checked)),.evf-lista label:not(:has(:checked)),.evf-buscar,.evf-lista input,.evf-vacio){display:none;}
+.evf[data-modo=ver] :is(.evf-pills label,.evf-lista label){cursor:default;}
+.evf[data-modo=ver] .evf-lista label{background:none;}
+.evf[data-modo=ver] .evf-enlace{display:flex;}
+@media (max-width:767px){.evf-hueco{display:none;}.evf-btn{flex:1;padding:0 10px;}.evf-principal{flex:1.5;}.evf-input{font-size:16px;}}
+@media (min-width:768px){
+  .evf{align-items:center;padding:20px;}
+  .evf-panel{max-width:880px;max-height:calc(100dvh - 32px);border-radius:24px;}
+  .evf-cabeza{padding:16px 22px 14px;}
+  .evf-cuerpo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:26px;padding:18px 22px;}
+  .evf-pie{padding:12px 22px;}
+}
 `;
 
 const TIPOS = {
@@ -174,9 +265,9 @@ export async function renderMiCalendario() {
           <button type="button" data-modo="mes">Mes</button><button type="button" data-modo="semana">Semana</button>
         </div>
         <button type="button" class="cal-nuevo" data-nuevo><i class="fa-solid fa-plus"></i> Añadir</button>
-      </div>
-      <div class="cal-filtros" role="group" aria-label="Mostrar">
-        ${tipos.map(k => `<button type="button" data-filtro="${k}" style="--c:${TIPOS[k].color}"><i class="fa-solid ${TIPOS[k].icono}"></i>${TIPOS[k].label}</button>`).join('')}
+        <div class="cal-filtros" role="group" aria-label="Mostrar">
+          ${tipos.map(k => `<button type="button" data-filtro="${k}" style="--c:${TIPOS[k].color}"><i class="fa-solid ${TIPOS[k].icono}"></i>${TIPOS[k].label}</button>`).join('')}
+        </div>
       </div>
       <div id="mi-calendario-container"></div>
       <button type="button" class="cal-fab" data-nuevo aria-label="Añadir evento"><i class="fa-solid fa-plus"></i></button>
@@ -301,6 +392,13 @@ export async function renderMiCalendario() {
   const inicioSemana = (d) => sumar(d, -d.getDay());
   const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
+  // En escritorio el calendario llena justo lo que queda de ventana, para verlo sin deslizar la página
+  function altoLibre() {
+    let y = 0;
+    for (let e = cont; e; e = e.offsetParent) y += e.offsetTop;
+    return window.innerHeight - y - 18;
+  }
+
   function vistaMes(hoy) {
     const primero = new Date(vista.ref.getFullYear(), vista.ref.getMonth(), 1);
     const desde = inicioSemana(primero);
@@ -313,9 +411,11 @@ export async function renderMiCalendario() {
     const porDia = new Map();
     items.forEach(e => porDia.set(e.dia, [...(porDia.get(e.dia) || []), e]));
 
+    const altoDia = escritorio() ? Math.max(58, Math.floor((altoLibre() - 34) / (total / 7))) : 0;
+    const lineas = altoDia ? Math.max(1, Math.floor((altoDia - 33) / 23)) : 3; // las que caben en cada día
     const celdas = Array.from({ length: total }, (_, i) => {
       const d = sumar(desde, i), k = claveDe(d), evs = porDia.get(k) || [];
-      const visibles = evs.length > 3 ? 2 : 3;
+      const visibles = evs.length > lineas ? lineas - 1 : lineas;
       return `<div class="cal-dia${d.getMonth() !== primero.getMonth() ? ' cal-otro' : ''}${k === hoy ? ' cal-hoy' : ''}${k === vista.dia ? ' cal-sel' : ''}" data-dia="${k}">
         <button type="button" class="cal-num" aria-pressed="${k === vista.dia}" aria-label="${escCal(nombreDia(k))}${evs.length ? `, ${evs.length} en agenda` : ''}">${d.getDate()}</button>
         <div class="cal-puntos">${evs.slice(0, 4).map(e => `<i style="--c:${e.color}"></i>`).join('')}</div>
@@ -325,7 +425,7 @@ export async function renderMiCalendario() {
 
     const delDia = porDia.get(vista.dia) || [];
     const proximos = items.filter(e => e.dia > hoy && e.dia !== vista.dia && e.start < finProx && !e.hecho).slice(0, 5);
-    cont.innerHTML = `<div class="cal-mes">
+    cont.innerHTML = `<div class="cal-mes"${altoDia ? ` style="--dia:${altoDia}px;--alto:${altoDia * total / 7 + 34}px"` : ''}>
       <div class="cal-caja">
         <div class="cal-sem cal-cab">${DIAS.map(d => `<span>${d}</span>`).join('')}</div>
         <div class="cal-sem cal-dias" data-deslizar>${celdas}</div>
@@ -342,7 +442,7 @@ export async function renderMiCalendario() {
   function vistaSemana(hoy) {
     const desde = inicioSemana(vista.ref), fin = sumar(desde, 6);
     items = reunir(desde, sumar(desde, 7));
-    cont.innerHTML = `<div class="cal-semana" data-deslizar>${DIAS.map((n, i) => {
+    cont.innerHTML = `<div class="cal-semana" data-deslizar style="--alto:${altoLibre()}px">${DIAS.map((n, i) => {
       const d = sumar(desde, i), k = claveDe(d), evs = items.filter(e => e.dia === k);
       return `<div class="cal-col${k === hoy ? ' cal-hoy' : ''}">
         <button type="button" class="cal-fecha" data-nuevo="${k}" aria-label="Añadir evento el ${escCal(nombreDia(k))}"><small>${n}</small>${d.getDate()}</button>
@@ -400,6 +500,13 @@ export async function renderMiCalendario() {
     }
   });
 
+  const escritorio = () => window.innerWidth >= 768;
+  const alRedimensionar = () => {
+    if (!raiz.isConnected) window.removeEventListener('resize', alRedimensionar);
+    else if (escritorio() && screen.classList.contains('active')) pintar();
+  };
+  window.addEventListener('resize', alRedimensionar);
+
   // Deslizar a los lados cambia de mes o de semana
   let toque = null;
   cont.addEventListener('touchstart', (e) => { toque = e.touches.length === 1 && e.target.closest('[data-deslizar]') ? e.touches[0] : null; }, { passive: true });
@@ -424,304 +531,208 @@ export async function renderMiCalendario() {
     });
   }
 
+  // Duración en minutos; los eventos con otra duración agregan su propia opción
+  const DURACIONES = [30, 60, 90, 120, 180, 240, 300, 480];
+  const textoDuracion = (m) => (m < 60 ? `${m} min` : `${String(Math.round(m / 6) / 10).replace('.', ',')} ${m === 60 ? 'hora' : 'horas'}`);
+  function ponerDuracion(min) {
+    const lista = [...new Set([...DURACIONES, min])].sort((a, b) => a - b);
+    const sel = document.getElementById('ev-duracion');
+    sel.innerHTML = lista.map(m => `<option value="${m}">${textoDuracion(m)}</option>`).join('');
+    sel.value = String(min);
+  }
+  function pintarCuando() {
+    const v = document.getElementById('ev-fecha-inicio').value;
+    const ini = v ? new Date(v) : null;
+    const fin = ini && new Date(ini.getTime() + Number(document.getElementById('ev-duracion').value) * 60000);
+    document.getElementById('ev-cuando').textContent = !ini || isNaN(ini) ? ''
+      : `${mayus(ini.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }))}, de ${horaDe(ini)} a ${horaDe(fin)}`;
+  }
+  const contarColabs = () => {
+    const n = document.querySelectorAll('.ev-colab-chk:checked').length;
+    document.getElementById('ev-colab-n').textContent = n ? `· ${n}` : '';
+  };
+
+  // modo: 'ver' (ficha de solo lectura), 'editar' o 'crear'
+  function ponerModo(modo) {
+    const $ = (id) => document.getElementById(id);
+    const ver = modo === 'ver';
+    $('modal-calendar-event').dataset.modo = modo;
+    ['ev-nombre', 'ev-fecha-inicio', 'ev-descripcion', 'ev-direccion'].forEach(id => { $(id).readOnly = ver; });
+    $('ev-duracion').disabled = ver;
+    document.querySelectorAll('input[name="ev-color"], input[name="ev-depto"], .ev-colab-chk').forEach(x => { x.disabled = ver; });
+    // Desactivado además de oculto: así Enter no guarda desde la ficha
+    const guardar = $('btn-guardar-evento');
+    guardar.classList.toggle('nuclear-hidden', ver);
+    guardar.disabled = ver;
+    guardar.innerHTML = 'Guardar evento';
+    $('btn-editar-evento').classList.toggle('hidden', !ver);
+    $('btn-cancelar-evento').textContent = ver ? 'Cerrar' : 'Cancelar';
+    // Solo Admin/CEO pueden eliminar
+    const puedeEliminar = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo'].includes(r));
+    $('btn-eliminar-evento').classList.toggle('hidden', !ver || !puedeEliminar);
+    // En la ficha no se muestran las secciones vacías
+    const vacio = (sel, si) => document.querySelector(sel).classList.toggle('evf-vacio', si);
+    vacio('.evf-direccion', !$('ev-direccion').value);
+    vacio('.evf-detalles', !$('ev-descripcion').value);
+    vacio('.evf-deptos', !document.querySelector('input[name="ev-depto"]:checked'));
+    prepararProspectoUI(!ver);
+    if (!ver) prepararDireccion(); else $('ev-map-preview').classList.add('hidden');
+  }
+
   // dia (AAAA-MM-DD): al añadir desde un día concreto, la fecha ya viene puesta
   function mostrarDetalleEventoCalendario(event, dia = '') {
     const modal = document.getElementById('modal-calendar-event');
     if (!modal) return;
+    const $ = (id) => document.getElementById(id);
+    const props = event?.extendedProps || {};
+    const local = (d) => `${claveDe(d)}T${dos(d.getHours())}:${dos(d.getMinutes())}`;
 
+    currentEventId = event ? event.id : null;
+    $('form-calendario-evento').reset();
+    $('ev-nombre').value = event ? event.title : '';
+    $('ev-fecha-inicio').value = event ? local(event.start) : dia ? `${dia}T09:00` : '';
+    const fin = props.real_end ? leerFecha(props.real_end) : null;
+    const minutos = fin && !isNaN(fin) ? Math.round((fin - event.start) / 60000) : 60;
+    ponerDuracion(minutos > 0 ? minutos : 60);
+    $('ev-direccion').value = props.direccion || '';
+    $('ev-direccion-link').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(props.direccion || '')}`;
+    $('ev-descripcion').value = props.description || '';
+    const estados = { 'Verde': 'Cita', 'Amarillo': 'Hold', 'Naranja': 'Hold', 'Azul': 'Reagendar', 'Rojo': 'Cancelado' };
+    const estado = document.querySelector(`input[name="ev-color"][value="${estados[props.color] || props.color || 'Cita'}"]`);
+    if (estado) estado.checked = true;
+    document.querySelectorAll('input[name="ev-depto"]').forEach(x => { x.checked = (props.departamentos || []).includes(x.value); });
+    cargarEquipo(event);
+
+    $('modal-calendar-title').textContent = event ? event.title : 'Nuevo evento';
+    $('modal-calendar-sub').textContent = event ? 'Detalles del evento' : 'Tú quedas incluido automáticamente';
+    $('modal-calendar-icono').className = `fa-solid ${event ? 'fa-calendar-check' : 'fa-calendar-plus'}`;
+    ponerModo(event ? 'ver' : 'crear');
+    pintarCuando();
     modal.classList.remove('nuclear-hidden');
     modal.style.display = 'flex';
+    modal.querySelector('.evf-cuerpo').scrollTop = 0;
 
-    const btnGuardar = document.getElementById('btn-guardar-evento');
-    const btnEditar = document.getElementById('btn-editar-evento');
-    const btnEliminar = document.getElementById('btn-eliminar-evento');
-    const titleEl = document.getElementById('modal-calendar-title');
-    const form = document.getElementById('form-calendario-evento');
-    
-    const props = (event && event.extendedProps) ? event.extendedProps : {};
-    // "Crear también como prospecto": solo al añadir o editar (no al ver una cita)
-    prepararProspectoUI(!event);
-    
-    const colabWrapper = document.getElementById('ev-colaboradores-wrapper');
-    if(colabWrapper) {
-        colabWrapper.classList.remove('hidden', 'nuclear-hidden');
-        const container = document.getElementById('ev-colaboradores-list');
-        if (container) {
-            container.innerHTML = '<p class="text-xs text-gray-400 italic">Cargando equipo...</p>';
-            getAdminWorkers().then(workers => {
-                if (!workers || workers.length === 0) {
-                    container.innerHTML = '<p class="text-xs text-gray-400 italic">No hay colaboradores registrados.</p>';
-                } else {
-                    let parsedAttendees = [];
-                    if (props && props.attendees) {
-                        try { parsedAttendees = typeof props.attendees === 'string' ? JSON.parse(props.attendees) : props.attendees; } catch(e){}
-                    }
-                    if (!Array.isArray(parsedAttendees)) parsedAttendees = [];
+    // El formulario vive en index.html: sus eventos se conectan una sola vez
+    if (modal._listo) return;
+    modal._listo = true;
+    $('ev-fecha-inicio').addEventListener('input', pintarCuando);
+    $('ev-duracion').addEventListener('change', pintarCuando);
+    $('ev-colaboradores-list').addEventListener('change', contarColabs);
+    $('ev-colab-buscar').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      $('ev-colaboradores-list').querySelectorAll('label').forEach(l => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q); });
+    });
+    $('ev-colab-buscar').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    modal.addEventListener('mousedown', (e) => { if (e.target === modal && modal.dataset.modo === 'ver') window.closeModals(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.dataset.modo === 'ver' && modal.style.display !== 'none') window.closeModals(); });
+  }
 
-                    let parsedColabs = [];
-                    if (props && props.colaboradores) {
-                        try { parsedColabs = typeof props.colaboradores === 'string' ? JSON.parse(props.colaboradores) : props.colaboradores; } catch(e){}
-                    }
-                    if (!Array.isArray(parsedColabs)) parsedColabs = [];
-
-                    let mappedWorkers = workers.map(w => {
-                        const fullName = `${w.nombre || ''} ${w.apellido || ''}`.trim();
-                        const rol = window.rolLabel(window.getUserRoles(w)[0] || 'Sin rol');
-                        const email = w.email || '';
-                        const workerData = JSON.stringify({ id: w.id, nombre: fullName, email }).replace(/"/g, '&quot;');
-                        
-                        let isChecked = parsedAttendees.some(a => {
-                            let obj = typeof a === 'string' ? (JSON.parse(a) || {}) : a;
-                            return String(obj.id) === String(w.id) || (obj.email && obj.email === email);
-                        });
-                        
-                        if (!isChecked) {
-                            isChecked = parsedColabs.some(c => {
-                                let obj = typeof c === 'string' ? (JSON.parse(c) || {}) : c;
-                                return String(obj.id) === String(w.id) || (obj.email && obj.email === email);
-                            });
-                        }
-                        return { w, fullName, rol, email, workerData, isChecked };
-                    });
-
-                    mappedWorkers.sort((a, b) => {
-                        if (a.isChecked && !b.isChecked) return -1;
-                        if (!a.isChecked && b.isChecked) return 1;
-                        return a.fullName.localeCompare(b.fullName);
-                    });
-
-                    container.innerHTML = mappedWorkers.map(item => {
-                        const { fullName, rol, email, workerData, isChecked } = item;
-                        return `
-                        <label class="flex items-center gap-3 cursor-pointer group py-1.5 rounded-lg hover:bg-tealAccent/5 px-2 transition-all">
-                            <input type="checkbox" 
-                                class="ev-colab-chk w-4 h-4 rounded accent-teal-500 cursor-pointer flex-shrink-0" 
-                                data-worker="${workerData}" ${isChecked ? 'checked' : ''} ${event && event.title ? 'disabled' : ''}>
-                            <div class="flex items-center gap-2 min-w-0">
-                                <div class="w-6 h-6 rounded-full bg-tealAccent/20 border border-tealAccent/30 flex items-center justify-center flex-shrink-0">
-                                    <span class="text-[9px] font-black text-tealAccent">${fullName.charAt(0).toUpperCase()}</span>
-                                </div>
-                                <div class="min-w-0">
-                                    <p class="text-xs font-bold text-gray-800 dark:text-white truncate">${fullName} <span class="font-normal text-gray-400">(${rol})</span></p>
-                                    ${email ? `<p class="text-[9px] text-tealAccent/70 truncate">${email}</p>` : ''}
-                                </div>
-                            </div>
-                        </label>`;
-                    }).join('');
-                }
-            }).catch(err => {
-                container.innerHTML = '<p class="text-xs text-red-400 italic">Error cargando colaboradores.</p>';
-                console.error('[CALENDAR] Error loading workers:', err);
-            });
-        }
+  async function cargarEquipo(event) {
+    const cont = document.getElementById('ev-colaboradores-list');
+    const props = event?.extendedProps || {};
+    const lista = (v) => (Array.isArray(v) ? v : []).map(participante);
+    const dentro = [...lista(props.attendees), ...lista(props.colaboradores)];
+    cont.innerHTML = '<p>Cargando equipo...</p>';
+    contarColabs();
+    const pedido = cont._pedido = {}; // si se abre otro evento antes de terminar, esta respuesta se descarta
+    try {
+      const equipo = (await getAdminWorkers() || []).map(w => {
+        const nombre = `${w.nombre || ''} ${w.apellido || ''}`.trim(), email = w.email || '';
+        return { id: w.id, nombre, email, rol: window.rolLabel(window.getUserRoles(w)[0] || 'Sin rol'),
+          marcado: dentro.some(p => String(p.id) === String(w.id) || (p.email && p.email === email)) };
+      }).sort((a, b) => b.marcado - a.marcado || a.nombre.localeCompare(b.nombre));
+      if (cont._pedido !== pedido) return;
+      const ver = document.getElementById('modal-calendar-event').dataset.modo === 'ver';
+      cont.innerHTML = equipo.map(w => `<label title="${escCal(w.email)}">
+          <span class="evf-av">${escCal(w.nombre.charAt(0).toUpperCase())}</span>
+          <span class="evf-per"><b>${escCal(w.nombre)}</b><small>${escCal(w.rol)}</small></span>
+          <input type="checkbox" class="ev-colab-chk" data-worker="${escCal(JSON.stringify({ id: w.id, nombre: w.nombre, email: w.email }))}" ${w.marcado ? 'checked' : ''} ${ver ? 'disabled' : ''}>
+        </label>`).join('') || '<p>No hay colaboradores registrados.</p>';
+      cont.scrollTop = 0;
+      contarColabs();
+    } catch (err) {
+      if (cont._pedido === pedido) cont.innerHTML = '<p>No se pudo cargar el equipo.</p>';
+      console.error('[CALENDAR] Error loading workers:', err);
     }
-    
-    const toLocalISOString = (d) => {
-        if (!d) return "";
-        const pad = n => n < 10 ? '0'+n : n;
-        return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-    };
+  }
 
-    if (event && event.title) {
-        // VIEW MODE
-        const props = event.extendedProps || {};
-        titleEl.innerHTML = `<i class="fa-solid fa-calendar-check"></i> ${escCal(event.title)}`;
-        btnGuardar.classList.add('nuclear-hidden');
+  // Autocompletado de Google y mapa pequeño de la dirección
+  function prepararDireccion() {
+    const evDirInput = document.getElementById('ev-direccion');
+    const evMapPreview = document.getElementById('ev-map-preview');
+    const evMapCanvas = document.getElementById('ev-map-canvas');
 
-        currentEventId = props.originalId || event.id;
-        
-        btnEditar.classList.remove('hidden');
-        // Only admin/CEO can delete events
-        const canDelete = user && window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo'].includes(r));
-        if (canDelete) {
-          btnEliminar.classList.remove('hidden');
-        } else {
-          btnEliminar.classList.add('hidden');
-        }
-
-        document.getElementById('ev-nombre').value = event.title ? event.title.replace(/<[^>]*>?/gm, '').trim() : '';
-        document.getElementById('ev-nombre').readOnly = true;
-
-        document.getElementById('ev-fecha-inicio').value = toLocalISOString(event.start);
-        if (props.real_end) {
-            document.getElementById('ev-fecha-fin').value = toLocalISOString(new Date(props.real_end));
-        } else if (event.end) {
-            document.getElementById('ev-fecha-fin').value = toLocalISOString(event.end);
-        } else {
-            document.getElementById('ev-fecha-fin').value = toLocalISOString(event.start);
-        }
-        document.getElementById('ev-fecha-inicio').readOnly = true;
-        document.getElementById('ev-fecha-fin').readOnly = true;
-
-        if (props.direccion) {
-            document.getElementById('ev-direccion').value = props.direccion;
-            document.getElementById('ev-direccion').readOnly = true;
-            document.getElementById('ev-direccion').classList.remove('nuclear-hidden');
-            const linkDir = document.getElementById('ev-direccion-link');
-            linkDir.classList.remove('hidden', 'nuclear-hidden');
-            linkDir.style.display = 'flex';
-            const addressUrl = encodeURIComponent(props.direccion);
-            linkDir.href = `https://www.google.com/maps/search/?api=1&query=${addressUrl}`;
-        } else {
-            document.getElementById('ev-direccion').value = '';
-            document.getElementById('ev-direccion').readOnly = true;
-            document.getElementById('ev-direccion').classList.remove('nuclear-hidden');
-            const linkDir = document.getElementById('ev-direccion-link');
-            linkDir.classList.add('hidden', 'nuclear-hidden');
-            linkDir.style.display = '';
-        }
-
-        if (props.isBirthday) {
-            document.getElementById('ev-descripcion').value = 'Cumpleaños generado desde el perfil del usuario.';
-            document.getElementById('ev-descripcion').readOnly = true;
-            document.querySelectorAll('.ev-color-picker').forEach(el => el.classList.add('hidden'));
-            const colorContainer = document.querySelector('.ev-color-picker')?.parentElement;
-            if(colorContainer) colorContainer.classList.add('hidden');
-            const deptoContainer = document.querySelector('input[name="ev-depto"]')?.closest('.mb-6');
-            if(deptoContainer) deptoContainer.classList.add('hidden');
-            if(colabWrapper) colabWrapper.classList.add('nuclear-hidden');
-            
-            btnEditar.classList.add('hidden');
-            if (user && window.getUserRoles(user).some(r => ['admin', 'súper admin', 'gerente', 'administrador'].includes(r))) {
-                btnEliminar.classList.remove('hidden');
+    if (evDirInput && window.google && window.google.maps) {
+        const updateMiniMap = (lat, lng) => {
+            if (evMapPreview) evMapPreview.classList.remove('hidden');
+            if (!evDirInput._evMap) {
+                evDirInput._evMap = new google.maps.Map(evMapCanvas, {
+                    center: { lat, lng },
+                    zoom: 15,
+                    mapTypeId: 'roadmap',
+                    disableDefaultUI: true,
+                    gestureHandling: 'none',
+                    styles: [
+                        { elementType: 'geometry', stylers: [{ color: '#1a2035' }] },
+                        { elementType: 'labels.text.fill', stylers: [{ color: '#00f5d4' }] },
+                        { elementType: 'labels.text.stroke', stylers: [{ color: '#0a1628' }] },
+                        { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#1e3a5f' }] },
+                        { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0d1f3c' }] },
+                        { featureType: 'poi', stylers: [{ visibility: 'off' }] }
+                    ]
+                });
+                evDirInput._evMarker = new google.maps.Marker({
+                    position: { lat, lng },
+                    map: evDirInput._evMap,
+                    icon: {
+                        path: google.maps.SymbolPath.CIRCLE,
+                        scale: 8,
+                        fillColor: '#00f5d4',
+                        fillOpacity: 1,
+                        strokeColor: '#ffffff',
+                        strokeWeight: 2
+                    }
+                });
             } else {
-                btnEliminar.classList.add('hidden');
+                evDirInput._evMap.setCenter({ lat, lng });
+                evDirInput._evMarker.setPosition({ lat, lng });
+                google.maps.event.trigger(evDirInput._evMap, 'resize');
             }
-        } else {
-            // Restore hidden containers
-            const colorContainer = document.querySelector('.ev-color-picker')?.parentElement;
-            if(colorContainer) colorContainer.classList.remove('hidden');
-            const deptoContainer = document.querySelector('input[name="ev-depto"]')?.closest('.mb-6');
-            if(deptoContainer) deptoContainer.classList.remove('hidden');
+        };
 
-            document.getElementById('ev-descripcion').value = props.description || '';
-            document.getElementById('ev-descripcion').readOnly = true;
+        if (!evDirInput._placesInit && window.google.maps.places) {
+            evDirInput._placesInit = true;
+            const autocomplete = new google.maps.places.Autocomplete(evDirInput, {
+                types: ['address'],
+                fields: ['formatted_address', 'geometry', 'name']
+            });
 
-            if (props.color) {
-                const legacyToNew = { 'Verde': 'Cita', 'Amarillo': 'Hold', 'Naranja': 'Hold', 'Azul': 'Reagendar', 'Rojo': 'Cancelado' };
-                const mappedVal = legacyToNew[props.color] || props.color;
-                const colorRadio = document.querySelector(`input[name="ev-color"][value="${mappedVal}"]`);
-                if (colorRadio) colorRadio.checked = true;
-            }
-        }
-        document.querySelectorAll('input[name="ev-color"]').forEach(r => r.disabled = true);
+            autocomplete.addListener('place_changed', () => {
+                const place = autocomplete.getPlace();
+                if (place && place.geometry) {
+                    const loc = place.geometry.location;
+                    updateMiniMap(loc.lat(), loc.lng());
+                    evDirInput.value = place.formatted_address || place.name || evDirInput.value;
+                }
+            });
 
-        // Departamentos
-        document.querySelectorAll('input[name="ev-depto"]').forEach(r => {
-            r.checked = false;
-            r.disabled = true;
-        });
-        if (props.departamentos && Array.isArray(props.departamentos)) {
-            props.departamentos.forEach(d => {
-                const dChk = document.querySelector(`input[name="ev-depto"][value="${d}"]`);
-                if (dChk) dChk.checked = true;
+            evDirInput.addEventListener('input', () => {
+                if (!evDirInput.value.trim() && evMapPreview) {
+                    evMapPreview.classList.add('hidden');
+                }
             });
         }
-    } else {
-        // ADD MODE
-        currentEventId = null;
-        titleEl.innerHTML = `<i class="fa-solid fa-calendar-plus"></i> Añadir Evento`;
-        btnGuardar.classList.remove('nuclear-hidden');
-        btnEditar.classList.add('hidden');
-        btnEliminar.classList.add('hidden');
-        btnGuardar.innerHTML = 'Guardar';
-        btnGuardar.disabled = false;
-        form.reset();
-        if (dia) {
-            const inicio = document.getElementById('ev-fecha-inicio');
-            inicio.value = `${dia}T09:00`;
-            inicio.dispatchEvent(new Event('input'));
-        }
 
-        document.getElementById('ev-nombre').readOnly = false;
-        document.getElementById('ev-fecha-inicio').readOnly = false;
-        document.getElementById('ev-fecha-fin').readOnly = false;
-        document.querySelectorAll('input[name="ev-color"]').forEach(r => r.disabled = false);
-        document.querySelectorAll('input[name="ev-depto"]').forEach(r => r.disabled = false);
-        document.getElementById('ev-descripcion').readOnly = false;
-        document.getElementById('ev-direccion').readOnly = false;
-        document.getElementById('ev-direccion').classList.remove('nuclear-hidden');
-        const linkDir = document.getElementById('ev-direccion-link');
-        linkDir.classList.add('hidden', 'nuclear-hidden');
-        linkDir.style.display = '';
-
-        // Google Places Autocomplete for address field
-        const evDirInput = document.getElementById('ev-direccion');
-        const evMapPreview = document.getElementById('ev-map-preview');
-        const evMapCanvas = document.getElementById('ev-map-canvas');
-
-        if (evDirInput && window.google && window.google.maps) {
-            const updateMiniMap = (lat, lng) => {
-                if (evMapPreview) evMapPreview.classList.remove('hidden');
-                if (!evDirInput._evMap) {
-                    evDirInput._evMap = new google.maps.Map(evMapCanvas, {
-                        center: { lat, lng },
-                        zoom: 15,
-                        mapTypeId: 'roadmap',
-                        disableDefaultUI: true,
-                        gestureHandling: 'none',
-                        styles: [
-                            { elementType: 'geometry', stylers: [{ color: '#1a2035' }] },
-                            { elementType: 'labels.text.fill', stylers: [{ color: '#00f5d4' }] },
-                            { elementType: 'labels.text.stroke', stylers: [{ color: '#0a1628' }] },
-                            { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#1e3a5f' }] },
-                            { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0d1f3c' }] },
-                            { featureType: 'poi', stylers: [{ visibility: 'off' }] }
-                        ]
-                    });
-                    evDirInput._evMarker = new google.maps.Marker({
-                        position: { lat, lng },
-                        map: evDirInput._evMap,
-                        icon: {
-                            path: google.maps.SymbolPath.CIRCLE,
-                            scale: 8,
-                            fillColor: '#00f5d4',
-                            fillOpacity: 1,
-                            strokeColor: '#ffffff',
-                            strokeWeight: 2
-                        }
-                    });
-                } else {
-                    evDirInput._evMap.setCenter({ lat, lng });
-                    evDirInput._evMarker.setPosition({ lat, lng });
-                    google.maps.event.trigger(evDirInput._evMap, 'resize');
+        if (evDirInput.value.trim()) {
+            const geocoder = new google.maps.Geocoder();
+            geocoder.geocode({ address: evDirInput.value }, (results, status) => {
+                if (status === 'OK' && results[0].geometry) {
+                    const loc = results[0].geometry.location;
+                    updateMiniMap(loc.lat(), loc.lng());
                 }
-            };
-
-            if (!evDirInput._placesInit && window.google.maps.places) {
-                evDirInput._placesInit = true;
-                const autocomplete = new google.maps.places.Autocomplete(evDirInput, {
-                    types: ['address'],
-                    fields: ['formatted_address', 'geometry', 'name']
-                });
-
-                autocomplete.addListener('place_changed', () => {
-                    const place = autocomplete.getPlace();
-                    if (place && place.geometry) {
-                        const loc = place.geometry.location;
-                        updateMiniMap(loc.lat(), loc.lng());
-                        evDirInput.value = place.formatted_address || place.name || evDirInput.value;
-                    }
-                });
-
-                evDirInput.addEventListener('input', () => {
-                    if (!evDirInput.value.trim() && evMapPreview) {
-                        evMapPreview.classList.add('hidden');
-                    }
-                });
-            }
-
-            if (evDirInput.value.trim()) {
-                const geocoder = new google.maps.Geocoder();
-                geocoder.geocode({ address: evDirInput.value }, (results, status) => {
-                    if (status === 'OK' && results[0].geometry) {
-                        const loc = results[0].geometry.location;
-                        updateMiniMap(loc.lat(), loc.lng());
-                    }
-                });
-            } else if (evMapPreview) {
-                evMapPreview.classList.add('hidden');
-            }
+            });
+        } else if (evMapPreview) {
+            evMapPreview.classList.add('hidden');
         }
     }
   }
@@ -747,8 +758,7 @@ export async function renderMiCalendario() {
         btnGuardar.disabled = true;
 
         const fecha_inicio = new Date(fechaInicioVal).toISOString();
-        const fecha_fin_val = document.getElementById('ev-fecha-fin').value;
-        const fecha_fin = fecha_fin_val ? new Date(fecha_fin_val).toISOString() : null;
+        const fecha_fin = new Date(new Date(fechaInicioVal).getTime() + Number(document.getElementById('ev-duracion').value) * 60000).toISOString();
         
         const direccion = document.getElementById('ev-direccion').value;
         const descripcion = document.getElementById('ev-descripcion').value;
@@ -857,7 +867,7 @@ export async function renderMiCalendario() {
         console.error(err);
         import('../components/toast.js').then(m => m.showToast('Error al guardar', 'error'));
     } finally {
-        btnGuardar.innerHTML = 'Guardar';
+        btnGuardar.innerHTML = 'Guardar evento';
         btnGuardar.disabled = false;
     }
   }
@@ -877,6 +887,7 @@ export async function renderMiCalendario() {
           chk.addEventListener('change', () => {
               campos.classList.toggle('nuclear-hidden', !chk.checked);
               campos.style.display = chk.checked ? '' : 'none';
+              if (chk.checked) campos.scrollIntoView({ block: 'nearest' });
               const nom = document.getElementById('ev-pros-nombre');
               if (chk.checked && nom && !nom.value) {
                   // Sugerir el nombre a partir del título de la cita ("CITA Leonardo Martín" → "Leonardo Martín")
@@ -934,27 +945,10 @@ export async function renderMiCalendario() {
   }
 
   function switchEventToEditMode() {
-      prepararProspectoUI(true);
-      const btnGuardar = document.getElementById('btn-guardar-evento');
-      const btnEditar = document.getElementById('btn-editar-evento');
-      const titleEl = document.getElementById('modal-calendar-title');
-      
-      titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Editar Evento`;
-      btnGuardar.classList.remove('nuclear-hidden');
-      btnEditar.classList.add('hidden');
-      
-      document.getElementById('ev-nombre').readOnly = false;
-      document.getElementById('ev-fecha-inicio').readOnly = false;
-      document.getElementById('ev-fecha-fin').readOnly = false;
-      document.getElementById('ev-descripcion').readOnly = false;
-      document.getElementById('ev-direccion').readOnly = false;
-      document.getElementById('ev-direccion').classList.remove('nuclear-hidden');
-      const linkDir = document.getElementById('ev-direccion-link');
-      linkDir.classList.add('hidden', 'nuclear-hidden');
-      linkDir.style.display = '';
-      document.querySelectorAll('input[name="ev-color"]').forEach(r => r.disabled = false);
-      document.querySelectorAll('input[name="ev-depto"]').forEach(r => r.disabled = false);
-      document.querySelectorAll('.ev-colab-chk').forEach(c => c.disabled = false);
+      document.getElementById('modal-calendar-title').textContent = 'Editar evento';
+      document.getElementById('modal-calendar-sub').textContent = 'Cambia lo que necesites y guarda';
+      document.getElementById('modal-calendar-icono').className = 'fa-solid fa-pen';
+      ponerModo('editar');
   }
 
   async function eliminarEventoCalendario() {
@@ -1006,18 +1000,3 @@ export async function renderMiCalendario() {
       }
   }
 }
-
-
-if (!window.onStartDateChange) {
-    window.onStartDateChange = function(el) {
-        const endInput = document.getElementById('ev-fecha-fin');
-        if (el.value && endInput && !endInput.value) {
-            const d = new Date(el.value);
-            d.setHours(d.getHours() + 1);
-            const pad = n => n < 10 ? '0'+n : n;
-            const iso = d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-            endInput.value = iso;
-        }
-    };
-}
-
