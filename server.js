@@ -2904,6 +2904,9 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
         let hora = _txt(b.hora);
         const mT = fecha.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
         if (mT) { fecha = mT[1]; if (!hora) hora = mT[2]; }
+        // "YYYY-MM-DD 9:00am-12:00pm": fecha con horario por rango
+        const mR = fecha.match(/^(\d{4}-\d{2}-\d{2}) (\d[\d:apm]*-\d[\d:apm]*)$/);
+        if (mR) { fecha = mR[1]; hora = mR[2]; }
         const h24 = hora.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
         if (h24) hora = `${Number(h24[1]) % 12 || 12}:${h24[2]} ${Number(h24[1]) < 12 ? 'AM' : 'PM'}`;
         if (!hora) hora = _txt(ot?.instalacion?.horario);

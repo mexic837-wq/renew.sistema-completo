@@ -16,6 +16,7 @@ import {
 window.getDB = getDB;
 window.saveDB = saveDB;
 import { showToast } from './components/toast.js';
+import { usaRango, htmlFechaRango } from './fecha-rango.js?v=1';
 import { t, getLang, setLang } from './i18n.js';
 import { renderRendimientoGlobal } from './screens/rendimiento-global.js?v=6';
 import { renderHRHub } from './screens/hrhub.js';
@@ -8813,12 +8814,13 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
                   if (displayEtiqueta.toLowerCase().includes('hora')) displayEtiqueta = 'Fecha de Instalación';
                 }
 
+                const estiloCampo = 'min-width:0; padding:6px 10px; border-radius:6px; font-size:11px; border:1px solid #e2e8f0; outline:none; background:#f8fafc; color-scheme: light';
                 fieldHtml = `
                   <div style="margin-bottom:8px;">
                     <label style="display:block; font-size:9px; font-weight:800; color:#64748b; margin-bottom:4px; text-transform:uppercase;">
                       ${displayEtiqueta} ${c.es_opcional ? '<span style="text-transform:none; font-weight:normal; font-style:italic;">(Opcional)</span>' : ''}
                     </label>
-                    <input type="${inputType}" id="dfd_${c.id}" value="${displayVal}" style="width:100%; padding:6px 10px; border-radius:6px; font-size:11px; border:1px solid #e2e8f0; outline:none; background:#f8fafc; color-scheme: light;">
+                    ${usaRango(c) ? htmlFechaRango(`dfd_${c.id}`, val, { estilo: estiloCampo }) : `<input type="${inputType}" id="dfd_${c.id}" value="${displayVal}" style="width:100%; ${estiloCampo};">`}
                   </div>
                 `;
               }

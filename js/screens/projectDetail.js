@@ -8,6 +8,7 @@ import {
   getAdminCampos, saveGranular, saveRecibo, getDB
 } from '../api.js';
 import { showToast } from '../components/toast.js';
+import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=1';
 import { navigate, getCurrentUser } from '../app.js';
 
 // ─── WEBHOOK CONFIG ─────────────────────────────────────────
@@ -1858,6 +1859,8 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
            </select>
          </div>
        `;
+     } else if (usaRango(c)) {
+        html = htmlFechaRango(`df_${c.id}`, val, { disabled: isLocked, estilo: `${lockedStyle}; min-width:0; padding:12px 14px; border-radius:12px; font-size:0.9rem; font-weight:600; background:var(--surface-alt); border:1px solid var(--border); color:var(--text-primary)` });
      } else if (c.tipo === 'FechaHora' || c.tipo === 'Fecha y Hora') {
         // Si antes solo se guardó el día, se propone las 9:00 am para no perder la fecha
         const fechaHoraVal = /^\d{4}-\d{2}-\d{2}$/.test(val || '') ? `${val}T09:00` : (val || '');
@@ -2189,6 +2192,10 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
           const cliWo = (getDB().Clientes_Maestro || []).find(cl => String(cl.id) === String(deal.cliente_id));
           const woUrl = cliWo?.adjuntos_oficina?.orden_trabajo_url || cliWo?.orden_trabajo_url || deal.orden_trabajo_url;
           if (woUrl) resp[woField.id] = woUrl;
+        }
+        if (campos.some(c => usaRango(c) && resp[c.id] && !partesFechaRango(resp[c.id]).rango)) {
+          showToast('<i class="fa-solid fa-triangle-exclamation text-orange-500"></i> Escoge el horario de la instalación (9am-12pm o 1pm-6pm).', 'warning');
+          return;
         }
         const btnHtmlOrig = btnSubmit.innerHTML;
         btnSubmit.innerHTML = 'Espere...';
@@ -2775,6 +2782,11 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
         if (fh) {
             const h = Number(fh[4]);
             return `<span style="font-size:0.9rem;font-weight:600;color:var(--text-primary);">${fh[2]}/${fh[3]}/${fh[1]} ${h % 12 || 12}:${fh[5]} ${h < 12 ? 'AM' : 'PM'}</span>`;
+        }
+        const fr = usaRango(campo) ? partesFechaRango(val) : null;
+        if (fr && fr.rango) {
+            const [y, m, d] = fr.fecha.split('-');
+            return `<span style="font-size:0.9rem;font-weight:600;color:var(--text-primary);">${m}/${d}/${y} · ${fr.rango.replace('-', ' - ')}</span>`;
         }
         // Completado badge
         if (['Completado', 'Completado en Formulario Externo'].includes(val)) {
