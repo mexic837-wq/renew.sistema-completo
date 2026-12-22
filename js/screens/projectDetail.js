@@ -8,7 +8,8 @@ import {
   getAdminCampos, saveGranular, saveRecibo, getDB
 } from '../api.js';
 import { showToast } from '../components/toast.js';
-import { pedirMontoRecibo } from '../components/monto-recibo.js?v=1';
+import { pedirDatosRecibo } from '../components/monto-recibo.js?v=2';
+import { borrarRecibo, esCampoRecibo, reciboDeFicha } from '../components/borrar-recibo.js?v=1';
 import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=2';
 import { navigate, getCurrentUser } from '../app.js';
 
@@ -537,7 +538,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                       } else if (c.tipo === 'Contrato' || lbl.includes('contrato')) {
                           if (cliMeta.contrato_url || cliMeta[`contrato_${prefix}_url`]) val = cliMeta[`contrato_${prefix}_url`] || cliMeta.contrato_url;
                       } else if (c.tipo?.includes('Recibo') || (lbl.includes('recibo') && !lbl.includes('comprobante'))) {
-                          if (cliMeta.recibo_url || cliMeta.recibo_vendedor_url || cliMeta.recibo_tecnico_url) val = cliMeta.recibo_url || cliMeta.recibo_vendedor_url || cliMeta.recibo_tecnico_url;
+                          val = reciboDeFicha(cliMeta, lbl) || val;
                       }
                   }
 
@@ -1512,7 +1513,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
             const prefix = (pip.nombre || '').toLowerCase().includes('solar') ? 'solar' : 'water';
             if (cliMeta.contrato_url || cliMeta[`contrato_${prefix}_url`]) val = cliMeta[`contrato_${prefix}_url`] || cliMeta.contrato_url;
         } else if (c.tipo?.includes('Recibo') || (lbl.includes('recibo') && !lbl.includes('comprobante'))) {
-            if (cliMeta.recibo_url || cliMeta.recibo_vendedor_url || cliMeta.recibo_tecnico_url) val = cliMeta.recibo_url || cliMeta.recibo_vendedor_url || cliMeta.recibo_tecnico_url;
+            val = reciboDeFicha(cliMeta, lbl) || val;
         }
     }
 
@@ -2275,14 +2276,13 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
         const handleFiles = async (lista) => {
             const files = [...lista]; // copia: la lista del navegador se vacía al soltar o limpiar el campo
             if (files.length) {
-              let montoManual = null;
+              let datosRecibo = null;
               if (c.etiqueta && c.etiqueta.toLowerCase().includes('recibo')) {
-                  const monto = await pedirMontoRecibo(c.etiqueta, files);
-                  if (monto === undefined) { // canceló: no se sube nada
+                  datosRecibo = await pedirDatosRecibo(c.etiqueta, files);
+                  if (!datosRecibo) { // canceló: no se sube nada
                       if (input) input.value = '';
                       return;
                   }
-                  montoManual = monto;
               }
 
               const addBtn = document.querySelector(`label[for="df_${c.id}"]`);
@@ -2334,11 +2334,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
                     timestamp: new Date().toISOString()
                   });
 
-                  if (montoManual !== null) {
-                      window._tempReciboMonto = montoManual;
-                  } else {
-                      window._tempReciboMonto = undefined;
-                  }
+                  if (datosRecibo) window._datosRecibo = { campoId: c.id, ...datosRecibo }; // lo usa api.js al registrar el recibo
 
                   submitPhase(deal.id, { [c.id]: fileAnswers[c.id] }, actFase.nombre, { preventAutoAdvance: true });
               } else {
@@ -2404,6 +2400,14 @@ window.deleteProjectDetailFile = async function(projectId, campoId, urlToDelete)
     try {
         const { getDB, saveGranular, deleteRecord } = await import('../api.js');
         const dbLocal = getDB() || {};
+        const campo = (dbLocal.Admin_Campos_Formulario || []).find(c => String(c.id) === String(campoId));
+        const proy = (dbLocal.Proyectos_Dinamicos || []).find(x => String(x.id) === String(projectId));
+        if (proy?.cliente_id && esCampoRecibo(campo?.etiqueta)) {
+            await borrarRecibo(dbLocal, proy.cliente_id, urlToDelete);
+            showToast('Recibo eliminado', 'success');
+            renderDetail(projectId);
+            return;
+        }
         const resp = (dbLocal.Respuestas_Dinamicas || []).find(r => r.proyecto_id === projectId && String(r.campo_id) === String(campoId));
         if (!resp || !resp.valor) return;
 
@@ -2418,23 +2422,6 @@ window.deleteProjectDetailFile = async function(projectId, campoId, urlToDelete)
         } else {
             resp.valor = finalUrlStr;
             if (saveGranular) await saveGranular('respuestas_dinamicas', [resp]);
-        }
-
-        // Check if it's a receipt to also delete the commission record
-        const campo = (dbLocal.Admin_Campos_Formulario || []).find(c => String(c.id) === String(campoId));
-        if (campo && finalUrlStr === '') {
-            const label = (campo.etiqueta || '').toLowerCase();
-            const isReceiptLabel = label.includes('recibo') || label.includes('pago') || label.includes('comisi') || label.includes('comprobante');
-            if (isReceiptLabel) {
-                const isVendedor = label.includes('vendedor') || label.includes('representante') || label.includes('comision vendedor') || label.includes('comisión vendedor');
-                const reciboId = `rec_up_${projectId}_${isVendedor ? 'v' : 't'}`;
-                const { deleteRecord } = await import('../api.js');
-                if (deleteRecord) {
-                    try { await deleteRecord('recibos_pagos', reciboId); } catch(e){}
-                }
-                const idx = (dbLocal.Recibos_Pagos || []).findIndex(r => r.id === reciboId);
-                if (idx > -1) dbLocal.Recibos_Pagos.splice(idx, 1);
-            }
         }
 
         showToast('Archivo eliminado', 'success');
@@ -2755,7 +2742,7 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
                 const prefix = (pip.nombre || '').toLowerCase().includes('solar') ? 'solar' : 'water';
                 if (cliMeta.contrato_url || cliMeta[`contrato_${prefix}_url`]) val = cliMeta[`contrato_${prefix}_url`] || cliMeta.contrato_url;
             } else if (campo.tipo?.includes('Recibo') || (lbl.includes('recibo') && !lbl.includes('comprobante'))) {
-                if (cliMeta.recibo_url || cliMeta.recibo_vendedor_url || cliMeta.recibo_tecnico_url) val = cliMeta.recibo_url || cliMeta.recibo_vendedor_url || cliMeta.recibo_tecnico_url;
+                val = reciboDeFicha(cliMeta, lbl) || val;
             }
         }
 

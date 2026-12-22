@@ -26,6 +26,9 @@ const CSS = `
 .mrec-monto input::placeholder{color:var(--m);opacity:.45;}
 .mrec-monto small{font-size:.74rem;font-weight:800;color:var(--m);}
 .mrec-nota{margin:9px 2px 18px;font-size:.75rem;font-weight:600;color:var(--m);line-height:1.45;}
+.mrec-fecha{width:100%;height:48px;margin:0 0 18px;padding:0 14px;border:2px solid var(--b)!important;border-radius:14px;background:var(--f)!important;color:var(--t);font-family:inherit;font-size:.92rem;font-weight:700;outline:0;}
+.mrec-fecha:focus{border-color:#00dfbf!important;box-shadow:0 0 0 4px rgba(0,223,191,.16);}
+.mrec.oscuro .mrec-fecha{color-scheme:dark;}
 .mrec-pie{display:flex;flex-direction:column;gap:9px;}
 .mrec-pie button{height:48px;border-radius:14px;font-size:.88rem;font-weight:900;}
 .mrec-ok{background:linear-gradient(135deg,#00dfbf,#05d564);color:#04201c;box-shadow:0 6px 18px rgba(0,223,191,.28);}
@@ -41,10 +44,10 @@ function formatear(txt) {
 }
 
 /**
- * Pide el monto de un recibo.
- * @returns {Promise<number|null|undefined>} número = monto; null = subir sin monto; undefined = canceló, no subir.
+ * Pide el monto y la fecha de un recibo.
+ * @returns {Promise<{monto:number|null, fecha:string}|undefined>} monto null = subir sin monto; undefined = canceló, no subir.
  */
-export function pedirMontoRecibo(etiqueta, archivos) {
+export function pedirDatosRecibo(etiqueta, archivos) {
     if (!document.getElementById('mrec-estilos')) {
         const st = document.createElement('style');
         st.id = 'mrec-estilos';
@@ -58,7 +61,7 @@ export function pedirMontoRecibo(etiqueta, archivos) {
     dlg.innerHTML = `<form novalidate>
         <div class="mrec-cab">
             <span class="mrec-ico"><i class="fa-solid fa-receipt"></i></span>
-            <div><h3 id="mrec-titulo">Monto del recibo</h3><p></p></div>
+            <div><h3 id="mrec-titulo">Datos del recibo</h3><p></p></div>
             <button type="button" class="mrec-x" aria-label="Cancelar"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="mrec-cuerpo">
@@ -66,6 +69,8 @@ export function pedirMontoRecibo(etiqueta, archivos) {
             <label for="mrec-input">Monto total</label>
             <div class="mrec-monto"><b>$</b><input id="mrec-input" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-describedby="mrec-nota" autofocus><small>USD</small></div>
             <p class="mrec-nota" id="mrec-nota"></p>
+            <label for="mrec-fecha">Fecha del recibo</label>
+            <input id="mrec-fecha" class="mrec-fecha" type="date" required>
             <div class="mrec-pie">
                 <button type="submit" class="mrec-ok" disabled>Subir recibo</button>
                 <button type="button" class="mrec-sin">Subir sin monto</button>
@@ -73,8 +78,9 @@ export function pedirMontoRecibo(etiqueta, archivos) {
         </div>
     </form>`;
     const $ = (s) => dlg.querySelector(s);
-    const input = $('input'), ok = $('.mrec-ok');
+    const input = $('#mrec-input'), fecha = $('#mrec-fecha'), ok = $('.mrec-ok');
     const valor = () => Number(input.value.replace(/,/g, ''));
+    fecha.value = new Date().toLocaleDateString('en-CA'); // hoy, en la hora local (AAAA-MM-DD)
     $('.mrec-cab p').textContent = etiqueta;
     $('.mrec-arch span').textContent = archivos.length > 1 ? `${archivos.length} archivos` : archivos[0]?.name || 'Archivo';
     $('.mrec-nota').textContent = `Lo verá ${/vendedor|representante/i.test(etiqueta) ? 'el representante' : 'el técnico'} en sus recibos.`;
@@ -82,6 +88,7 @@ export function pedirMontoRecibo(etiqueta, archivos) {
     return new Promise((resolve) => {
         let resultado;
         const terminar = (v) => { resultado = v; dlg.close(); };
+        const enviar = (monto) => { if (fecha.value) terminar({ monto, fecha: fecha.value }); else fecha.reportValidity(); };
         input.addEventListener('input', () => {
             // Conserva el cursor contando lo que queda a su derecha
             const derecha = input.value.length - input.selectionStart;
@@ -91,8 +98,8 @@ export function pedirMontoRecibo(etiqueta, archivos) {
             ok.disabled = !(valor() > 0);
             ok.textContent = ok.disabled ? 'Subir recibo' : `Subir recibo por $${valor().toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
         });
-        $('form').addEventListener('submit', (e) => { e.preventDefault(); if (valor() > 0) terminar(valor()); });
-        $('.mrec-sin').addEventListener('click', () => terminar(null));
+        $('form').addEventListener('submit', (e) => { e.preventDefault(); if (valor() > 0) enviar(valor()); });
+        $('.mrec-sin').addEventListener('click', () => enviar(null));
         $('.mrec-x').addEventListener('click', () => terminar(undefined));
         dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); }); // que no cierre lo que hay detrás
         dlg.addEventListener('close', () => { dlg.remove(); resolve(resultado); }); // Escape también llega aquí

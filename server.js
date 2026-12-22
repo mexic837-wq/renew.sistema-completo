@@ -1784,6 +1784,63 @@ app.post('/api/proyectos/:id/reactivar', requiereSesion(), async (req, res) => {
     }
 });
 
+// Borrar un recibo de pago subido. Tiene que hacerse aquí: /api/upsert conserva a propósito los
+// documentos de la ficha (preservarDocsServidor), así que la app no puede quitarlos guardando el cliente.
+app.post('/api/recibos/borrar-archivo', requiereSesion(), async (req, res) => {
+    try {
+        const clienteId = String(req.body?.clienteId || ''), url = String(req.body?.url || '').trim();
+        if (!clienteId || !url) return res.status(400).json({ error: 'Faltan datos del recibo' });
+        const falla = (error) => { if (error) throw new Error(textoErrorSupabase(error)); };
+        const sinUrl = (v) => String(v || '').split(',').map(s => s.trim()).filter(s => s && s !== url).join(',');
+        const contiene = (v) => String(v || '').split(',').some(s => s.trim() === url);
+
+        const { data: cli, error: eC } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', clienteId).maybeSingle();
+        falla(eC);
+        if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
+        const { data: proys, error: eP } = await supabase.from('proyectos_dinamicos').select('id').eq('cliente_id', clienteId);
+        falla(eP);
+        const ids = (proys || []).map(p => p.id);
+
+        // 1. Campos de las fases
+        const respuestas = [];
+        if (ids.length) {
+            const { data, error } = await supabase.from('respuestas_dinamicas').select('id, valor').in('proyecto_id', ids);
+            falla(error);
+            for (const r of (data || []).filter(x => contiene(x.valor))) {
+                const valor = sinUrl(r.valor);
+                falla((await supabase.from('respuestas_dinamicas').update({ valor }).eq('id', r.id)).error);
+                respuestas.push({ id: r.id, valor });
+            }
+        }
+        // 2. Sección "Recibos": solo los que se crearon al subir el archivo (los generados con el formulario se quedan)
+        const recibos = [];
+        if (ids.length) {
+            const { data, error } = await supabase.from('recibos_pagos').select('id, pdf_url').in('id', ids.flatMap(i => [`rec_up_${i}_v`, `rec_up_${i}_t`]));
+            falla(error);
+            for (const r of (data || []).filter(x => contiene(x.pdf_url))) {
+                const pdf_url = sinUrl(r.pdf_url);
+                const q = supabase.from('recibos_pagos');
+                falla((await (pdf_url ? q.update({ pdf_url }) : q.delete()).eq('id', r.id)).error);
+                recibos.push({ id: r.id, pdf_url });
+            }
+        }
+        // 3. Ficha del cliente
+        const adj = (cli.adjuntos_oficina && typeof cli.adjuntos_oficina === 'object' && !Array.isArray(cli.adjuntos_oficina)) ? { ...cli.adjuntos_oficina } : {};
+        ['recibo_vendedor_url', 'recibo_tecnico_url', 'recibo_url'].forEach(k => {
+            if (!contiene(adj[k])) return;
+            const queda = sinUrl(adj[k]) || (k === 'recibo_url' ? adj.recibo_vendedor_url || adj.recibo_tecnico_url : '');
+            if (queda) adj[k] = queda; else delete adj[k];
+        });
+        falla((await supabase.from('clientes_maestro').update({ adjuntos_oficina: adj }).eq('id', clienteId)).error);
+
+        console.log(`[RECIBO] Archivo borrado del cliente ${clienteId} por ${req.usuario.id}`);
+        res.json({ success: true, adjuntos_oficina: adj, respuestas, recibos });
+    } catch (e) {
+        console.error('[RECIBO] borrar:', e);
+        res.status(500).json({ error: 'No se pudo borrar el recibo: ' + e.message });
+    }
+});
+
 // POST: Sincronización manual de la Lista de Precios desde Google Sheets
 app.post('/api/sync-google-sheets', requiereSesion(), async (req, res) => {
     try {

@@ -12,11 +12,12 @@ import {
   getCatalogos, saveCatalogo, deleteRecord,
   getInternalMessages, sendInternalMessage, markMessageAsRead, updateInternalMessage, deleteInternalMessage,
   getDeptArray, isProjectFinished
-} from './api.js?v=11';
+} from './api.js?v=12';
 window.getDB = getDB;
 window.saveDB = saveDB;
 import { showToast } from './components/toast.js';
-import { pedirMontoRecibo } from './components/monto-recibo.js?v=1';
+import { pedirDatosRecibo } from './components/monto-recibo.js?v=2';
+import { borrarRecibo, esCampoRecibo, recibosDeFicha } from './components/borrar-recibo.js?v=1';
 import { usaRango, htmlFechaRango } from './fecha-rango.js?v=2';
 import { t, getLang, setLang } from './i18n.js';
 import { renderRendimientoGlobal } from './screens/rendimiento-global.js?v=6';
@@ -1063,7 +1064,7 @@ window.adminCreateFolder = async () => {
     await saveDB(db);
     
     try {
-        const { saveGranular } = await import('./api.js?v=11');
+        const { saveGranular } = await import('./api.js?v=12');
         await saveGranular('academia_content', newFolder);
     } catch(err) {
         console.error('Error guardando carpeta granularmente', err);
@@ -8373,7 +8374,8 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
           combinedFiles.push({ 
               url: u, 
               etiqueta: urls.length > 1 ? `${campo?.etiqueta || 'Archivo'} (${i+1})` : (campo?.etiqueta || 'Archivo'), 
-              id: `${r.campo_id}_${i}` 
+              id: `${r.campo_id}_${i}`,
+              recibo: esCampoRecibo(campo?.etiqueta)
           });
       });
   });
@@ -8384,10 +8386,11 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
       if (cli.adjuntos_oficina.orden_instalacion_url) combinedFiles.push({ url: cli.adjuntos_oficina.orden_instalacion_url, etiqueta: 'Orden de Instalación', id: 'sys-orden-inst' });
       if (cli.adjuntos_oficina.contrato_url) combinedFiles.push({ url: cli.adjuntos_oficina.contrato_url, etiqueta: 'Contrato Firmado', id: 'sys-contrato' });
       if (cli.adjuntos_oficina.app_url) combinedFiles.push({ url: cli.adjuntos_oficina.app_url, etiqueta: 'Hoja de Aplicación', id: 'sys-app' });
-      const rUrl = cli.adjuntos_oficina.recibo_url || cli.adjuntos_oficina.recibo_vendedor_url || cli.adjuntos_oficina.recibo_tecnico_url;
-      if (rUrl) combinedFiles.push({ url: rUrl, etiqueta: 'Recibo de Pago', id: 'sys-recibo' });
+      recibosDeFicha(cli.adjuntos_oficina).filter(u => !combinedFiles.some(f => f.url === u))
+          .forEach((url, i) => combinedFiles.push({ url, etiqueta: 'Recibo de Pago', id: `sys-recibo-${i}`, recibo: true }));
   }
 
+  const puedeBorrarRecibo = window.getUserRoles(currentUser).some(r => ['admin', 'administrador', 'ceo'].includes(String(r).toLowerCase()));
   const filesHtml = combinedFiles.length > 0
     ? combinedFiles.map(f => {
         const isImage = f.url.startsWith('data:image') || f.url.match(/\.(jpg|jpeg|png|gif|webp|svg)/i);
@@ -8405,6 +8408,7 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
                   <a href="${f.url}" target="_blank" download="${filename}" class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><i class="fas fa-download text-white"></i></a>
                 </div>`
             }
+            ${f.recibo && puedeBorrarRecibo ? `<button onclick="window.borrarReciboDrawer('${p.id}', '${cli.id}', '${encodeURIComponent(f.url).replace(/'/g, '%27')}')" title="Eliminar recibo" aria-label="Eliminar recibo" style="position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:#ef4444;color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);"><i class="fas fa-trash"></i></button>` : ''}
             <p class="text-[9px] font-bold text-gray-500 mt-1 truncate" title="${f.etiqueta}">${f.etiqueta}</p>
           </div>
         `;
@@ -11634,18 +11638,17 @@ window.handleDrawerFileUpload = async function(projectId, campoId, inputEl) {
     const label = inputEl.nextElementSibling;
     const originalText = label.innerText;
     
-    let montoManual = null;
+    let datosRecibo = null;
     const db = typeof getDB === 'function' ? getDB() : window.state.db || {};
     const campos = db.Admin_Campos_Formulario || [];
     const campoObj = campos.find(c => String(c.id) === String(campoId));
     
     if (campoObj && campoObj.etiqueta && campoObj.etiqueta.toLowerCase().includes('recibo')) {
-        const monto = await pedirMontoRecibo(campoObj.etiqueta, archivos);
-        if (monto === undefined) { // canceló: no se sube nada
+        datosRecibo = await pedirDatosRecibo(campoObj.etiqueta, archivos);
+        if (!datosRecibo) { // canceló: no se sube nada
             inputEl.value = '';
             return;
         }
-        montoManual = monto;
     }
     
     try {
@@ -11676,13 +11679,9 @@ window.handleDrawerFileUpload = async function(projectId, campoId, inputEl) {
         let existingVals = resp && resp.valor ? resp.valor.split(',').map(s=>s.trim()).filter(s=>s) : [];
         const finalUrlStr = [...existingVals, ...fileUrls].join(',');
 
-        if (montoManual !== null) {
-            window._tempReciboMonto = montoManual;
-        }
+        if (datosRecibo) window._datosRecibo = { campoId, ...datosRecibo }; // lo usa api.js al registrar el recibo
 
         await window.saveDynamicFields(projectId, { [campoId]: finalUrlStr });
-        
-        window._tempReciboMonto = null;
         
         showToast('Archivo(s) subido(s) con éxito', 'success');
         
@@ -11698,6 +11697,18 @@ window.handleDrawerFileUpload = async function(projectId, campoId, inputEl) {
     }
 };
 
+window.borrarReciboDrawer = async function(projectId, clienteId, urlCodificada) {
+    if (!confirm('¿Eliminar este recibo? Se quitará de la fase, de la ficha del cliente y de los recibos del trabajador.')) return;
+    try {
+        await borrarRecibo(getDB(), clienteId, decodeURIComponent(urlCodificada));
+        showToast('Recibo eliminado', 'success');
+        window.openKanbanDrawer(projectId, window._currentDrawerPhaseId);
+    } catch (e) {
+        console.error('[RECIBO]', e);
+        showToast(e.message, 'error');
+    }
+};
+
 window.deleteDrawerFile = async function(projectId, campoId, urlToDelete) {
     if (!confirm('¿Estás seguro de que deseas eliminar este archivo?')) return;
     
@@ -11710,24 +11721,10 @@ window.deleteDrawerFile = async function(projectId, campoId, urlToDelete) {
         const newVals = existingVals.filter(url => url !== urlToDelete);
         const finalUrlStr = newVals.join(',');
 
-        await window.saveDynamicFields(projectId, { [campoId]: finalUrlStr });
-        
-        // Check if it's a receipt to also delete the commission record
         const campo = (dbLocal.Admin_Campos_Formulario || []).find(c => String(c.id) === String(campoId));
-        if (campo && finalUrlStr === '') {
-            const label = (campo.etiqueta || '').toLowerCase();
-            const isReceiptLabel = label.includes('recibo') || label.includes('pago') || label.includes('comisi') || label.includes('comprobante');
-            if (isReceiptLabel) {
-                const isVendedor = label.includes('vendedor') || label.includes('representante') || label.includes('comision vendedor') || label.includes('comisión vendedor');
-                const reciboId = `rec_up_${projectId}_${isVendedor ? 'v' : 't'}`;
-                const { deleteRecord } = await import('./api.js');
-                if (deleteRecord) {
-                    try { await deleteRecord('recibos_pagos', reciboId); } catch(e){}
-                }
-                const idx = (dbLocal.Recibos_Pagos || []).findIndex(r => r.id === reciboId);
-                if (idx > -1) dbLocal.Recibos_Pagos.splice(idx, 1);
-            }
-        }
+        const proy = (dbLocal.Proyectos_Dinamicos || []).find(x => String(x.id) === String(projectId));
+        if (proy?.cliente_id && esCampoRecibo(campo?.etiqueta)) await borrarRecibo(dbLocal, proy.cliente_id, urlToDelete);
+        else await window.saveDynamicFields(projectId, { [campoId]: finalUrlStr });
         
         showToast('Archivo eliminado', 'success');
         

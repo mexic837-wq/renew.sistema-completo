@@ -907,7 +907,7 @@ export async function saveGranular(table, records) {
                }
 
                console.log(`[API-SYNC] <i class="fa-solid fa-paperclip"></i> Recibo detectado en campo "${campo.etiqueta}" (fase: ${fase ? fase.nombre : 'N/A'}, tipo: ${tipo}). Sincronizando...`);
-               _syncReceiptToClient(r.proyecto_id, r.valor, label, tipo).catch(e => console.error('[API-SYNC] <i class="fa-solid fa-xmark text-red-500"></i> Error sincronizando recibo:', e));
+               _syncReceiptToClient(r.proyecto_id, r.valor, label, tipo, r.campo_id).catch(e => console.error('[API-SYNC] <i class="fa-solid fa-xmark text-red-500"></i> Error sincronizando recibo:', e));
              }
            }
         }
@@ -940,10 +940,11 @@ export async function saveGranular(table, records) {
  * Syncs a receipt URL to the client's adjuntos_oficina metadata
  * @private
  */
-async function _syncReceiptToClient(projectId, url, label, forceTipo = null) {
+async function _syncReceiptToClient(projectId, url, label, forceTipo = null, campoId = null) {
   try {
-    // Read the global var immediately before any async delays clear it
-    const tempMonto = window._tempReciboMonto !== undefined ? window._tempReciboMonto : null;
+    // Monto y fecha escritos al subir ESTE recibo (se leen antes de cualquier espera y se usan una sola vez)
+    const nuevos = window._datosRecibo && String(window._datosRecibo.campoId) === String(campoId) ? window._datosRecibo : null;
+    if (nuevos) window._datosRecibo = null;
 
     const db = getDB();
     const proy = (db.Proyectos_Dinamicos || []).find(p => String(p.id) === String(projectId));
@@ -998,14 +999,13 @@ async function _syncReceiptToClient(projectId, url, label, forceTipo = null) {
     const clienteNom = cli.nombre || cli.nombre_completo || `Cliente ${cli.id}`;
 
     const reciboId = `rec_up_${projectId}_${isVendedor ? 'v' : 't'}`;
-    const datosJson = { source: 'upload', label: label };
-    if (tempMonto !== undefined && tempMonto !== null) {
-        if (isVendedor) {
-            datosJson.grand_total = tempMonto;
-        } else {
-            datosJson.total_price = tempMonto;
-            datosJson.grand_total = tempMonto;
-        }
+    // Cada guardado de la fase vuelve a pasar por aquí con todos sus recibos: si este no se acaba
+    // de subir, conserva el monto y la fecha que ya tenía
+    const previo = nuevos ? null : (db.Recibos_Pagos || []).find(r => r.id === reciboId);
+    const datosJson = previo?.datos_json || { source: 'upload', label: label };
+    if (nuevos && nuevos.monto !== null) {
+        datosJson.grand_total = nuevos.monto;
+        if (!isVendedor) datosJson.total_price = nuevos.monto;
     }
 
     const newRecibo = {
@@ -1016,7 +1016,7 @@ async function _syncReceiptToClient(projectId, url, label, forceTipo = null) {
       trabajador_nombre: trabajadorNom,
       cliente_nombre: clienteNom,
       direccion: cli.direccion || null,
-      fecha_recibo: new Date().toISOString().split('T')[0],
+      fecha_recibo: nuevos?.fecha || previo?.fecha_recibo || new Date().toLocaleDateString('en-CA'),
       pdf_url: url,
       datos_json: datosJson
     };
