@@ -920,7 +920,13 @@ async function _renderListaTurno(user, container, vigente) {
   });
 
   // ── Asignar vendedor a un cliente sin representante (solo Admin/CEO) ──
-  if (container.querySelector('.btn-asignar-rep')) _estilosAsignarRep();
+  if (container.querySelector('.btn-asignar-rep, .rep-asignado')) _estilosAsignarRep();
+  container.querySelectorAll('.rep-responder').forEach(btn => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const db = getDB();
+    const client = (db.Clientes_Maestro || []).find(c => String(c.id) === String(btn.dataset.clientId));
+    if (client) _showProspectoModal(client, getCurrentUser(), db);
+  }));
   container.querySelectorAll('.btn-asignar-rep').forEach(btn => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1161,7 +1167,10 @@ export function abrirClienteDesdeEnlace(id) {
   if (!client) { showToast('Este cliente ya no existe o no está disponible', 'error'); return; }
   const suyos = (db.Proyectos_Dinamicos || []).filter(p => String(p.cliente_id) === String(id))
     .sort((a, b) => isProjectFinished(a) - isProjectFinished(b) || new Date(b.created_at || b.fecha || 0) - new Date(a.created_at || a.fecha || 0));
-  if (suyos.length) window.appNavigate('detail', suyos[0].id);
+  // Con una asignación por responder (o rechazada) se abre la ficha: ahí se contesta o se reasigna
+  const [ult] = _asignaciones(client);
+  const enFicha = ult?.pide && !ult.respuesta?.acepta;
+  if (suyos.length && !enFicha) window.appNavigate('detail', suyos[0].id);
   else _showProspectoModal(client, getCurrentUser(), db);
 }
 
@@ -1184,6 +1193,8 @@ function _showProspectoModal(client, user, db) {
         </div>
         <button id="btn-prospecto-close" style="background:var(--surface-alt);border:none;color:var(--text-muted);width:36px;height:36px;border-radius:50%;font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-xmark text-red-500"></i></button>
       </div>
+
+      ${_preguntaHtml(client, user)}
 
       <!-- Contact info -->
       <div style="margin:20px 24px 0;background:var(--surface-alt);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;flex-shrink:0;">
@@ -1267,6 +1278,7 @@ function _showProspectoModal(client, user, db) {
   document.body.appendChild(modal);
 
   _estilosAsignarRep();
+  _activarPregunta(modal, client, () => _showProspectoModal(client, user, db));
   modal.querySelector('.btn-asignar-rep')?.addEventListener('click', () => _abrirAsignarVendedor(client, () => _showProspectoModal(client, user, db)));
 
   const notesEl = modal.querySelector('#prospecto-notes');
@@ -2758,6 +2770,20 @@ function _estilosAsignarRep() {
   .rep-hist li::before{content:'';position:absolute;left:2px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--border)}
   .rep-hist li:first-child::before{background:var(--primary)}
   .rep-hist small{display:block;font-size:12px;color:var(--text-muted)}
+  .rep-resp{display:inline-block;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+  .rep-asignado .rep-resp{margin-left:6px}
+  .rep-resp.espera{color:#b45309}.rep-resp.si{color:#15803d}.rep-resp.no{color:#dc2626}
+  body.dark-theme .rep-resp.espera{color:#fbbf24}body.dark-theme .rep-resp.si{color:#4ade80}body.dark-theme .rep-resp.no{color:#f87171}
+  .rep-responder{margin-left:6px;min-height:32px;padding:4px 14px;border:0;border-radius:999px;background:#b45309;color:#fff;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+  .rep-preg{border:1.5px solid #f59e0b;background:rgba(245,158,11,.1);border-radius:16px;padding:16px}
+  .rep-preg strong{font-size:1.05rem;color:var(--text-primary)}
+  .rep-preg p{margin:4px 0 14px;font-size:13px;color:var(--text-secondary)}
+  .rep-preg-btns{display:flex;gap:10px}.rep-preg [hidden]{display:none}
+  .rep-preg button{flex:1;min-height:48px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text-primary);font:inherit;font-weight:800;cursor:pointer}
+  .rep-preg button:disabled{opacity:.6;cursor:default}
+  .rep-preg button.si{background:#15803d;border-color:#15803d;color:#fff}.rep-preg button.no{background:#dc2626;border-color:#dc2626;color:#fff}
+  .rep-preg label{display:block;margin-bottom:6px;font-size:13px;font-weight:700;color:var(--text-primary)}
+  .rep-preg textarea{width:100%;box-sizing:border-box;margin-bottom:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text-primary);font:inherit;font-size:16px;resize:vertical}
   #asig-rep-fondo{position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,.5);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px}
   #asig-rep-caja{width:100%;max-width:420px;max-height:80vh;display:flex;flex-direction:column;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);overflow:hidden}
   #asig-rep-caja .ar-cab{padding:18px 20px 12px}
@@ -2781,9 +2807,66 @@ const _btnAsignarRep = (clientId, tieneRep) => ` <button type="button" class="bt
 // Historial de representantes, del más reciente al más viejo (lo escribe el servidor)
 const _asignaciones = (c) => (Array.isArray(c?.adjuntos_oficina?.historial_asignaciones) ? [...c.adjuntos_oficina.historial_asignaciones].reverse() : []);
 const _fechaAsignacion = (f) => new Date(f).toLocaleString('es-US', { timeZone: 'America/New_York', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+// ¿Aceptó el cliente? Solo las asignaciones que preguntaron (h.pide) muestran respuesta
+function _respuestaHtml(h) {
+  if (!h.pide) return '';
+  const r = h.respuesta;
+  if (!r) return ' <span class="rep-resp espera"><i class="fa-solid fa-hourglass-half"></i> Esperando su respuesta</span>';
+  return r.acepta ? ` <span class="rep-resp si"><i class="fa-solid fa-circle-check"></i> Aceptó · ${_fechaAsignacion(r.fecha)}</span>`
+    : ` <span class="rep-resp no"><i class="fa-solid fa-circle-xmark"></i> No aceptó: ${_escRep(r.motivo)} · ${_fechaAsignacion(r.fecha)}</span>`;
+}
+const _porResponder = (c, user) => { const [u] = _asignaciones(c); return !!(u?.pide && !u.respuesta && String(u.a_id) === String(user?.id)); };
+function _preguntaHtml(client, user) {
+  if (!_porResponder(client, user)) return '';
+  const [u] = _asignaciones(client);
+  return `<div style="margin:16px 24px 0;flex-shrink:0;"><div class="rep-preg">
+    <strong>¿Aceptas este cliente?</strong>
+    <p>${_escRep(u.por)} te lo asignó el ${_fechaAsignacion(u.fecha)}.</p>
+    <div class="rep-preg-btns"><button type="button" class="si" data-resp="si"><i class="fa-solid fa-check"></i> Sí</button><button type="button" class="no" data-resp="no"><i class="fa-solid fa-xmark"></i> No</button></div>
+    <div class="rep-preg-motivo" hidden>
+      <label for="rep-motivo">¿Por qué no?</label>
+      <textarea id="rep-motivo" maxlength="500" rows="3" placeholder="Ej. No tengo disponibilidad en esa zona"></textarea>
+      <div class="rep-preg-btns"><button type="button" class="no" data-resp="enviar">Enviar respuesta</button><button type="button" data-resp="volver">Volver</button></div>
+    </div>
+  </div></div>`;
+}
+function _activarPregunta(modal, client, alTerminar) {
+  const caja = modal.querySelector('.rep-preg');
+  if (!caja) return;
+  const botones = caja.querySelector('.rep-preg-btns'), motivo = caja.querySelector('.rep-preg-motivo'), texto = caja.querySelector('textarea');
+  const verMotivo = (si) => { motivo.hidden = !si; botones.hidden = si; if (si) texto.focus(); };
+  caja.addEventListener('click', async (e) => {
+    const accion = e.target.closest('[data-resp]')?.dataset.resp;
+    if (!accion) return;
+    if (accion === 'no') return verMotivo(true);
+    if (accion === 'volver') return verMotivo(false);
+    if (accion === 'enviar' && texto.value.trim().length < 3) { showToast('Escribe por qué no lo aceptas', 'warning'); return texto.focus(); }
+    const btns = caja.querySelectorAll('button');
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      const r = await fetch(`/api/clientes/${encodeURIComponent(client.id)}/responder-asignacion`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acepta: accion === 'si', motivo: texto.value.trim() }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.error || `Error ${r.status}`);
+      window.__rsLastLocalWrite = Date.now();
+      const enDb = (getDB().Clientes_Maestro || []).find(c => String(c.id) === String(client.id));
+      [client, enDb].forEach(c => { if (c) c.adjuntos_oficina = { ...(c.adjuntos_oficina || {}), historial_asignaciones: out.historial }; });
+      const lista = document.getElementById('lista-clientes-movil');
+      if (lista) _renderList(getCurrentUser(), lista);
+      alTerminar();
+      if (accion === 'si') showToast('Listo, aceptaste este cliente', 'success');
+      else if (out.aviso?.enviado) showToast('Respuesta enviada. Se avisó a administración', 'success');
+      else showToast('Tu respuesta quedó guardada, pero no se pudo avisar a administración por WhatsApp', 'warning');
+    } catch (err) {
+      btns.forEach(b => { b.disabled = false; });
+      showToast(err.message || 'No se pudo enviar tu respuesta', 'error');
+    }
+  });
+}
 function _ultimaAsignacionHtml(c) {
   const [u] = _asignaciones(c);
-  return u ? `<div class="rep-asignado"><i class="fa-solid fa-clock-rotate-left"></i> Asignado por ${_escRep(u.por)} · ${_fechaAsignacion(u.fecha)}</div>` : '';
+  return u ? `<div class="rep-asignado"><i class="fa-solid fa-clock-rotate-left"></i> Asignado por ${_escRep(u.por)} · ${_fechaAsignacion(u.fecha)}${_respuestaHtml(u)}${_porResponder(c, getCurrentUser()) ? ` <button type="button" class="rep-responder" data-client-id="${_escRep(c.id)}">¿Lo aceptas? Responder</button>` : ''}</div>` : '';
 }
 function _representanteHtml(client, user, db) {
   const id = String(client.vendedor_asignado_id || client.responsable_id || client.creador_id || client.origen_id || '').split(',')[0].trim();
@@ -2800,7 +2883,7 @@ function _representanteHtml(client, user, db) {
           </div>
           ${hist.length ? `<ul class="rep-hist">${hist.map(h => `
             <li><b>${_escRep(h.a || 'Representante')}</b>${h.antes ? ` <span style="color:var(--text-muted)">(antes: ${_escRep(h.antes)})</span>` : ''}
-              <small>Asignado por ${_escRep(h.por)} · ${_fechaAsignacion(h.fecha)}</small></li>`).join('')}</ul>`
+              <small>Asignado por ${_escRep(h.por)} · ${_fechaAsignacion(h.fecha)}</small>${_respuestaHtml(h)}</li>`).join('')}</ul>`
     : '<p style="margin:8px 0 0;font-size:12px;color:var(--text-muted);">Todavía no hay cambios de representante registrados.</p>'}
         </div>
       </div>`;

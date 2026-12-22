@@ -1821,14 +1821,15 @@ app.post('/api/proyectos/:id/reactivar', requiereSesion(), async (req, res) => {
 // ── Representante del cliente: asignar o reasignar (solo Admin/CEO) ──
 // Cada cambio queda en adjuntos_oficina.historial_asignaciones; solo el servidor escribe esa lista.
 const _objAdj = (a) => (a && typeof a === 'object' && !Array.isArray(a) ? a : {});
-function conAsignacion(cli, nuevo, usuario) {
+// extra.pide: a esa persona se le pregunta si lo acepta (Sí / No)
+function conAsignacion(cli, nuevo, usuario, extra = {}) {
     const previo = _objAdj(cli.adjuntos_oficina);
     const historial = Array.isArray(previo.historial_asignaciones) ? previo.historial_asignaciones : [];
     return { ...previo, historial_asignaciones: [...historial, {
         fecha: new Date().toISOString(),
         a_id: String(nuevo.id), a: nuevo.nombre,
         antes: cli.vendedor_asignado_id ? (cli.vendedor_asignado_nombre || '') : '',
-        por_id: String(usuario.id), por: nombreUsr(usuario),
+        por_id: String(usuario.id), por: nombreUsr(usuario), ...extra,
     }] };
 }
 
@@ -1869,10 +1870,52 @@ async function avisarAsignacion(cli, rep, usuario) {
         declinado && cli.motivo_declinado ? `*Motivo por el que declinó:* ${cli.motivo_declinado}` : null,
         `*Asignado por:* ${nombreUsr(usuario)}`,
         '',
-        'Abre su ficha aquí:',
+        '¿Lo aceptas? Entra aquí y marca *Sí* o *No*:',
     ].filter(l => l !== null).join('\n');
     return avisarPorCliente(cli, rep, mensaje);
 }
+
+// El representante responde si acepta el cliente. Si dice que no, da el motivo y se avisa al grupo
+// de administración; el cliente sigue a su nombre hasta que administración lo reasigne.
+app.post('/api/clientes/:id/responder-asignacion', requiereSesion(), async (req, res) => {
+    try {
+        const acepta = req.body?.acepta;
+        const motivo = String(req.body?.motivo || '').trim().slice(0, 500);
+        if (typeof acepta !== 'boolean') return res.status(400).json({ error: 'Marca Sí o No' });
+        if (!acepta && motivo.length < 3) return res.status(400).json({ error: 'Escribe por qué no lo aceptas' });
+        const { data: cli, error } = await supabase.from('clientes_maestro').select(`${SERV_CAMPOS_CLIENTE}, adjuntos_oficina`).eq('id', req.params.id).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
+        const adj = _objAdj(cli.adjuntos_oficina);
+        const historial = Array.isArray(adj.historial_asignaciones) ? [...adj.historial_asignaciones] : [];
+        const ultima = historial[historial.length - 1];
+        if (!ultima?.pide || String(ultima.a_id) !== String(req.usuario.id)) return res.status(403).json({ error: 'Este cliente ya no está asignado a ti' });
+        if (ultima.respuesta) return res.status(409).json({ error: 'Ya respondiste esta asignación' });
+
+        historial[historial.length - 1] = { ...ultima, respuesta: { acepta, ...(acepta ? {} : { motivo }), fecha: new Date().toISOString() } };
+        const { error: eU } = await supabase.from('clientes_maestro').update({ adjuntos_oficina: { ...adj, historial_asignaciones: historial } }).eq('id', cli.id);
+        if (eU) throw new Error(eU.message);
+
+        let aviso = null;
+        if (!acepta) aviso = await avisarPorCliente(cli, null, [
+            '❌ *Un representante no aceptó el cliente*',
+            '',
+            `*Representante:* ${nombreUsr(req.usuario)}`,
+            `*Motivo:* ${motivo}`,
+            '',
+            `*Cliente:* ${cli.nombre || 'Sin nombre'}`,
+            cli.telefono ? `*Teléfono:* ${cli.telefono}` : null,
+            cli.direccion ? `*Dirección:* ${cli.direccion}` : null,
+            `*Se lo había asignado:* ${ultima.por}`,
+            '',
+            'Entra aquí para reasignarlo:',
+        ].filter(l => l !== null).join('\n'));
+        res.json({ success: true, historial, aviso });
+    } catch (e) {
+        console.error('[RESPONDER ASIGNACION]', e.message);
+        res.status(500).json({ error: 'No se pudo guardar tu respuesta. Intenta de nuevo.' });
+    }
+});
 
 // Un cliente declinado vuelve a Prospecto: se avisa a su representante y al grupo de administración
 app.post('/api/clientes/:id/revertir-prospecto', requiereSesion(), async (req, res) => {
@@ -1924,7 +1967,7 @@ app.post('/api/clientes/:id/asignar', requiereSesion({ soloAdmin: true }), async
 
         const cambios = {
             vendedor_asignado_id: String(rep.id), vendedor_asignado_nombre: nombreUsr(rep),
-            adjuntos_oficina: conAsignacion(cli, { id: rep.id, nombre: nombreUsr(rep) }, req.usuario),
+            adjuntos_oficina: conAsignacion(cli, { id: rep.id, nombre: nombreUsr(rep) }, req.usuario, { pide: true }),
         };
         const { error } = await supabase.from('clientes_maestro').update(cambios).eq('id', cli.id);
         if (error) throw new Error(error.message);
