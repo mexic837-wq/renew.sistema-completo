@@ -16,6 +16,7 @@ import {
 window.getDB = getDB;
 window.saveDB = saveDB;
 import { showToast } from './components/toast.js';
+import { pedirMontoRecibo } from './components/monto-recibo.js?v=1';
 import { usaRango, htmlFechaRango } from './fecha-rango.js?v=2';
 import { t, getLang, setLang } from './i18n.js';
 import { renderRendimientoGlobal } from './screens/rendimiento-global.js?v=6';
@@ -11628,7 +11629,8 @@ window.handleDrawerFileDrop = function(projectId, campoId, event) {
 };
 
 window.handleDrawerFileUpload = async function(projectId, campoId, inputEl) {
-    if (!inputEl.files || inputEl.files.length === 0) return;
+    const archivos = [...(inputEl.files || [])]; // copia: al soltar archivos la lista del navegador se vacía
+    if (archivos.length === 0) return;
     const label = inputEl.nextElementSibling;
     const originalText = label.innerText;
     
@@ -11638,15 +11640,12 @@ window.handleDrawerFileUpload = async function(projectId, campoId, inputEl) {
     const campoObj = campos.find(c => String(c.id) === String(campoId));
     
     if (campoObj && campoObj.etiqueta && campoObj.etiqueta.toLowerCase().includes('recibo')) {
-        const val = prompt(`Al subir este recibo (${campoObj.etiqueta}), ¿deseas asignarle un Monto Total para que el representante/técnico lo vea?\nIngresa solo el número (ej. 1500) o déjalo en blanco si no aplica:`);
-        if (val !== null && val.trim() !== '') {
-            if (isNaN(parseFloat(val))) {
-                alert('El monto debe ser un número válido.');
-                inputEl.value = '';
-                return;
-            }
-            montoManual = parseFloat(val);
+        const monto = await pedirMontoRecibo(campoObj.etiqueta, archivos);
+        if (monto === undefined) { // canceló: no se sube nada
+            inputEl.value = '';
+            return;
         }
+        montoManual = monto;
     }
     
     try {
@@ -11654,8 +11653,7 @@ window.handleDrawerFileUpload = async function(projectId, campoId, inputEl) {
         label.style.opacity = '0.7';
         
         let fileUrls = [];
-        for (let i = 0; i < inputEl.files.length; i++) {
-            const file = inputEl.files[i];
+        for (const file of archivos) {
             let fileUrl = '';
             if (typeof uploadFile === 'function') {
                 fileUrl = await uploadFile(file, 'documents');

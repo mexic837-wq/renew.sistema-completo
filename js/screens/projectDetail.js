@@ -8,6 +8,7 @@ import {
   getAdminCampos, saveGranular, saveRecibo, getDB
 } from '../api.js';
 import { showToast } from '../components/toast.js';
+import { pedirMontoRecibo } from '../components/monto-recibo.js?v=1';
 import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=2';
 import { navigate, getCurrentUser } from '../app.js';
 
@@ -2271,19 +2272,17 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
         const input = document.getElementById(`df_${c.id}`);
         const area = document.getElementById(`ubox_${c.id}`);
         const label = document.getElementById(`ulbl_${c.id}`);
-        const handleFiles = async (files) => {
+        const handleFiles = async (lista) => {
+            const files = [...lista]; // copia: la lista del navegador se vacía al soltar o limpiar el campo
             if (files.length) {
               let montoManual = null;
               if (c.etiqueta && c.etiqueta.toLowerCase().includes('recibo')) {
-                  const val = prompt(`Al subir este recibo (${c.etiqueta}), ¿deseas asignarle un Monto Total para que el representante/técnico lo vea?\nIngresa solo el número (ej. 1500) o déjalo en blanco si no aplica:`);
-                  if (val !== null && val.trim() !== '') {
-                      if (isNaN(parseFloat(val))) {
-                          alert('El monto debe ser un número válido.');
-                          if (input) input.value = '';
-                          return;
-                      }
-                      montoManual = parseFloat(val);
+                  const monto = await pedirMontoRecibo(c.etiqueta, files);
+                  if (monto === undefined) { // canceló: no se sube nada
+                      if (input) input.value = '';
+                      return;
                   }
+                  montoManual = monto;
               }
 
               const addBtn = document.querySelector(`label[for="df_${c.id}"]`);
