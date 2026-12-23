@@ -238,6 +238,17 @@ window.subtractStock = (id) => {
     window.showModal(document.getElementById('modal-quick-stock'));
 };
 
+// Los datos de Water salen del Excel: aquí solo se cambia el stock y la sede
+function fijarDatosExcel(si) {
+    ['codigo', 'linea', 'nombre', 'medida', 'boton', 'color'].forEach(k => {
+        const el = document.getElementById('inp-inv-' + k);
+        if (!el) return;
+        el.readOnly = si;
+        el.title = si ? 'Viene del Excel de la lista de precios' : '';
+        el.style.opacity = si ? '.55' : '';
+    });
+}
+
 window.editStock = (id) => {
     console.log("Global editStock called for ID:", id);
     let invData = getInventario();
@@ -260,7 +271,8 @@ window.editStock = (id) => {
             btnSave.dataset.editId = id;
         }
         
-        document.getElementById('inp-inv-codigo').value = item.id;
+        document.getElementById('inp-inv-codigo').value = item.codigoLista || item.id;
+        fijarDatosExcel(!!item.codigoLista);
         document.getElementById('inp-inv-linea').value = item.ecosistema;
         document.getElementById('inp-inv-nombre').value = item.nombreItem;
         if(document.getElementById('inp-inv-medida')) document.getElementById('inp-inv-medida').value = item.medida || '-';
@@ -387,6 +399,7 @@ window.handleGlobalAdd = async () => {
 
     if (curView === 'inventario') {
         const modInv = document.getElementById('modal-nuclear-inv');
+        fijarDatosExcel(false);
         const btnSave = document.getElementById('btn-save-inv');
         if(btnSave) delete btnSave.dataset.editId;
         
@@ -1493,13 +1506,16 @@ function bindGlobalEvents() {
         if (!nombre || !codigo) return alert('Código y Producto son obligatorios');
 
         const invData = getInventario();
+        // Vinculado al Excel: se guarda sobre su misma fila (cambiar el id creaba un artículo duplicado)
+        const vinculado = editId && invData.find(i => i.id === editId)?.codigoLista;
+        const idFinal = vinculado ? editId : codigo;
 
         if (editId) {
             const idx = invData.findIndex(i => i.id === editId);
             if (idx > -1) {
                 invData[idx] = { 
                     ...invData[idx], 
-                    id: codigo, 
+                    id: idFinal, 
                     nombreItem: nombre, 
                     ecosistema: linea, 
                     medida,
@@ -1526,7 +1542,7 @@ function bindGlobalEvents() {
         }
         
         // Solo se guarda este artículo (mandar todo el inventario pisaba el stock que otros movieron)
-        await saveInventario(invData, [codigo]);
+        await saveInventario(invData, [idFinal]);
         delete btnSaveInv.dataset.editId; 
         
         window.closeModals();
@@ -3049,6 +3065,7 @@ window.showModal = (m) => {
   if (m.id === 'modal-nuclear-inv') {
       const btnSave = document.getElementById('btn-save-inv');
       if (btnSave && !btnSave.dataset.editId) {
+          fijarDatosExcel(false);
           m.querySelector('h3').textContent = 'Añadir Artículo al Inventario';
           btnSave.innerHTML = 'Guardar Artículo';
           // Clear inputs
@@ -10613,6 +10630,9 @@ window.syncGoogleSheets = async () => {
         if (json.success) {
             const lista = (titulo, l) => l?.length ? `\n\n${titulo} (${l.length}):\n${l.slice(0, 15).join('\n')}${l.length > 15 ? '\n…' : ''}` : '';
             alert(`¡Sincronización exitosa! Se actualizaron ${json.count} productos.`
+                + lista('Cambiaron de código', json.renombrados)
+                + lista('OJO: códigos repetidos en el Excel, solo entra el último', json.repetidos)
+                + lista('OJO: productos sin código en el Excel, no entran', json.sinCodigo)
                 + lista('Ya no están en el Excel y dejaron de mostrarse', json.ocultos)
                 + lista('Agregados a mano, no están en el Excel y se siguen mostrando', json.manuales));
             renderListaPreciosAdmin(); // Recargar la vista localmente si ya se bajaron los datos o si podemos pedir fresh fetch

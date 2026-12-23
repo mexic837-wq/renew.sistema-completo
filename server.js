@@ -23,15 +23,13 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 const supabaseStorage = supabase;
 
 const cron = require('node-cron');
-const { syncPreciosFromSheets } = require('./google-sheets-sync.js');
+const { syncPreciosFromSheets, ordenExcel } = require('./google-sheets-sync.js');
 const { filtroRecibos, trabajadoresVisibles, CLAVES_RECIBO } = require('./recibos-privados.js');
 const { iniciarReferidos, direccionPagina } = require('./referidos.js');
 
-// Sincronización Automática de Precios a las 10:00 AM todos los días
-cron.schedule('0 10 * * *', async () => {
-    console.log('[CRON] Iniciando sincronización de precios desde Google Sheets (10:00 AM)...');
-    await syncPreciosFromSheets(supabase);
-});
+// Lista de precios, catálogo e inventario = Excel: se sincroniza al arrancar el servidor y cada hora
+cron.schedule('0 * * * *', () => syncPreciosFromSheets(supabase));
+setTimeout(() => syncPreciosFromSheets(supabase), 10000);
 
 const app = express();
 const port = 3010;
@@ -616,7 +614,7 @@ app.get('/api/db', requiereSesion(), async (req, res) => {
                 unidad:          p.unidad         || null,
                 garantia:        p.garantia       || null,
                 es_activo:       p.es_activo !== false,
-                orden:           p.orden          || 0,
+                orden:           ordenExcel(p.codigo) || p.orden || 0,
                 notas:           p.notas          || null,
                 pdf_url:         fixUrl(p.pdf_url),
                 created_at:      p.created_at     || null,
@@ -2368,7 +2366,7 @@ app.post('/api/sync-google-sheets', requiereSesion(), async (req, res) => {
         console.log('[API/SYNC] Petición manual de sincronización recibida.');
         const result = await syncPreciosFromSheets(supabase);
         if (result.success) {
-            res.json({ success: true, count: result.count, ocultos: result.ocultos || [], manuales: result.manuales || [], message: result.message || 'Sincronizado' });
+            res.json({ success: true, count: result.count, ocultos: result.ocultos || [], manuales: result.manuales || [], renombrados: result.renombrados || [], repetidos: result.repetidos || [], sinCodigo: result.sinCodigo || [], message: result.message || 'Sincronizado' });
         } else {
             res.status(500).json({ success: false, error: result.error });
         }

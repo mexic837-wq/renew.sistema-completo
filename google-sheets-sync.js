@@ -1,10 +1,29 @@
 const { google } = require('googleapis');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 
 const SHEET_ID = '18fw_U53uO4HSZB1bzyC9re8Y9QsQztc4YYWA5Ri4RS4';
 const RANGE = 'LISTA UNIFICADA!A1:O1000'; // Assuming data doesn't exceed 1000 rows
 
-async function syncPreciosFromSheets(supabase) {
+// "c-a04 " y "C-A04" son el mismo código
+const normCodigo = (c) => String(c ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+const normNombre = (n) => String(n ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9+]/gi, '').toUpperCase();
+
+// El orden de los códigos en el Excel se guarda en un archivo del servidor (la tabla no tiene dónde ponerlo)
+const ORDEN_FILE = process.env.ORDEN_EXCEL_PATH || path.join(os.homedir(), '.renew-orden-excel.json');
+let ordenCodigos = {};
+try { ordenCodigos = JSON.parse(fs.readFileSync(ORDEN_FILE, 'utf8')) || {}; } catch (e) { /* aún no se ha sincronizado */ }
+const ordenExcel = (codigo) => ordenCodigos[normCodigo(codigo)] || 0;
+
+// Una sincronización a la vez: si ya hay una en marcha se espera esa misma
+let enMarcha = null;
+function syncPreciosFromSheets(supabase) {
+    enMarcha ??= sincronizar(supabase).finally(() => { enMarcha = null; });
+    return enMarcha;
+}
+
+async function sincronizar(supabase) {
     try {
         console.log('[GoogleSheets Sync] Iniciando sincronización...');
         const auth = new google.auth.GoogleAuth({
@@ -41,6 +60,7 @@ async function syncPreciosFromSheets(supabase) {
         // N: PRECIO MAX (index 13)
 
         const productsToUpsert = [];
+        const sinCodigo = [];
         let currentCategory = 'GENERAL';
 
         // La data real empieza después de los encabezados (fila 4 en Excel = index 3)
@@ -48,7 +68,7 @@ async function syncPreciosFromSheets(supabase) {
             const row = rows[i];
             if (!row || row.length === 0) continue;
 
-            const codigo = row[0] ? row[0].trim() : '';
+            const codigo = String(row[0] ?? '').replace(/\s+/g, ' ').trim();
             
             // Detectar si es una fila de categoría (ej: "LÍNEA RENEW ECONÓMICA")
             // Ahora CODIGO es row[0], PRODUCTO es row[1], OFICINA es row[5]
@@ -57,6 +77,7 @@ async function syncPreciosFromSheets(supabase) {
                 continue;
             }
 
+            if (!codigo && row[1] && row[5]) sinCodigo.push(`Fila ${i + 1}: ${String(row[1]).trim()}`);
             if (!codigo || !row[1]) continue; // Si no hay código o producto, ignorar
 
             const parsePrice = (val) => {
@@ -96,8 +117,11 @@ async function syncPreciosFromSheets(supabase) {
 
         // Deduplicar por código (tomando el último encontrado si hay duplicados, ej. filas ocultas)
         const uniqueProducts = {};
+        const repetidos = new Set();
         productsToUpsert.forEach(p => {
-            uniqueProducts[p.codigo] = p;
+            const k = normCodigo(p.codigo);
+            if (uniqueProducts[k]) repetidos.add(k);
+            uniqueProducts[k] = p;
         });
         const finalUniqueProductsToUpsert = Object.values(uniqueProducts);
 
@@ -118,17 +142,37 @@ async function syncPreciosFromSheets(supabase) {
             if (existingProducts) {
                 existingProducts.forEach(p => {
                     if (p.codigo) {
-                        codeToIdMap[p.codigo] = p.id;
-                        if (p.foto_url) codeToFotoMap[p.codigo] = p.foto_url;
+                        const k = normCodigo(p.codigo);
+                        if (codeToIdMap[k] && p.es_activo === false) return; // manda el que está a la vista
+                        codeToIdMap[k] = p.id;
+                        if (p.foto_url) codeToFotoMap[k] = p.foto_url;
                     }
                 });
             }
 
+            // Le cambiaron el código en el Excel: mismo nombre y su código anterior ya no está → es el mismo producto
+            const veces = {};
+            finalUniqueProductsToUpsert.forEach(p => { const n = normNombre(p.nombre); veces[n] = (veces[n] || 0) + 1; });
+            const anterior = (p) => {
+                const n = normNombre(p.nombre);
+                if (!n || veces[n] > 1) return null;
+                const c = (existingProducts || []).filter(e => e.es_activo !== false && !String(e.id).startsWith('prec_') && normNombre(e.nombre) === n && !uniqueProducts[normCodigo(e.codigo)]);
+                return c.length === 1 ? c[0] : null;
+            };
+            const renombrados = [];
+            const nuevoOrden = {};
+
             const finalPayload = finalUniqueProductsToUpsert.map((p, i) => {
-                p.orden = i + 1; // mismo orden que el Excel
-                if (codeToIdMap[p.codigo]) {
-                    p.id = codeToIdMap[p.codigo]; // Actualiza el existente
-                    if (codeToFotoMap[p.codigo]) p.foto_url = codeToFotoMap[p.codigo];
+                const k = normCodigo(p.codigo);
+                nuevoOrden[k] = i + 1; // mismo orden que el Excel
+                const antes = codeToIdMap[k] ? null : anterior(p);
+                if (codeToIdMap[k]) {
+                    p.id = codeToIdMap[k]; // Actualiza el existente
+                    if (codeToFotoMap[k]) p.foto_url = codeToFotoMap[k];
+                } else if (antes) {
+                    p.id = antes.id;
+                    if (antes.foto_url) p.foto_url = antes.foto_url;
+                    renombrados.push(`${antes.codigo || 'S/C'} → ${p.codigo} ${p.nombre}`);
                 } else {
                     p.id = 'wp_' + Date.now() + '_' + Math.floor(Math.random() * 10000); // Nuevo
                 }
@@ -138,12 +182,9 @@ async function syncPreciosFromSheets(supabase) {
             let filas = finalPayload;
             let { error: upsertErr } = await supabase.from('water_productos').upsert(filas, { onConflict: 'id' });
 
-            // Columnas que la tabla puede no tener todavía: se guarda sin ellas
-            // (para precio_dealer queda solo_equipo_grande como respaldo)
-            for (const col of ['precio_dealer', 'orden', 'precio_dealer']) {
-                if (!upsertErr?.message?.includes(col)) continue;
-                console.warn(`[GoogleSheets Sync] La tabla no tiene la columna ${col}: se guarda sin ella.`);
-                filas = filas.map(({ [col]: _, ...rest }) => rest);
+            // Si la tabla aún no tiene precio_dealer se guarda sin ella (queda solo_equipo_grande como respaldo)
+            if (upsertErr?.message?.includes('precio_dealer')) {
+                filas = filas.map(({ precio_dealer, ...rest }) => rest);
                 ({ error: upsertErr } = await supabase.from('water_productos').upsert(filas, { onConflict: 'id' }));
             }
 
@@ -151,6 +192,9 @@ async function syncPreciosFromSheets(supabase) {
                 console.error('[GoogleSheets Sync] Error upserting to Supabase:', upsertErr);
                 return { success: false, error: upsertErr.message };
             }
+
+            ordenCodigos = nuevoOrden;
+            fs.writeFile(ORDEN_FILE, JSON.stringify(nuevoOrden), (e) => { if (e) console.error('[GoogleSheets Sync] No se pudo guardar el orden:', e.message); });
 
             // Cleanup de productos duplicados creados por el bug anterior (id: prec_...)
             await supabase.from('water_productos').delete().like('id', 'prec_%');
@@ -173,7 +217,7 @@ async function syncPreciosFromSheets(supabase) {
 
             console.log(`[GoogleSheets Sync] ¡Sincronización completada con éxito! Ocultos: ${ocultos.length}. A mano: ${manuales.length}.`);
             const nombre = (p) => `${p.codigo || 'S/C'} ${p.nombre || ''}`.trim();
-            return { success: true, count: finalPayload.length, ocultos: ocultos.map(nombre), manuales: manuales.map(nombre) };
+            return { success: true, count: finalPayload.length, ocultos: ocultos.map(nombre), manuales: manuales.map(nombre), renombrados, repetidos: [...repetidos], sinCodigo };
         } else {
             return { success: true, count: 0, message: 'No valid products found' };
         }
@@ -187,4 +231,4 @@ async function syncPreciosFromSheets(supabase) {
 // Productos que salieron del Excel (los agregados a mano en Renew OS llevan otro tipo de id)
 const esDelExcel = (id) => /^wp_(v2_.+|\d+_\d{1,4})$/.test(String(id));
 
-module.exports = { syncPreciosFromSheets };
+module.exports = { ordenExcel, syncPreciosFromSheets };

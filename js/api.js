@@ -1542,8 +1542,9 @@ const SUFIJOS_SEDE = ['orlando', 'miami', 'dallas', 'houston', 'austin', 'north_
   .map(s => s.substring(0, 3).toUpperCase());
 
 function normCodigo(c) {
-  return String(c ?? '').trim().toUpperCase();
+  return String(c ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
 }
+const normNombre = (n) => String(n ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9+]/gi, '').toUpperCase();
 
 export function codigoBaseInventario(id) {
   const c = normCodigo(id);
@@ -1569,9 +1570,18 @@ export function inventarioWaterDeSede(sede) {
   const inv = db.inventarioGlobal;
   const sufijo = String(sede).substring(0, 3).toUpperCase();
 
+  // Si en el Excel le cambiaron el código, su stock sigue guardado con el código anterior: se busca por nombre
+  // (solo si hay un único artículo posible, para no mezclar productos)
+  const deOtroCodigo = (p) => {
+    const n = normNombre(p.nombre);
+    if (!n || productos.filter(x => normNombre(x.nombre) === n).length > 1) return null;
+    const c = inv.filter(i => i.locacion === sede && !['solar', 'home'].includes(i.category) && normNombre(i.nombreItem) === n && !vistos.has(codigoBaseInventario(i.id)));
+    return c.length === 1 ? c[0] : null;
+  };
+
   return productos.map(p => {
     const codigo = normCodigo(p.codigo);
-    let row = inv.find(i => i.locacion === sede && codigoBaseInventario(i.id) === codigo);
+    let row = inv.find(i => i.locacion === sede && codigoBaseInventario(i.id) === codigo) || deOtroCodigo(p);
     if (!row) {
       let id = `${codigo}-${sufijo}`;
       if (inv.some(i => i.id === id)) id = `${codigo}-${String(sede).toUpperCase()}`;
