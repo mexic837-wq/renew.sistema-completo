@@ -1926,6 +1926,7 @@ function conAsignacion(cli, nuevo, usuario, extra = {}) {
         fecha: new Date().toISOString(),
         a_id: String(nuevo.id), a: nuevo.nombre,
         antes: cli.vendedor_asignado_id ? (cli.vendedor_asignado_nombre || '') : '',
+        ...(cli.vendedor_asignado_id ? { antes_id: String(cli.vendedor_asignado_id) } : {}), // hay clientes sin el nombre guardado
         por_id: String(usuario.id), por: nombreUsr(usuario), ...extra,
     }] };
 }
@@ -2820,6 +2821,9 @@ async function preservarDocsServidor(table, records, usuario) {
     }
     return records.map(rec => marcarFechaDeclinado(table, rec, existentes[rec && rec.id])).map(rec => {
         const prev = rec && existentes[rec.id];
+        // Cliente nuevo que alguien crea ya a nombre de otra persona: también es una asignación
+        if (!prev && table === 'clientes_maestro' && usuario && rec?.vendedor_asignado_id && !idsVendedor(rec).includes(String(usuario.id)))
+            return { ...rec, adjuntos_oficina: conAsignacion({ adjuntos_oficina: { ..._objAdj(rec.adjuntos_oficina), historial_asignaciones: [] } }, { id: rec.vendedor_asignado_id, nombre: rec.vendedor_asignado_nombre || '' }, usuario) };
         if (!prev) return rec;
         const out = { ...rec };
         // La app arma el proyecto con datos del cliente (co_id_photo, contratos...): lo que no es columna no se guarda
