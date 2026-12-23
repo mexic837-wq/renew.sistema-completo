@@ -1,14 +1,14 @@
 /* ============================================================
    RENEW OS – admin-referidos.js
    Sección "Referidos" del panel (solo Admin y CEO): premios por aprobar y pagar,
-   referidos por etapa, mejores referidores y configuración de montos y premios.
+   referidos por etapa, premio sorpresa del mes, mejores referidores y montos.
+   También se abre dentro de la app, en Referidos → Administrar (screens/misReferidos.js).
    ============================================================ */
 import { api, hoja, esc } from './screens/servicios.js?v=12';
-import { estilos, chip, tel, fecha, usd, toast, copiar, conBoton } from './components/referidos-ui.js?v=1';
+import { estilos, chip, tel, fecha, usd, toast, copiar, conBoton, detalleReferido, nombreMes, subirFoto, ETAPAS } from './components/referidos-ui.js?v=2';
 
-const estado = { datos: null, tab: 'premios', premio: 'Por aprobar', etapa: 'todas', q: '' };
+const estado = { datos: null, tab: 'premios', premio: 'Por aprobar', etapa: 'todas', vendedor: 'todos', q: '' };
 const EQUIPOS = { sistema: 'Sistema de agua', osmosis: 'Solo ósmosis inversa' };
-const NOMBRE_OP = { dinero: 'Dinero', equipo: 'Equipo', especial: 'Premio especial' };
 const enviar = (ruta, body, method = 'POST') => api('/api/referidos' + ruta, { method, body: JSON.stringify(body) });
 
 function tema() {
@@ -37,7 +37,9 @@ function pintar(canvas) {
     const cifra = (t, v, s = '') => `<div><dt>${t}</dt><dd>${v}</dd><small>${s}</small></div>`;
     const cuentan = d.referidos.filter(r => r.estado !== 'No cuenta').length;
     const tab = (k, t) => `<button role="tab" data-tab="${k}" aria-selected="${estado.tab === k}">${t}</button>`;
+    const hoy = d.premiosMes.find(m => m.mes === d.mesActual);
     canvas.innerHTML = `<div class="srv-tema rfi" style="margin-top:24px;">
+        ${hoy ? '' : `<div class="rfi-aviso"><span>Falta el premio sorpresa de ${nombreMes(d.mesActual)}. Mientras tanto, solo se ofrece dinero.</span><button class="rfi-btn" id="rfi-poner">Poner premio</button></div>`}
         <dl class="rfi-cifras">
             ${cifra('Por aprobar', de('Por aprobar').length, usd(suma(de('Por aprobar'))))}
             ${cifra('Aprobados, sin pagar', de('Aprobado').length, usd(suma(de('Aprobado'))))}
@@ -46,11 +48,14 @@ function pintar(canvas) {
             ${cifra('Referidos que cuentan', cuentan, `${d.referidores.length} referidores`)}
         </dl>
         <div class="rfi-caja">
-            <div class="rfi-tabs" role="tablist">${tab('premios', 'Premios')}${tab('referidos', 'Referidos')}${tab('referidores', 'Mejores referidores')}${tab('config', 'Configuración')}</div>
+            <div class="rfi-tabs" role="tablist">${tab('premios', 'Premios')}${tab('referidos', 'Referidos')}${tab('mes', 'Premio del mes')}${tab('referidores', 'Mejores referidores')}${tab('config', 'Configuración')}</div>
             <div id="rfi-cont"></div>
         </div></div>`;
     canvas.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { estado.tab = b.dataset.tab; estado.q = ''; pintar(canvas); }; });
-    ({ premios, referidos, referidores, config })[estado.tab](canvas.querySelector('#rfi-cont'), canvas);
+    const tabs = canvas.querySelector('.rfi-tabs'), activa = tabs.querySelector('[aria-selected="true"]');
+    tabs.scrollLeft = activa.offsetLeft - tabs.offsetLeft - 40; // que la pestaña abierta se vea completa en celular
+    const poner = canvas.querySelector('#rfi-poner'); if (poner) poner.onclick = () => editarMes(d.mesActual, canvas);
+    ({ premios, referidos, mes, referidores, config })[estado.tab](canvas.querySelector('#rfi-cont'), canvas);
 }
 
 const contacto = (r, t) => `<b>${esc(r)}</b><small><a href="tel:+1${esc(t)}">${tel(t)}</a></small>`;
@@ -86,7 +91,7 @@ function accion(tipo, p, canvas) {
     const D = {
         aprobar: ['Aprobar premio', 'Aprobar', `<label>Equipo que se instaló<select class="rfi-campo" name="equipo">${Object.entries(EQUIPOS).map(([k, t]) => `<option value="${k}" ${p.equipo === k ? 'selected' : ''}>${t}: ${usd(k === 'osmosis' ? p.monto_osmosis : p.monto_sistema)}</option>`).join('')}</select></label>
             <p class="rfi-nota">Se tomó de la Orden de Trabajo. Confírmalo, porque cambia el monto.</p>
-            <label>Cómo se entrega<select class="rfi-campo" name="opcion"><option value="">Escoge una opción</option>${[...new Set([...p.disponibles, p.opcion].filter(Boolean))].map(k => `<option value="${k}" ${p.opcion === k ? 'selected' : ''}>${k === p.opcion && k !== 'dinero' ? esc(p.opcion_nombre) : NOMBRE_OP[k]}</option>`).join('')}</select></label>
+            <label>Cómo se entrega<select class="rfi-campo" name="opcion"><option value="">Escoge una opción</option>${[...p.disponibles.filter(o => o.clave !== p.opcion), ...(p.opcion ? [{ clave: p.opcion, nombre: p.opcion_nombre }] : [])].map(o => `<option value="${o.clave}" ${p.opcion === o.clave ? 'selected' : ''}>${esc(o.nombre)}${o.clave === 'especial' ? ' (premio del mes)' : ''}</option>`).join('')}</select></label>
             <p class="rfi-nota">${p.opcion ? 'Es lo que escogió esta persona.' : 'Esta persona aún no ha escogido.'}</p>`],
         pagar: ['Marcar como pagado', 'Marcar pagado', `<p class="rfi-nota" style="font-size:.95rem;">Entregas ${esc(p.opcion === 'dinero' ? usd(p.monto) : p.opcion_nombre)} a ${esc(p.referidor)}. Le llegará un aviso por WhatsApp.</p><label>Referencia (opcional)<input class="rfi-campo" name="referencia" placeholder="Ej.: Zelle, cheque 1042"></label>`],
         anular: ['Anular premio', 'Anular premio', '<label>Motivo<input class="rfi-campo" name="motivo" required></label><p class="rfi-nota">Solo lo ve el equipo. Este premio deja de contar para subir de nivel.</p>'],
@@ -104,18 +109,63 @@ function accion(tipo, p, canvas) {
 }
 
 function referidos(cont) {
-    const todos = estado.datos.referidos, etapas = ['Registrado', 'En proceso', 'Instalado', 'Premio ganado', 'Cancelado', 'Vencido', 'No cuenta'];
-    cont.innerHTML = `<div class="rfi-filtros">${buscador('Buscar por nombre o teléfono')}${selector('rfi-f', [['todas', `Todas las etapas (${todos.length})`], ...etapas.map(e => [e, `${e} (${todos.filter(r => r.estado === e).length})`])], estado.etapa)}</div><div id="rfi-l"></div>`;
+    const todos = estado.datos.referidos, vend = [...new Map(todos.map(r => [r.vendedor_id || '', r.vendedor_nombre || 'Call Center']))].sort((a, b) => a[1].localeCompare(b[1]));
+    cont.innerHTML = `<div class="rfi-filtros">${buscador('Buscar por nombre o teléfono')}${selector('rfi-f', [['todas', `Todas las etapas (${todos.length})`], ...ETAPAS.map(e => [e, `${e} (${todos.filter(r => r.estado === e).length})`])], estado.etapa)}${selector('rfi-v', [['todos', 'Todos los vendedores'], ...vend.map(([k, t]) => [esc(k), esc(t)])], estado.vendedor)}</div><div id="rfi-l"></div>`;
     const lista = () => {
-        const l = todos.filter(r => (estado.etapa === 'todas' || r.estado === estado.etapa) && busca(estado.q, r.nombre, r.telefono, r.referidor, r.vendedor_nombre));
+        const l = todos.filter(r => (estado.etapa === 'todas' || r.estado === estado.etapa) && (estado.vendedor === 'todos' || (r.vendedor_id || '') === estado.vendedor) && busca(estado.q, r.nombre, r.telefono, r.referidor, r.vendedor_nombre));
         cont.querySelector('#rfi-l').innerHTML = l.length ? `<table class="rfi-tabla"><thead><tr><th>Referido</th><th>Lo refirió</th><th>Vendedor</th><th>Registrado</th><th>Etapa</th></tr></thead><tbody>${l.map(r => `<tr>
-            <td>${contacto(r.nombre, r.telefono)}</td><td data-l="Lo refirió">${esc(r.referidor)}</td><td data-l="Vendedor">${esc(r.vendedor_nombre || 'Call Center')}</td>
+            <td><button class="rfi-abre" data-ver="${esc(r.id)}">${esc(r.nombre)}</button><small>${tel(r.telefono)}</small></td><td data-l="Lo refirió">${esc(r.referidor)}</td><td data-l="Vendedor">${esc(r.vendedor_nombre || 'Call Center')}</td>
             <td data-l="Registrado"><span>${fecha(r.created_at)}${r.registrado_por_nombre ? `<small>por ${esc(r.registrado_por_nombre)}</small>` : ''}</span></td>
-            <td data-l="Etapa"><span>${chip(r.estado)}${r.motivo ? `<small>${esc(r.motivo)}</small>` : ''}</span></td></tr>`).join('')}</tbody></table>` : `<p class="rfi-vacio">${estado.q || estado.etapa !== 'todas' ? 'Sin resultados' : 'Aún no hay referidos'}</p>`;
+            <td data-l="Etapa"><span>${chip(r.estado)}${r.motivo ? `<small>${esc(r.motivo)}</small>` : ''}</span></td></tr>`).join('')}</tbody></table>` : `<p class="rfi-vacio">${estado.q || estado.etapa !== 'todas' || estado.vendedor !== 'todos' ? 'Sin resultados' : 'Aún no hay referidos'}</p>`;
     };
     lista();
     cont.querySelector('#rfi-q').oninput = (e) => { estado.q = e.target.value; lista(); };
     cont.querySelector('#rfi-f').onchange = (e) => { estado.etapa = e.target.value; lista(); };
+    cont.querySelector('#rfi-v').onchange = (e) => { estado.vendedor = e.target.value; lista(); };
+    cont.querySelector('#rfi-l').onclick = (e) => {
+        const b = e.target.closest('[data-ver]'), r = b && todos.find(x => x.id === b.dataset.ver);
+        if (r) detalleReferido({ ...r, premios: estado.datos.premios.filter(p => p.referido_id === r.id) });
+    };
+}
+
+// Premio sorpresa: el mes actual y los próximos, más los ya pasados como historial
+function mes(cont, canvas) {
+    const d = estado.datos, [a, m] = d.mesActual.split('-').map(Number);
+    const proximos = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(a, m - 1 + i, 15)).toISOString().slice(0, 7));
+    const extra = d.premiosMes.map(x => x.mes).filter(x => !proximos.includes(x)), futuros = extra.filter(x => x > d.mesActual), pasados = extra.filter(x => x < d.mesActual).sort().reverse();
+    const tarjeta = (k) => {
+        const p = d.premiosMes.find(x => x.mes === k), pasado = k < d.mesActual;
+        return `<button type="button" data-mes="${k}" class="${k === d.mesActual ? 'hoy' : ''}" ${pasado ? 'disabled' : ''}>${p ? `<img src="${esc(p.foto)}" alt="">` : '<span class="foto">Sin premio</span>'}<span class="pie"><b>${p ? esc(p.nombre) : 'Poner premio'}</b><small>${nombreMes(k)}${k === d.mesActual ? ' · ahora' : ''}</small></span></button>`;
+    };
+    cont.innerHTML = `<h2>Premio sorpresa de cada mes</h2><p class="rfi-nota">Tus clientes lo ven en su página. Quien gana ese mes escoge entre el dinero de su nivel o este premio.</p>
+        <div class="rfi-meses">${[...proximos, ...futuros].map(tarjeta).join('')}</div>
+        ${pasados.length ? `<h2 style="margin-top:24px;">Meses anteriores</h2><div class="rfi-meses">${pasados.map(tarjeta).join('')}</div>` : ''}`;
+    cont.querySelectorAll('[data-mes]').forEach(b => { b.onclick = () => editarMes(b.dataset.mes, canvas); });
+}
+
+function editarMes(k, canvas) {
+    const actual = estado.datos.premiosMes.find(x => x.mes === k), p = { nombre: '', nombre_en: '', descripcion: '', descripcion_en: '', foto: '', ...actual };
+    const campo = (n, l, x = '') => `<label>${l}<input class="rfi-campo" name="${n}" value="${esc(p[n])}" autocomplete="off" ${x}></label>`;
+    const h = hoja('rfi-hoja', 'Premio del mes', `<form class="rfi rfi-form" novalidate>
+        <label>Foto<input class="rfi-campo" type="file" accept="image/*" data-foto></label>
+        ${campo('nombre', 'Nombre del premio', 'maxlength="80" placeholder="Ej.: TV de 65 pulgadas"')}${campo('descripcion', 'Descripción (opcional)', 'maxlength="240"')}
+        ${campo('nombre_en', 'Nombre en inglés (opcional)', 'maxlength="80"')}${campo('descripcion_en', 'Descripción en inglés (opcional)', 'maxlength="240"')}
+        <p class="rfi-error" role="alert"></p><p class="rfi-nota" style="margin-top:18px;">Así lo ve tu cliente:</p><div class="rfi-previa" style="margin-top:6px;"></div></form>`,
+        `<div class="rfi" style="display:flex;gap:8px;width:100%;">${actual ? '<button class="rfi-btn mal" data-quitar>Quitar</button>' : ''}<button class="rfi-btn pri" data-ok style="flex:1;">Guardar premio</button></div>`, nombreMes(k));
+    const f = h.el.querySelector('form'), er = f.querySelector('.rfi-error'), b = h.el.querySelector('[data-ok]'), q = h.el.querySelector('[data-quitar]');
+    const previa = () => { f.querySelector('.rfi-previa').innerHTML = `${p.foto ? `<img src="${esc(p.foto)}" alt="">` : ''}<div><p>Premio de este mes</p><b>${esc(f.nombre.value || 'Nombre del premio')}</b><p>${esc(f.descripcion.value)}</p></div>`; };
+    previa(); f.oninput = previa;
+    f.querySelector('[data-foto]').onchange = (e) => { if (e.target.files[0]) { const a = e.target.files[0]; conBoton(b, er, async () => { p.foto = await subirFoto(a); previa(); }); } };
+    const listo = async (m) => { h.cerrar(); toast(m, 'success'); estado.tab = 'mes'; await renderReferidosAdmin(canvas); };
+    f.onsubmit = (e) => { e.preventDefault(); if (!b.disabled) b.click(); };
+    b.onclick = () => conBoton(b, er, async () => {
+        await enviar('/premio-mes/' + k, { nombre: f.nombre.value, nombre_en: f.nombre_en.value, descripcion: f.descripcion.value, descripcion_en: f.descripcion_en.value, foto: p.foto }, 'PUT');
+        await listo('Premio guardado');
+    });
+    if (q) q.onclick = () => {
+        if (!q.dataset.seguro) { q.dataset.seguro = 1; q.textContent = 'Sí, quitar'; er.textContent = 'Quien ganó este mes y aún no escogió ya no lo podrá pedir.'; return; }
+        conBoton(q, er, async () => { await enviar('/premio-mes/' + k, {}, 'DELETE'); await listo('Premio quitado'); });
+    };
 }
 
 function referidores(cont) {
@@ -142,7 +192,7 @@ function config(cont, canvas) {
         <h2>Cuánto se paga por cada referido</h2><p class="rfi-nota">Los cambios aplican a los premios nuevos. Los que ya se ganaron conservan su monto.</p>
         <div id="rfi-niv">${c.niveles.map(nivel).join('')}</div><button type="button" class="rfi-btn" id="rfi-mas" style="margin-top:10px;"><i class="fa-solid fa-plus"></i> Agregar nivel</button>
         <label>Solo ósmosis inversa ($)<input class="rfi-campo" type="number" min="0" step="0.01" id="rfi-osm" value="${esc(c.osmosis)}"></label>
-        ${opcion('especial', 'Premio especial del momento', 'La persona lo puede escoger en lugar del dinero.')}${opcion('equipo', 'Equipo', 'Un equipo Renew que la persona puede escoger en lugar del dinero.')}
+        ${opcion('equipo', 'Equipo', 'Un equipo Renew que la persona puede escoger en lugar del dinero.')}
         <p class="rfi-error" role="alert"></p><button class="rfi-btn pri" style="margin-top:18px;min-width:200px;">Guardar cambios</button></form>`;
     const f = cont.querySelector('form'), er = f.querySelector('.rfi-error');
     f.querySelector('#rfi-mas').onclick = () => f.querySelector('#rfi-niv').insertAdjacentHTML('beforeend', nivel({ desde: '', monto: '' }));
@@ -150,14 +200,12 @@ function config(cont, canvas) {
     f.querySelectorAll('[data-foto]').forEach(i => {
         i.onchange = async () => {
             if (!i.files[0]) return;
-            const caja = i.closest('[data-op]'), fd = new FormData(); fd.append('type', 'referidos'); fd.append('file', i.files[0]);
+            const caja = i.closest('[data-op]');
             i.disabled = true; er.textContent = '';
             try {
-                const r = await fetch('/api/upload', { method: 'POST', body: fd }), j = await r.json();
-                if (!r.ok) throw new Error(j.error);
-                c.opciones[caja.dataset.op].foto = j.url;
-                caja.querySelector('[data-vista]').innerHTML = `<img src="${esc(j.url)}" alt="" style="height:90px;border-radius:10px;margin-top:10px;">`;
-            } catch (e) { er.textContent = 'No se pudo subir la foto: ' + e.message; }
+                const url = c.opciones[caja.dataset.op].foto = await subirFoto(i.files[0]);
+                caja.querySelector('[data-vista]').innerHTML = `<img src="${esc(url)}" alt="" style="height:90px;border-radius:10px;margin-top:10px;">`;
+            } catch (e) { er.textContent = e.message; }
             i.disabled = false;
         };
     });

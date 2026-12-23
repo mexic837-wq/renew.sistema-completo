@@ -17,7 +17,6 @@ const CONFIG_BASE = {
     osmosis: 200,
     opciones: {
         equipo: { activo: false, nombre: '', nombre_en: '', descripcion: '', descripcion_en: '', foto: '', desde: 1 },
-        especial: { activo: false, nombre: '', nombre_en: '', descripcion: '', descripcion_en: '', foto: '', desde: 1 },
     },
 };
 const VIVOS = ['Registrado', 'En proceso', 'Instalado', 'Premio ganado', 'Cancelado'];
@@ -91,20 +90,20 @@ function validarConfig(b) {
     });
     const osmosis = Number(b.osmosis);
     if (!(osmosis >= 0 && osmosis <= 100000)) throw new Error('Revisa el monto de ósmosis inversa');
-    const opciones = {};
-    for (const k of ['equipo', 'especial']) {
-        const o = (b.opciones || {})[k] || {};
-        const foto = texto(o.foto, 500);
-        opciones[k] = {
-            activo: !!o.activo, nombre: texto(o.nombre, 80), nombre_en: texto(o.nombre_en, 80),
-            descripcion: texto(o.descripcion, 240), descripcion_en: texto(o.descripcion_en, 240),
-            foto: /^(https:\/\/|\/(api|uploads|assets)\/)[^"'()\s]+$/.test(foto) ? foto : '',
-            desde: Math.max(1, parseInt(o.desde, 10) || 1),
-        };
-        if (opciones[k].activo && !opciones[k].nombre) throw new Error(`Escribe el nombre del ${k === 'equipo' ? 'equipo' : 'premio especial'} antes de activarlo`);
-    }
-    return { niveles, osmosis, opciones };
+    const o = b.opciones?.equipo || {};
+    const equipo = { activo: !!o.activo, ...fichaPremio(o), desde: Math.max(1, parseInt(o.desde, 10) || 1) };
+    if (equipo.activo && !equipo.nombre) throw new Error('Escribe el nombre del equipo antes de activarlo');
+    return { niveles, osmosis, opciones: { equipo } };
 }
+function fichaPremio(o) {
+    const foto = texto(o?.foto, 500);
+    return {
+        nombre: texto(o?.nombre, 80), nombre_en: texto(o?.nombre_en, 80), descripcion: texto(o?.descripcion, 240), descripcion_en: texto(o?.descripcion_en, 240),
+        foto: /^(https:\/\/|\/(api|uploads|assets)\/)[^"'()\s]+$/.test(foto) ? foto : '',
+    };
+}
+/** Mes 'AAAA-MM' de un momento, en hora de Florida. */
+const mesDe = (f) => new Date(f).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 7);
 
 // Código fijo del enlace de cada vendedor: sale de su id, así un QR impreso no caduca
 const codigoVendedor = (id) => 'V' + crypto.createHash('sha256').update('renew-referidos:' + id).digest('hex').slice(0, 9).toUpperCase();
@@ -165,7 +164,6 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             ...CONFIG_BASE, ...d,
             opciones: {
                 equipo: { ...CONFIG_BASE.opciones.equipo, ...(d.opciones?.equipo || {}) },
-                especial: { ...CONFIG_BASE.opciones.especial, ...(d.opciones?.especial || {}) },
             },
         };
     }
@@ -313,27 +311,34 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         res.json({ ok: true });
     }));
 
-    // Opciones que puede escoger según su nivel (sin las que Renew aún no cargó)
-    const opcionesPara = (numero, cfg) => ['equipo', 'especial'].filter(k => cfg.opciones[k].activo && numero >= cfg.opciones[k].desde);
+    // ── Premio sorpresa de cada mes ──────────────────────────────────────────
+    const premiosMes = async () => new Map((ok(await supabase.from('referidos_premios_mes').select('*').order('mes')) || []).map(m => [m.mes, m]));
+    const mesActual = (meses) => { const m = meses.get(mesDe(ahora())); return m ? { mes: m.mes, ...fichaPremio(m) } : null; };
+    // Lo que puede escoger quien ganó: el equipo según su nivel y el premio del mes en que ganó
+    function opcionesPara(p, cfg, meses) {
+        const ops = [{ clave: 'dinero', nombre: 'Dinero' }], e = cfg.opciones.equipo, m = meses.get(p.mes || mesDe(p.created_at));
+        if (m) ops.push({ clave: 'especial', ...fichaPremio(m) });
+        if (e.activo && p.numero >= e.desde) ops.push({ clave: 'equipo', ...fichaPremio(e) });
+        return ops;
+    }
 
     app.get('/api/referidos/mi', ruta(async (req, res) => {
         const r = await referidorDe(req);
-        const [cfg, refs, premios] = await Promise.all([
-            config(),
+        const [cfg, meses, refs, premios] = await Promise.all([
+            config(), premiosMes(),
             todas('referidos', 'id, nombre, estado, created_at', q => q.eq('referidor_id', r.id)),
             todas('referidos_premios', '*', q => q.eq('referidor_id', r.id)),
         ]);
         const validos = premios.filter(p => p.estado !== 'Anulado');
         const ganados = validos.length, actual = nivelDe(ganados + 1, cfg); // el nivel es lo que vale su próximo referido
         const suma = (estados) => validos.filter(p => estados.includes(p.estado)).reduce((s, p) => s + Number(p.monto), 0);
-        const publico = (k) => { const { activo, ...o } = cfg.opciones[k]; return o; };
         res.json({
             nombre: r.nombre, idioma: r.idioma, enlace: enlaceDe(r.codigo), vendedor: r.vendedor_nombre || '',
             ganados, nivel: actual.nivel, proximoMonto: actual.monto,
             siguienteNivel: actual.siguiente ? { ...actual.siguiente, faltan: actual.siguiente.desde - 1 - ganados } : null,
             niveles: nivelesOrdenados(cfg), osmosis: Number(cfg.osmosis),
             total: suma(['Por aprobar', 'Aprobado', 'Pagado']), pagado: suma(['Pagado']), pendiente: suma(['Por aprobar', 'Aprobado']),
-            opciones: Object.fromEntries(['equipo', 'especial'].filter(k => cfg.opciones[k].activo).map(k => [k, publico(k)])),
+            premioMes: mesActual(meses),
             // Solo nombre corto y etapa simple: nunca crédito, montos de venta ni motivos
             referidos: refs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(x => ({
                 id: x.id, nombre: nombreCorto(x.nombre), fecha: x.created_at,
@@ -341,19 +346,18 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             })),
             premios: validos.sort((a, b) => b.numero - a.numero).map(p => ({
                 id: p.id, numero: p.numero, nombre: nombreCorto(refs.find(x => x.id === p.referido_id)?.nombre), equipo: p.equipo, monto: Number(p.monto),
-                estado: p.estado, opcion: p.opcion, opcion_nombre: p.opcion_nombre, puede: ['dinero', ...opcionesPara(p.numero, cfg)], fecha: p.created_at,
+                estado: p.estado, opcion: p.opcion, opcion_nombre: p.opcion_nombre, puede: opcionesPara(p, cfg, meses), fecha: p.created_at,
             })),
         });
     }));
 
-    const nombreOpcion = (opcion, cfg) => (opcion === 'dinero' ? 'Dinero' : cfg.opciones[opcion].nombre);
     app.post('/api/referidos/premios/:id/elegir', ruta(async (req, res) => {
         const r = await referidorDe(req);
         const p = await uno('referidos_premios', 'id', req.params.id);
         if (!p || p.referidor_id !== r.id) throw new ErrorVisible('No encontramos ese premio.', 404);
-        const cfg = await config(), opcion = req.body?.opcion;
-        if (!['dinero', ...opcionesPara(p.numero, cfg)].includes(opcion)) throw new ErrorVisible('Esa opción no está disponible.');
-        const f = ok(await supabase.from('referidos_premios').update({ opcion, opcion_nombre: nombreOpcion(opcion, cfg) }).eq('id', p.id).eq('estado', 'Por aprobar').select('id'));
+        const op = opcionesPara(p, await config(), await premiosMes()).find(o => o.clave === req.body?.opcion);
+        if (!op) throw new ErrorVisible('Esa opción no está disponible.');
+        const f = ok(await supabase.from('referidos_premios').update({ opcion: op.clave, opcion_nombre: op.nombre }).eq('id', p.id).eq('estado', 'Por aprobar').select('id'));
         if (!f?.length) throw new ErrorVisible('Este premio ya está en proceso de entrega y no se puede cambiar.', 409, { codigo: 'cerrado' });
         res.json({ ok: true });
     }));
@@ -450,14 +454,16 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     app.get('/api/referidos/vendedor', requiereSesion(), ruta(async (req, res) => {
         const yo = String(req.usuario.id);
         const referidores = await todas('referidores', 'id, nombre, telefono, codigo, created_at', q => q.eq('vendedor_id', yo));
-        const refs = await todas('referidos', 'id, referidor_id, nombre, telefono, estado, motivo, registrado_por_nombre, created_at', q => q.eq('vendedor_id', yo));
+        const refs = await todas('referidos', 'id, referidor_id, nombre, telefono, direccion, estado, motivo, registrado_por_nombre, vence_en, en_proceso_en, created_at', q => q.eq('vendedor_id', yo));
+        // Del premio ve en qué va, no el precio de la venta ni las notas de administración
+        const premios = await porIds('referidos_premios', 'referido_id, estado, monto, opcion_nombre, created_at, aprobado_en, pagado_en', 'referido_id', refs.map(x => x.id));
         const nombres = new Map(referidores.map(r => [r.id, r.nombre]));
         for (const r of await porIds('referidores', 'id, nombre', 'id', refs.map(x => x.referidor_id).filter(id => !nombres.has(id)))) nombres.set(r.id, r.nombre);
         res.json({
-            enlace: enlaceDe(codigoVendedor(yo)),
+            enlace: enlaceDe(codigoVendedor(yo)), admin: esAdmin(req.usuario), premioMes: mesActual(await premiosMes()),
             referidores: referidores.map(r => ({ id: r.id, nombre: r.nombre, telefono: r.telefono, enlace: enlaceDe(r.codigo), referidos: refs.filter(x => x.referidor_id === r.id && x.estado !== 'No cuenta').length }))
                 .sort((a, b) => b.referidos - a.referidos || a.nombre.localeCompare(b.nombre)),
-            referidos: refs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(({ referidor_id, ...x }) => ({ ...x, referidor: nombres.get(referidor_id) || '' })),
+            referidos: refs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(({ referidor_id, ...x }) => ({ ...x, referidor: nombres.get(referidor_id) || '', premios: premios.filter(p => p.referido_id === x.id) })),
         });
     }));
 
@@ -471,6 +477,13 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             const direccion = texto(req.body?.referidor?.direccion, 200);
             if (!/\d/.test(direccion) || direccion.length < 8) throw new ErrorVisible('Escribe la dirección de quien refiere.');
             r = await crearReferidor({ nombre, telefono: tel, direccion, vendedor: req.usuario, creadoPor: String(req.usuario.id) });
+        }
+        if (!r.vendedor_id) {
+            const suyo = { vendedor_id: String(req.usuario.id), vendedor_nombre: nombreUsr(req.usuario) };
+            ok(await supabase.from('referidores').update(suyo).eq('id', r.id).is('vendedor_id', null));
+            Object.assign(r, suyo);
+        } else if (r.vendedor_id !== String(req.usuario.id) && !esAdmin(req.usuario)) {
+            throw new ErrorVisible('Esta persona ya refiere con otro vendedor. Habla con administración.', 403);
         }
         const f = await registrarReferido(d, r, req.usuario);
         res.json({ ok: true, cuenta: f.estado !== 'No cuenta', motivo: f.motivo || '', referidor: r.nombre });
@@ -487,13 +500,13 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     // ── Admin y CEO ──────────────────────────────────────────────────────────
     const soloAdmin = requiereSesion({ soloAdmin: true });
     app.get('/api/referidos/admin', soloAdmin, ruta(async (req, res) => {
-        const [cfg, referidores, refs, premios] = await Promise.all([config(), todas('referidores', '*'), todas('referidos', '*'), todas('referidos_premios', '*')]);
+        const [cfg, meses, referidores, refs, premios] = await Promise.all([config(), premiosMes(), todas('referidores', '*'), todas('referidos', '*'), todas('referidos_premios', '*')]);
         const R = new Map(referidores.map(r => [r.id, r])), X = new Map(refs.map(r => [r.id, r]));
         const desc = (a, b) => String(b.created_at).localeCompare(String(a.created_at));
         res.json({
-            config: cfg, pagina: PAGINA,
+            config: cfg, pagina: PAGINA, mesActual: mesDe(ahora()), premiosMes: [...meses.values()],
             referidos: refs.sort(desc).map(x => ({ ...x, referidor: R.get(x.referidor_id)?.nombre || '' })),
-            premios: premios.sort(desc).map(p => ({ ...p, referidor: R.get(p.referidor_id)?.nombre || '', referidor_tel: R.get(p.referidor_id)?.telefono || '', referido: X.get(p.referido_id)?.nombre || '', vendedor: X.get(p.referido_id)?.vendedor_nombre || '', disponibles: ['dinero', ...opcionesPara(p.numero, cfg)] })),
+            premios: premios.sort(desc).map(p => ({ ...p, referidor: R.get(p.referidor_id)?.nombre || '', referidor_tel: R.get(p.referidor_id)?.telefono || '', referido: X.get(p.referido_id)?.nombre || '', vendedor: X.get(p.referido_id)?.vendedor_nombre || '', disponibles: opcionesPara(p, cfg, meses).map(({ clave, nombre }) => ({ clave, nombre })) })),
             referidores: referidores.map(r => {
                 const suyos = premios.filter(p => p.referidor_id === r.id && p.estado !== 'Anulado');
                 return {
@@ -512,6 +525,25 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         res.json({ ok: true, config: datos });
     }));
 
+    // Premio sorpresa de un mes: el actual o hasta un año adelante (los pasados quedan como historial)
+    function mesEditable(mes) {
+        const max = new Date(ahora()); max.setUTCFullYear(max.getUTCFullYear() + 1);
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || mes > mesDe(max)) throw new ErrorVisible('Ese mes no es válido');
+        if (mes < mesDe(ahora())) throw new ErrorVisible('Ese mes ya pasó y no se puede cambiar');
+        return mes;
+    }
+    app.put('/api/referidos/premio-mes/:mes', soloAdmin, ruta(async (req, res) => {
+        const mes = mesEditable(req.params.mes), f = fichaPremio(req.body);
+        if (!f.nombre) throw new ErrorVisible('Escribe el nombre del premio');
+        if (!f.foto) throw new ErrorVisible('Sube una foto del premio');
+        ok(await supabase.from('referidos_premios_mes').upsert({ mes, ...f, puesto_por: nombreUsr(req.usuario), updated_at: iso() }, { onConflict: 'mes' }));
+        res.json({ ok: true });
+    }));
+    app.delete('/api/referidos/premio-mes/:mes', soloAdmin, ruta(async (req, res) => {
+        ok(await supabase.from('referidos_premios_mes').delete().eq('mes', mesEditable(req.params.mes)));
+        res.json({ ok: true });
+    }));
+
     // Cambia el premio solo si sigue en el estado esperado (dos clics o dos personas a la vez no lo repiten)
     async function moverPremio(id, desde, cambios) {
         const f = ok(await supabase.from('referidos_premios').update(cambios).eq('id', id).in('estado', desde).select('*'));
@@ -521,12 +553,13 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     app.post('/api/referidos/premios/:id/aprobar', soloAdmin, ruta(async (req, res) => {
         const p = await uno('referidos_premios', 'id', req.params.id);
         if (!p) throw new ErrorVisible('No se encontró el premio', 404);
-        const equipo = req.body?.equipo, cfg = await config(), opcion = req.body?.opcion || p.opcion;
+        const equipo = req.body?.equipo, opcion = req.body?.opcion || p.opcion;
+        const op = opcion && opcion === p.opcion ? { nombre: p.opcion_nombre } : opcionesPara(p, await config(), await premiosMes()).find(o => o.clave === opcion);
         if (!['sistema', 'osmosis'].includes(equipo)) throw new ErrorVisible('Confirma qué equipo se instaló');
-        if (!['dinero', ...opcionesPara(p.numero, cfg), p.opcion].includes(opcion) || !opcion) throw new ErrorVisible('Falta escoger cómo se entrega el premio');
+        if (!op) throw new ErrorVisible('Falta escoger cómo se entrega el premio');
         await moverPremio(p.id, ['Por aprobar'], {
             estado: 'Aprobado', equipo, monto: equipo === 'osmosis' ? p.monto_osmosis : p.monto_sistema,
-            opcion, opcion_nombre: opcion === p.opcion ? p.opcion_nombre : nombreOpcion(opcion, cfg), aprobado_por: nombreUsr(req.usuario), aprobado_en: iso(),
+            opcion, opcion_nombre: op.nombre, aprobado_por: nombreUsr(req.usuario), aprobado_en: iso(),
         });
         ok(await supabase.from('referidos').update({ estado: 'Premio ganado', updated_at: iso() }).eq('id', p.referido_id));
         res.json({ ok: true });
@@ -599,7 +632,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
                     const premio = {
                         id: nuevoId('prm'), referido_id: r.id, referidor_id: r.referidor_id, proyecto_id: String(proy.id), numero, equipo,
                         monto_sistema: montoPremio(numero, 'sistema', cfg), monto_osmosis: montoPremio(numero, 'osmosis', cfg), monto: montoPremio(numero, equipo, cfg),
-                        venta: ventaDeOrden(orden), estado: 'Por aprobar', created_at: iso(),
+                        venta: ventaDeOrden(orden), estado: 'Por aprobar', mes: mesDe(ahora()), created_at: iso(),
                     };
                     const { error } = await supabase.from('referidos_premios').insert(premio);
                     if (error?.code === '23505') continue;
@@ -614,7 +647,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
                 const mios = premios.filter(p => p.referido_id === r.id && p.estado !== 'Anulado');
                 const estado = mios.some(p => ['Aprobado', 'Pagado'].includes(p.estado)) ? 'Premio ganado' : listos.length ? 'Instalado' : vigentes.length ? 'En proceso'
                     : ahora() > vence ? 'Vencido' : suyos.length ? 'Cancelado' : 'Registrado';
-                if (estado !== r.estado) ok(await supabase.from('referidos').update({ estado, updated_at: iso() }).eq('id', r.id));
+                if (estado !== r.estado || (vigentes.length && !r.en_proceso_en)) ok(await supabase.from('referidos').update({ estado, updated_at: iso(), ...(vigentes.length && !r.en_proceso_en ? { en_proceso_en: iso() } : {}) }).eq('id', r.id));
                 r.estado = estado;
             }
 
@@ -633,9 +666,11 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             return { premios: nuevos };
         } finally { revisando = false; }
     }
+    // Leads: un referido con vendedor solo lo ven ese vendedor, Admin y CEO
+    const leadVisible = (usuario, lead) => esAdmin(usuario) || String(lead?.fuente || '').toLowerCase() !== 'referido' || !lead.operador_id || String(lead.operador_id) === String(usuario.id);
     const revisarSeguro = () => revisar().catch(e => console.error('[REFERIDOS] revisión:', e.message));
     if (cron) cron.schedule('*/10 * * * *', revisarSeguro);
-    return { revisar };
+    return { revisar, leadVisible };
 }
 
-module.exports = { iniciarReferidos, tel10, mismaCasa, partesDireccion, nivelDe, montoPremio, equipoDeOrden, validarConfig, codigoVendedor, nombreCorto, CONFIG_BASE };
+module.exports = { iniciarReferidos, tel10, mismaCasa, partesDireccion, nivelDe, montoPremio, equipoDeOrden, validarConfig, mesDe, codigoVendedor, nombreCorto, CONFIG_BASE };

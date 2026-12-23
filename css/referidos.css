@@ -64,6 +64,12 @@ button { cursor: pointer; }
 .boton svg { width: 22px; height: 22px; flex: none; fill: currentColor; }
 .sutil { border: 0; background: none; color: var(--accion); font-weight: 600; min-height: 44px; padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; }
 
+.hoja.mes { padding: 0; overflow: hidden; }
+.mes img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+.mes > div { padding: 18px 20px 20px; border-top: 4px solid var(--dorado); }
+.mes h2 { font-size: 1rem; font-weight: 500; color: var(--tinta-2); }
+.mes-n { font-size: 1.6rem; font-weight: 600; line-height: 1.15; margin: 2px 0 6px; text-wrap: balance; overflow-wrap: anywhere; }
+
 .saldos { display: grid; grid-template-columns: 1fr 1fr; margin: 14px 0 0; }
 .saldos div + div { border-left: 1px solid var(--linea); padding-left: 16px; }
 .saldos dt { color: var(--tinta-2); font-size: .95rem; }
@@ -147,6 +153,8 @@ form .boton { margin-top: 18px; }
   .col { display: grid; gap: 16px; }
   .hoja { padding: 26px; }
   .compartir { grid-template-columns: minmax(0, 1fr) 176px; align-items: center; }
+  .mes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } .mes img { height: 100%; aspect-ratio: auto; min-height: 210px; max-height: 300px; }
+  .mes > div { border-top: 0; border-left: 4px solid var(--dorado); padding: 26px; align-self: stretch; align-content: center; }
   .puerta { display: grid; align-items: center; padding-bottom: 130px; }
   .escala { gap: 40px; } .escala b { font-size: 2.4rem; }
   .puerta-in { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 56px; align-items: center; }

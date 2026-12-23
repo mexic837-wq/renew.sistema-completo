@@ -1,11 +1,13 @@
 -- ==============================================================================
 -- PROGRAMA DE REFERIDOS (Renew Water)
--- Ejecutar una sola vez en el editor SQL de Supabase (repetirlo no hace daño).
+-- Copiar y ejecutar completo en el editor SQL de Supabase. Sirve igual la primera vez o para
+-- actualizar una versión anterior: se puede repetir y no borra datos.
 --
 --   - referidores:        quien comparte su enlace (cualquier persona, entra con su teléfono).
 --   - referidos:          cada persona que llegó por un enlace o que registró un vendedor.
 --   - referidos_premios:  un premio por cada proyecto terminado (proyecto_id único).
---   - referidos_config:   montos por nivel y premios que se pueden escoger (se edita en Admin).
+--   - referidos_premios_mes: el premio sorpresa de cada mes (lo ponen Admin y CEO).
+--   - referidos_config:   montos por nivel y equipo que se puede escoger (se edita en Admin).
 --   - referidos_codigos:  códigos de acceso por WhatsApp (se guardan cifrados).
 -- La app nunca escribe estas tablas directamente: todo pasa por /api/referidos (referidos.js).
 -- ==============================================================================
@@ -79,6 +81,22 @@ CREATE TABLE IF NOT EXISTS public.referidos_premios (
 CREATE INDEX IF NOT EXISTS referidos_premios_referidor_idx ON public.referidos_premios (referidor_id);
 CREATE INDEX IF NOT EXISTS referidos_premios_estado_idx    ON public.referidos_premios (estado);
 
+-- Premio sorpresa: uno por mes. Lo puede escoger quien ganó en ese mes, en lugar del dinero
+CREATE TABLE IF NOT EXISTS public.referidos_premios_mes (
+    mes             TEXT PRIMARY KEY CHECK (mes ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),   -- 2027-01
+    nombre          TEXT NOT NULL,
+    nombre_en       TEXT,
+    descripcion     TEXT,
+    descripcion_en  TEXT,
+    foto            TEXT NOT NULL,
+    puesto_por      TEXT,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Columnas agregadas después de la primera versión
+ALTER TABLE public.referidos_premios ADD COLUMN IF NOT EXISTS mes TEXT;                -- mes en que se ganó (hora de Florida)
+ALTER TABLE public.referidos         ADD COLUMN IF NOT EXISTS en_proceso_en TIMESTAMPTZ;
+
 CREATE TABLE IF NOT EXISTS public.referidos_config (
     id              TEXT PRIMARY KEY,
     datos           JSONB NOT NULL,
@@ -102,3 +120,4 @@ ALTER TABLE public.referidos         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.referidos_premios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.referidos_config  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.referidos_codigos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.referidos_premios_mes ENABLE ROW LEVEL SECURITY;

@@ -4,7 +4,7 @@ const path = require('path');
 const express = require('express');
 const { iniciarReferidos } = require('../referidos.js');
 
-const UNICOS = { referidores: [['telefono'], ['codigo']], referidos_premios: [['proyecto_id']] };
+const UNICOS = { referidores: [['telefono'], ['codigo']], referidos_premios: [['proyecto_id']], referidos_premios_mes: [['mes']] };
 const VACIAS = { referidos: { estado: 'Registrado' }, referidos_premios: { estado: 'Por aprobar', opcion: null, anulado_auto: false }, referidos_codigos: { intentos: 0 } };
 
 function baseFalsa(db) {
@@ -30,10 +30,11 @@ function baseFalsa(db) {
             if (q.op === 'update') r.forEach(x => Object.assign(x, q.datos));
             if (q.op === 'delete') db[t] = tabla(t).filter(x => !cumple(x));
             r = structuredClone(r.slice(q.desde, q.desde + q.max));
+            if (q.cols) r = r.map(x => Object.fromEntries(q.cols.map(c => [c, x[c] ?? null])));
             return { data: q.uno ? r[0] || null : r, error: null };
         };
         const api = {
-            select: () => api, order: () => api, insert: (d) => { q.op = 'insert'; q.datos = d; return api; },
+            select: (c) => { if (c && !/[*(]/.test(c)) q.cols = c.split(',').map(x => x.trim()); return api; }, order: () => api, insert: (d) => { q.op = 'insert'; q.datos = d; return api; },
             upsert: (d, o) => { q.op = 'upsert'; q.datos = d; q.clave = o.onConflict; return api; },
             update: (d) => { q.op = 'update'; q.datos = d; return api; }, delete: () => { q.op = 'delete'; return api; },
             eq: (c, v) => f(x => x[c] === v), neq: (c, v) => f(x => x[c] !== v), in: (c, v) => f(x => v.includes(x[c])), is: (c) => f(x => x[c] == null),
@@ -46,7 +47,7 @@ function baseFalsa(db) {
 
 function montar({ db = {}, estatico = false } = {}) {
     Object.assign(db, {
-        usuarios: [{ id: 'u1', nombre: 'Luis', apellido: 'Pérez', rol: ['Vendedor'], telefono: '8135550101' }, { id: 'u2', nombre: 'Ana', apellido: 'Admin', rol: ['CEO'], telefono: '8135550102' }],
+        usuarios: [{ id: 'u1', nombre: 'Luis', apellido: 'Pérez', rol: ['Vendedor'], telefono: '8135550101' }, { id: 'u2', nombre: 'Ana', apellido: 'Admin', rol: ['CEO'], telefono: '8135550102' }, { id: 'u3', nombre: 'Marta', apellido: 'Ríos', rol: ['Vendedor'], telefono: '8135550103' }],
         admin_pipelines: [{ id: 'pw', nombre: 'Renew Water' }, { id: 'ps', nombre: 'Renew Solar' }],
         admin_fases: [{ id: 'f1', nombre: 'Aprobación', orden: 1, pipeline_id: 'pw' }, { id: 'f2', nombre: 'Certificado de Instalación', orden: 5, pipeline_id: 'pw' }, { id: 'f3', nombre: 'Comisión', orden: 6, pipeline_id: 'pw' }],
         clientes_maestro: [], proyectos_dinamicos: [], call_center_prospectos: [], ...db,

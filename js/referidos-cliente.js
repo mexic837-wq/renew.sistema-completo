@@ -14,6 +14,7 @@
       hechas: (n) => `${n} ${n === 1 ? 'instalación' : 'instalaciones'}`,
       compT: 'Comparte tu enlace', compS: 'Tu amigo deja sus propios datos y queda registrado a tu nombre.', copiar: 'Copiar', copiado: 'Enlace copiado', wa: 'Compartir por WhatsApp', tuEnlace: 'O copia tu enlace',
       waTxt: (l) => `Hola, te recomiendo Renew Water para mejorar el agua de tu casa. Deja tus datos aquí y te contactan: ${l}`,
+      mesT: 'Premio de este mes', mesS: (m) => `Si la instalación de tu referido termina en ${m}, puedes escogerlo en lugar del dinero.`,
       ganT: 'Tus premios', recibido: 'Recibido', pendiente: 'Por recibir', escoge: (n) => `¿Cómo quieres tu premio por ${n}?`, dinero: 'Dinero', guardar: 'Guardar mi elección', cambiar: 'Cambiar', todos: (n) => `Ver los ${n}`, guardado: 'Listo, guardamos tu elección',
       est: { 'Por aprobar': 'En revisión', 'Aprobado': 'Aprobado, en camino', 'Pagado': 'Entregado' }, osm: 'Ósmosis inversa', sinPremios: 'Tu primer premio aparece aquí cuando termine la instalación de un referido.',
       refT: 'Tus referidos', sinRef: 'Aún no tienes referidos. Comparte tu enlace con alguien que quiera mejorar su agua.', eta: { 'Registrado': 'Registrado', 'En proceso': 'En proceso', 'Instalado': 'Instalado', 'Premio ganado': 'Premio ganado', 'Cerrado': 'No continúa' },
@@ -35,6 +36,7 @@
       hechas: (n) => `${n} ${n === 1 ? 'installation' : 'installations'}`,
       compT: 'Share your link', compS: 'Your friend enters their own details and is registered under your name.', copiar: 'Copy', copiado: 'Link copied', wa: 'Share on WhatsApp', tuEnlace: 'Or copy your link',
       waTxt: (l) => `Hi, I recommend Renew Water to improve the water in your home. Leave your details here and they will contact you: ${l}`,
+      mesT: 'This month\'s reward', mesS: (m) => `If your referral\'s installation is finished in ${m}, you can choose it instead of cash.`,
       ganT: 'Your rewards', recibido: 'Received', pendiente: 'On the way', escoge: (n) => `How would you like your reward for ${n}?`, dinero: 'Cash', guardar: 'Save my choice', cambiar: 'Change', todos: (n) => `See all ${n}`, guardado: 'Done, your choice is saved',
       est: { 'Por aprobar': 'Under review', 'Aprobado': 'Approved, on the way', 'Pagado': 'Delivered' }, osm: 'Reverse osmosis', sinPremios: 'Your first reward shows up here once a referral has their system installed.',
       refT: 'Your referrals', sinRef: 'You have no referrals yet. Share your link with someone who wants better water.', eta: { 'Registrado': 'Registered', 'En proceso': 'In progress', 'Instalado': 'Installed', 'Premio ganado': 'Reward earned', 'Cerrado': 'Not continuing' },
@@ -157,15 +159,21 @@
 
   /* ---------- Tablero ---------- */
   function qr(texto) { const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }).replace(/fill="black"/g, 'fill="#04283a"'); }
-  function premioHtml(p, d) {
-    const nom = (k) => (k === 'dinero' ? t().dinero : (lang === 'en' && d.opciones[k]?.nombre_en) || d.opciones[k]?.nombre || p.opcion_nombre);
+  const enIdioma = (o, k) => (lang === 'en' && o[k + '_en']) || o[k] || '';
+  const mesHtml = (m) => {
+    if (!m) return '';
+    const mes = new Date(m.mes + '-15T12:00:00Z').toLocaleDateString(lang === 'en' ? 'en-US' : 'es-ES', { month: 'long', timeZone: 'UTC' });
+    return `<section class="hoja mes o1"><img src="${esc(m.foto)}" alt=""><div><h2>${t().mesT}</h2><p class="mes-n">${esc(enIdioma(m, 'nombre'))}</p>${enIdioma(m, 'descripcion') ? `<p>${esc(enIdioma(m, 'descripcion'))}</p>` : ''}<p class="nota">${t().mesS(mes)}</p></div></section>`;
+  };
+  function premioHtml(p) {
+    const escogido = p.puede.find(o => o.nombre === p.opcion_nombre) || { nombre: p.opcion_nombre }; // lo que escogió, aunque Renew haya cambiado el premio
     const quien = `${esc(p.nombre)}${p.equipo === 'osmosis' ? ` · ${t().osm}` : ''}`;
     if (p.estado !== 'Por aprobar' || (p.opcion && editando !== p.id)) {
-      return `<li><div class="fila"><strong>${p.opcion && p.opcion !== 'dinero' ? esc(nom(p.opcion)) : usd(p.monto)}</strong><span class="der">${t().est[p.estado]}</span></div><div class="fila"><span class="nota">${quien}</span>${p.estado === 'Por aprobar' && p.puede.length > 1 ? `<button type="button" class="sutil" data-editar="${esc(p.id)}">${t().cambiar}</button>` : ''}</div></li>`;
+      return `<li><div class="fila"><strong>${p.opcion && p.opcion !== 'dinero' ? esc(enIdioma(escogido, 'nombre')) : usd(p.monto)}</strong><span class="der">${t().est[p.estado]}</span></div><div class="fila"><span class="nota">${quien}</span>${p.estado === 'Por aprobar' && p.puede.length > 1 ? `<button type="button" class="sutil" data-editar="${esc(p.id)}">${t().cambiar}</button>` : ''}</div></li>`;
     }
-    return `<li class="premio-abierto"><h3>${t().escoge(esc(p.nombre))}</h3><fieldset class="opciones" data-premio="${esc(p.id)}">${p.puede.map((k, i) => {
-      const o = d.opciones[k] || {}, desc = (lang === 'en' && o.descripcion_en) || o.descripcion || '';
-      return `<label class="opcion"><input type="radio" name="op-${esc(p.id)}" value="${k}" ${(p.opcion ? p.opcion === k : !i) ? 'checked' : ''}><span>${k === 'dinero' ? `${t().dinero}: <strong>${usd(p.monto)}</strong>` : `<strong>${esc(nom(k))}</strong>`}${desc ? `<small>${esc(desc)}</small>` : ''}</span>${o.foto ? `<img src="${esc(o.foto)}" alt="">` : ''}</label>`;
+    return `<li class="premio-abierto"><h3>${t().escoge(esc(p.nombre))}</h3><fieldset class="opciones" data-premio="${esc(p.id)}">${p.puede.map((o, i) => {
+      const k = o.clave, desc = enIdioma(o, 'descripcion');
+      return `<label class="opcion"><input type="radio" name="op-${esc(p.id)}" value="${k}" ${(p.opcion ? p.opcion === k : !i) ? 'checked' : ''}><span>${k === 'dinero' ? `${t().dinero}: <strong>${usd(p.monto)}</strong>` : `<strong>${esc(enIdioma(o, 'nombre'))}</strong>`}${desc ? `<small>${esc(desc)}</small>` : ''}</span>${o.foto ? `<img src="${esc(o.foto)}" alt="">` : ''}</label>`;
     }).join('')}</fieldset><button type="button" class="boton" data-guardar="${esc(p.id)}">${t().guardar}</button></li>`;
   }
   let editando = null;
@@ -195,6 +203,7 @@
             <p class="tanque-pie">${t().hechas(d.ganados)}</p></div></div></section>
         <div class="cuerpo"><div class="col">
           <section class="hoja compartir o1"><div><h2>${t().compT}</h2><p class="nota">${t().compS}</p>${boton}<p class="nota sep">${t().tuEnlace}</p><div class="enlace"><input readonly value="${esc(d.enlace.replace(/^https?:\/\//, ''))}" aria-label="${t().compT}"><button type="button" id="copiar">${t().copiar}</button></div></div><div class="qr">${qr(d.enlace)}</div></section>
+          ${mesHtml(d.premioMes)}
           <section class="hoja o3"><h2>${t().refT}</h2>${d.referidos.length ? `<ul class="lista">${recorte('ref', d.referidos.map(r => {
             const n = pasos.indexOf(r.etapa) + 1;
             return `<li><div class="fila"><strong>${esc(r.nombre)}</strong><span class="der">${t().eta[r.etapa]}</span></div>${n ? `<div class="pasos" data-n="${n}" aria-hidden="true">${pasos.map((_, i) => `<i class="${i < n ? 'si' : ''}"></i>`).join('')}</div>` : ''}</li>`;
@@ -202,7 +211,7 @@
           <section class="hoja o5"><h2>${t().regT}</h2><ul class="reglas">${t().reglas.map(r => `<li>${r}</li>`).join('')}</ul></section>
         </div><div class="col">
           <section class="hoja o2"><h2>${t().ganT}</h2><dl class="saldos"><div><dt>${t().pendiente}</dt><dd>${usd(d.pendiente)}</dd></div><div><dt>${t().recibido}</dt><dd>${usd(d.pagado)}</dd></div></dl>
-            ${d.premios.length ? `<ul class="lista">${recorte('pre', ordenados.map(p => premioHtml(p, d)), 4)}</ul>` : `<p class="vacio">${t().sinPremios}</p>`}</section>
+            ${d.premios.length ? `<ul class="lista">${recorte('pre', ordenados.map(p => premioHtml(p)), 4)}</ul>` : `<p class="vacio">${t().sinPremios}</p>`}</section>
           <section class="hoja o4"><h2>${t().nivT}</h2><table class="niveles">${d.niveles.map((n, i) => `<tr class="${clase(i + 1)} ${d.nivel === i + 1 ? 'actual' : ''}"><th scope="row"><span></span>${t().rango(n.desde, d.niveles[i + 1] && d.niveles[i + 1].desde - 1)}</th><td>${usd(n.monto)}</td></tr>`).join('')}<tr><th scope="row">${t().osmFila}</th><td>${usd(d.osmosis)}</td></tr></table></section>
         </div></div><div class="fijo">${boton}</div>`;
       // En celular, al pasar la tarjeta de compartir, su botón queda fijo abajo

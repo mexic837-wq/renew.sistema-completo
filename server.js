@@ -375,7 +375,7 @@ async function limitarCambiosUsuarios(registros, sesion) {
 
 // Tablas que la app nunca toca directamente, y borrado de usuarios solo para Admin/CEO
 const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas',
-    'referidores', 'referidos', 'referidos_premios', 'referidos_config', 'referidos_codigos'];
+    'referidores', 'referidos', 'referidos_premios', 'referidos_config', 'referidos_codigos', 'referidos_premios_mes'];
 function tablaProhibida(table, sesion) {
     if (TABLAS_SOLO_SERVIDOR.includes(table)) return 'Esta tabla no se puede modificar desde la app';
     if (table === 'usuarios' && !esAdmin(sesion)) return 'Solo Admin o CEO pueden borrar usuarios';
@@ -6210,15 +6210,28 @@ app.get('/api/cc-prospectos', requiereSesion(), async (req, res) => {
 
         const { data, error } = await query;
         if (error) throw error;
-        res.json(data || []);
+        res.json((data || []).filter(l => referidos.leadVisible(req.usuario, l)));
     } catch (e) {
         console.error('[CC-PROSPECTOS] GET error:', e.message);
         res.status(500).json({ error: e.message });
     }
 });
 
+// Un referido de otro vendedor no se puede abrir, cambiar ni borrar por su dirección directa
+const soloLeadVisible = async (req, res, next) => {
+    try {
+        const { data, error } = await supabase.from('call_center_prospectos').select('id, fuente, operador_id').eq('id', req.params.id).maybeSingle();
+        if (error) throw error;
+        if (data && !referidos.leadVisible(req.usuario, data)) return res.status(404).json({ error: 'No se encontró el lead' });
+        next();
+    } catch (e) {
+        console.error('[CC-PROSPECTOS] acceso:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+};
+
 // GET: Prospecto individual
-app.get('/api/cc-prospectos/:id', requiereSesion(), async (req, res) => {
+app.get('/api/cc-prospectos/:id', requiereSesion(), soloLeadVisible, async (req, res) => {
     try {
         const { data, error } = await supabase
             .from('call_center_prospectos')
@@ -6340,7 +6353,7 @@ app.post('/api/cc-prospectos', requiereSesion(), async (req, res) => {
 
 // PATCH: Agente responde (acepta o rechaza) un prospecto asignado
 // Body: { accion: 'aceptar' | 'rechazar', ...otros_campos }
-app.patch('/api/cc-prospectos/:id', requiereSesion(), async (req, res) => {
+app.patch('/api/cc-prospectos/:id', requiereSesion(), soloLeadVisible, async (req, res) => {
     try {
         const { id } = req.params;
         const { accion, ...extraFields } = req.body;
@@ -6386,7 +6399,7 @@ app.post('/api/cc-prospectos/procesar-cola', requiereSesion(), (req, res) => {
 });
 
 // DELETE: Eliminar un prospecto de la tabla
-app.delete('/api/cc-prospectos/:id', requiereSesion(), async (req, res) => {
+app.delete('/api/cc-prospectos/:id', requiereSesion(), soloLeadVisible, async (req, res) => {
     try {
         const { id } = req.params;
         const { error } = await supabase.from('call_center_prospectos').delete().eq('id', id);
@@ -7125,7 +7138,7 @@ setTimeout(geoUbicarTodos, 20000);
 setInterval(geoUbicarTodos, 10 * 60 * 1000);
 
 // ── Programa de referidos (reglas y rutas en referidos.js) ──
-iniciarReferidos({
+const referidos = iniciarReferidos({
     app, supabase, cron, requiereSesion, esAdmin, nombreUsr, terminado: proyTerminado,
     authSecret: AUTH_SECRET, publicBaseUrl: PUBLIC_BASE_URL, grupoAdmin: TAR_GRUPO_ADMIN,
     enviarWhatsApp: async (evento, mensajes) => { // flujo n8n/referidos.json

@@ -81,7 +81,7 @@ test('recorrido completo: Luis → Pedro → María → instalación → aprobac
     assert.equal(e.db.referidos_premios.length, 1, 'revisar varias veces no repite el premio');
     assert.deepEqual(e.whatsapp.map(m => m.whatsapp).sort(), ['18135550101', '1' + PEDRO, 'grupo'].sort());
     mi = await e.pedir('GET', '/mi', null, pedro);
-    assert.equal(mi.pendiente, 500); assert.deepEqual(mi.premios[0].puede, ['dinero']);
+    assert.equal(mi.pendiente, 500); assert.deepEqual(mi.premios[0].puede.map(o => o.clave), ['dinero']);
     assert.ok(!/8,?000|"venta"|motivo|8135552|Oak/.test(JSON.stringify(mi)), 'el cliente no ve ventas, motivos ni contacto');
     const id = mi.premios[0].id;
     assert.equal((await e.pedir('POST', `/premios/${id}/elegir`, { opcion: 'especial' }, pedro)).status, 400);
@@ -191,17 +191,59 @@ test('el vendedor registra en nombre del cliente y queda anotado', async (t) => 
     assert.ok(await e.entrar(PEDRO), 'Pedro entra después con su teléfono, sin registrarse otra vez');
 });
 
-test('premio especial: se activa en Admin y respeta el nivel', async (t) => {
+const TV = { nombre: 'TV 65"', foto: '/uploads/tv.jpg' };
+test('premio sorpresa: solo Admin/CEO, vale el del mes en que se ganó y no cambia si ya lo escogieron', async (t) => {
     const e = await entorno(t);
-    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO);
-    await e.referir(await e.enlace(k)); e.comprar(e.db.referidos[0], {}, { osmosisReversa: true }); await e.revisar();
-    const cfg = { ...R.CONFIG_BASE, niveles: [{ desde: 1, monto: 9 }], opciones: { especial: { activo: true, nombre: 'TV 65"', desde: 1 }, equipo: { activo: true, nombre: 'Filtro', desde: 6 } } };
-    assert.equal((await e.pedir('PUT', '/config', cfg, 'u1')).status, 403);
-    assert.equal((await e.pedir('PUT', '/config', cfg, 'u2')).status, 200);
-    const p = (await e.pedir('GET', '/mi', null, k)).premios[0];
-    assert.deepEqual(p.puede, ['dinero', 'especial']); assert.equal(p.monto, 200);
-    await e.pedir('POST', `/premios/${p.id}/elegir`, { opcion: 'especial' }, k);
-    await e.pedir('POST', `/premios/${p.id}/aprobar`, { equipo: 'sistema' }, 'u2');
-    const f = e.db.referidos_premios[0];
-    assert.equal(f.monto, 500, 'Admin corrigió el equipo; vale lo del día en que se ganó'); assert.equal(f.opcion_nombre, 'TV 65"');
+    e.reloj.ms = Date.parse('2027-02-01T04:50:00Z'); // 31 de enero, 11:50 p. m. en Florida
+    for (const [m, r, b] of [['PUT', '/premio-mes/2027-01', TV], ['DELETE', '/premio-mes/2027-01'], ['PUT', '/config', R.CONFIG_BASE]]) assert.equal((await e.pedir(m, r, b, 'u1')).status, 403);
+    assert.equal((await e.pedir('PUT', '/premio-mes/2027-01', { nombre: 'TV' }, 'u2')).status, 400, 'falta la foto');
+    for (const m of ['2026-12', '2029-01', '2027-13', 'x']) assert.equal((await e.pedir('PUT', '/premio-mes/' + m, TV, 'u2')).status, 400, m);
+    assert.equal((await e.pedir('PUT', '/premio-mes/2027-01', TV, 'u2')).status, 200);
+    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO), enlace = await e.enlace(k);
+    for (let i = 0; i < 3; i++) await e.referir(enlace);
+    e.comprar(e.db.referidos[0]); e.comprar(e.db.referidos[1], {}, { osmosisReversa: true }); await e.revisar();
+    let mi = await e.pedir('GET', '/mi', null, k);
+    assert.equal(mi.premioMes.nombre, 'TV 65"');
+    const claves = (p) => p.puede.map(o => o.clave), de = (n) => mi.premios.find(p => p.numero === n);
+    assert.deepEqual(claves(de(1)), ['dinero', 'especial']);
+    assert.equal((await e.pedir('POST', `/premios/${de(1).id}/elegir`, { opcion: 'especial' }, k)).status, 200);
+    await e.pedir('PUT', '/premio-mes/2027-01', { ...TV, nombre: 'Bicicleta' }, 'u2');
+    e.reloj.ms += 15 * 60000; // ya es febrero en Florida, sin premio cargado
+    e.comprar(e.db.referidos[2]); await e.revisar();
+    mi = await e.pedir('GET', '/mi', null, k);
+    assert.equal(mi.premioMes, null);
+    assert.deepEqual(claves(de(3)), ['dinero'], 'febrero no tiene premio');
+    assert.equal(de(1).opcion_nombre, 'TV 65"', 'lo escogido no cambia');
+    assert.equal(de(2).puede[1].nombre, 'Bicicleta', 'quien ganó en enero lo puede escoger en febrero');
+    assert.equal((await e.pedir('POST', `/premios/${de(3).id}/elegir`, { opcion: 'especial' }, k)).status, 400);
+    assert.equal((await e.pedir('PUT', '/premio-mes/2027-01', TV, 'u2')).status, 400, 'enero ya pasó');
+    // Admin corrige el equipo: paga lo del día en que se ganó, aunque cambie la configuración
+    await e.pedir('PUT', '/config', { ...R.CONFIG_BASE, niveles: [{ desde: 1, monto: 9 }] }, 'u2');
+    assert.equal(de(2).monto, 200);
+    await e.pedir('POST', `/premios/${de(2).id}/aprobar`, { equipo: 'sistema', opcion: 'dinero' }, 'u2');
+    assert.equal(e.db.referidos_premios.find(p => p.numero === 2).monto, 500);
+});
+
+test('privacidad: cada vendedor ve solo lo de su enlace; Admin y CEO ven todo', async (t) => {
+    const e = await entorno(t);
+    const liga = async (u) => (await e.pedir('GET', '/vendedor', null, u)).enlace.split('r=')[1];
+    assert.notEqual(await liga('u1'), await liga('u3'));
+    const pedro = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO, await liga('u1')), rosa = await e.entrar('8135551001', 'Rosa Díaz', '9 Pine Rd, Tampa', await liga('u3'));
+    await e.referir(await e.enlace(pedro), { nombre: 'María de Luis' }); await e.referir(await e.enlace(rosa), { nombre: 'Juan de Marta' });
+    e.db.referidos.forEach(r => e.comprar(r)); await e.revisar();
+    const ve = async (u) => { const v = await e.pedir('GET', '/vendedor', null, u); return [v.referidos.map(r => r.nombre), v.referidores.map(r => r.nombre), v.admin]; };
+    assert.deepEqual(await ve('u1'), [['María de Luis'], ['Pedro Gómez'], false]);
+    assert.deepEqual(await ve('u3'), [['Juan de Marta'], ['Rosa Díaz'], false]);
+    const v = await e.pedir('GET', '/vendedor', null, 'u1');
+    assert.equal(v.referidos[0].premios[0].estado, 'Por aprobar'); assert.ok(!/venta|8000/.test(JSON.stringify(v)));
+    assert.equal((await e.pedir('GET', '/admin', null, 'u2')).referidos.length, 2);
+    // Registrar a nombre de alguien de otro vendedor
+    const cuerpo = { referidor: { telefono: '8135551001' }, referido: { nombre: 'Otra Persona', telefono: '8135558800', direccion: '5 Elm St, Tampa', acepta: true } };
+    assert.equal((await e.pedir('POST', '/vendedor/registrar', cuerpo, 'u1')).status, 403);
+    assert.equal(e.db.referidos.length, 2);
+    // Leads
+    const [mio, ajeno] = e.db.call_center_prospectos, [luis, ana, marta] = e.db.usuarios;
+    assert.ok(e.leadVisible(luis, mio)); assert.ok(!e.leadVisible(luis, ajeno)); assert.ok(e.leadVisible(marta, ajeno)); assert.ok(e.leadVisible(ana, ajeno));
+    assert.ok(e.leadVisible(luis, { fuente: 'sitio_web', operador_id: 'u3' }), 'los demás leads siguen igual');
+    assert.ok(e.leadVisible(luis, { fuente: 'referido', operador_id: null }), 'sin vendedor lo atiende Call Center');
 });
