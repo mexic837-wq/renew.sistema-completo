@@ -2362,7 +2362,7 @@ app.post('/api/sync-google-sheets', requiereSesion(), async (req, res) => {
         console.log('[API/SYNC] Petición manual de sincronización recibida.');
         const result = await syncPreciosFromSheets(supabase);
         if (result.success) {
-            res.json({ success: true, count: result.count, message: result.message || 'Sincronizado' });
+            res.json({ success: true, count: result.count, ocultos: result.ocultos || [], manuales: result.manuales || [], message: result.message || 'Sincronizado' });
         } else {
             res.status(500).json({ success: false, error: result.error });
         }

@@ -5,7 +5,7 @@
 import { 
   getDealById, advanceDealPhase, formatDate, syncKanbanActivity, 
   uploadFile, getAdminPipelines, getAdminFases, getRespuestasByProyecto,
-  getAdminCampos, saveGranular, saveRecibo, getDB
+  getAdminCampos, saveGranular, saveRecibo, getDB, inventarioDeSede
 } from '../api.js';
 import { showToast } from '../components/toast.js';
 import { pedirDatosRecibo } from '../components/monto-recibo.js?v=3';
@@ -1324,14 +1324,9 @@ window.setCartSede = (sede) => {
 
 function renderCartItems(query = '') {
     const container = document.getElementById('cart-inv-items');
-    const db = getDB();
-    const inv = db.inventarioGlobal || [];
-    
-    const filtered = inv.filter(item => {
-        const matchesSede = item.locacion === cartSelectedSede;
-        const matchesSearch = !query || item.nombreItem.toLowerCase().includes(query) || item.id.toLowerCase().includes(query);
-        return matchesSede && matchesSearch;
-    });
+    // Los mismos artículos que la pantalla Inventario (Water sale de la lista de precios)
+    const filtered = inventarioDeSede(cartSelectedSede).filter(item =>
+        !query || `${item.nombreItem || ''} ${item.codigoLista || ''} ${item.id}`.toLowerCase().includes(query));
 
     if (filtered.length === 0) {
         container.innerHTML = `<p class="text-center py-10 text-gray-400 text-xs italic">No hay artículos que coincidan</p>`;
@@ -1345,7 +1340,7 @@ function renderCartItems(query = '') {
         return `
             <div class="bg-gray-50 dark:bg-white/[0.03] p-4 rounded-2xl border border-gray-100 dark:border-white/5 flex items-center justify-between group">
                 <div class="flex-1 min-width-0">
-                    <p class="text-[8px] font-black text-tealAccent uppercase opacity-60">${item.id}</p>
+                    <p class="text-[8px] font-black text-tealAccent uppercase opacity-60">${item.codigoLista || item.id}</p>
                     <p class="text-sm font-black text-gray-900 dark:text-white uppercase truncate">${item.nombreItem}</p>
                     <p class="text-[10px] text-gray-400 font-bold uppercase mt-1">Stock: ${item.stockActual} unidades</p>
                 </div>

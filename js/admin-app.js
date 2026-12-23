@@ -7,7 +7,7 @@ import {
   deleteAdminPipeline, deleteAdminFase, deleteAdminCampo, reorderAdminCampos, reorderAdminFases,
   getAdminWorkers, saveAdminWorker, deleteAdminWorker,
   getClientesMaestro, updateClientMaestro, deleteClientesMaestro,
-  getInventario, inventarioWaterDeSede, moverStock, saveInventario, deleteInventarioItem, getHistorialInventario, saveHistorialInventario, 
+  getInventario, getListaPrecios, inventarioWaterDeSede, moverStock, saveInventario, deleteInventarioItem, getHistorialInventario, saveHistorialInventario, 
   syncClientStatuses, deleteAdminProject, advanceDealPhase, syncKanbanActivity, getCurrentUser,
   getCatalogos, saveCatalogo, deleteRecord,
   getInternalMessages, sendInternalMessage, markMessageAsRead, updateInternalMessage, deleteInternalMessage,
@@ -10593,14 +10593,17 @@ window._verAdelantosWorker = async function(workerId, workerName) {
 };
 
 window.syncGoogleSheets = async () => {
-    if (!confirm('¿Seguro que deseas sincronizar la lista de precios con Google Sheets? Esto actualizará todos los precios en la base de datos.')) return;
+    if (!confirm('¿Seguro que deseas sincronizar la lista de precios con Google Sheets? Esto actualizará los productos y precios de la lista, el catálogo y el inventario. Las cantidades del inventario no se tocan.')) return;
     const btn = document.getElementById('btn-sync-sheets');
     if (btn) btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Sincronizando...';
     try {
         const res = await fetch('/api/sync-google-sheets', { method: 'POST' });
         const json = await res.json();
         if (json.success) {
-            alert(`¡Sincronización exitosa! Se actualizaron ${json.count} productos.`);
+            const lista = (titulo, l) => l?.length ? `\n\n${titulo} (${l.length}):\n${l.slice(0, 15).join('\n')}${l.length > 15 ? '\n…' : ''}` : '';
+            alert(`¡Sincronización exitosa! Se actualizaron ${json.count} productos.`
+                + lista('Ya no están en el Excel y dejaron de mostrarse', json.ocultos)
+                + lista('Agregados a mano, no están en el Excel y se siguen mostrando', json.manuales));
             renderListaPreciosAdmin(); // Recargar la vista localmente si ya se bajaron los datos o si podemos pedir fresh fetch
             // Idealmente forzar refetch
             initDB().then(() => renderListaPreciosAdmin());
@@ -10617,7 +10620,7 @@ window.syncGoogleSheets = async () => {
 // ââ‚¬ââ‚¬ââ‚¬ LISTA DE PRECIOS RENEW WATER ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬ââ‚¬
 async function renderListaPreciosAdmin() {
   const db = getDB();
-  const allProducts = db.Water_Productos || [];
+  const allProducts = (await getListaPrecios()).filter(p => p.es_activo !== false);
   
   const currentUsr = JSON.parse(localStorage.getItem('rs_user') || '{}');
   const rolName = window.getUserRoles(currentUsr).join(" ").toLowerCase();

@@ -2,7 +2,7 @@
    RENEW SOLAR – screens/inventory.js
    Drill-down Inventory Form for Techs
    ============================================================ */
-import { getInventario, inventarioWaterDeSede, moverStock, saveInventario, getHistorialInventario, saveHistorialInventario, getDB, saveDB, saveGranular, syncKanbanActivity, uploadFile } from '../api.js';
+import { getInventario, inventarioWaterDeSede, inventarioDeSede, moverStock, saveInventario, getHistorialInventario, saveHistorialInventario, getDB, saveDB, saveGranular, syncKanbanActivity, uploadFile } from '../api.js';
 import { encabezado } from '../components/encabezado.js';
 import { showToast } from '../components/toast.js';
 import { navigate, getCurrentUser } from '../app.js';
@@ -41,6 +41,7 @@ function escHtml(v) {
 }
 
 function itemsDe(sede, eco) {
+  if (!eco) return inventarioDeSede(sede);
   // Water: mismos productos que la lista de precios
   if (eco === 'water') {
     const vinculados = inventarioWaterDeSede(sede);
@@ -48,7 +49,7 @@ function itemsDe(sede, eco) {
   }
   return getInventario().filter(item => {
     const matchesSede = item.locacion === sede;
-    const matchesEco = !eco || (item.category === eco) || (item.ecosistema && item.ecosistema.toLowerCase().includes(eco));
+    const matchesEco = (item.category === eco) || (item.ecosistema && item.ecosistema.toLowerCase().includes(eco));
     return matchesSede && matchesEco;
   });
 }

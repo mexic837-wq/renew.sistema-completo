@@ -1166,7 +1166,12 @@ export async function getListaPrecios(sedeFilter = null) {
   if (sedeFilter) {
     items = items.filter(p => p.sede === sedeFilter || p.sede === 'todas');
   }
-  return items.sort((a, b) => (a.orden || 0) - (b.orden || 0));
+  return items.sort(porOrdenExcel);
+}
+
+// El orden del Excel; los que no lo tienen (agregados a mano) van al final
+function porOrdenExcel(a, b) {
+  return (a.orden || 1e9) - (b.orden || 1e9);
 }
 
 export async function saveListaPrecio(producto) {
@@ -1552,10 +1557,12 @@ export function codigoBaseInventario(id) {
 // Si la lista de precios no está cargada devuelve null para usar el inventario tal cual.
 export function inventarioWaterDeSede(sede) {
   const db = getDB();
+  const vistos = new Set(); // un código, un artículo
   const productos = (db.Water_Productos || [])
     .filter(p => p.es_activo !== false && p.codigo)
     .filter(p => !p.sede || p.sede === 'todas' || p.sede === sede)
-    .sort((a, b) => (a.orden || 0) - (b.orden || 0));
+    .sort(porOrdenExcel)
+    .filter(p => !vistos.has(normCodigo(p.codigo)) && vistos.add(normCodigo(p.codigo)));
   if (!productos.length) return null;
 
   if (!Array.isArray(db.inventarioGlobal)) db.inventarioGlobal = [];
@@ -1572,16 +1579,26 @@ export function inventarioWaterDeSede(sede) {
       inv.push(row);
     }
     // Nombre, línea y datos técnicos salen de la lista de precios
+    // (si en el Excel una casilla está vacía, aquí también: no se deja el dato viejo)
     row.nombreItem = p.nombre || row.nombreItem;
     row.ecosistema = p.categoria || row.ecosistema;
-    row.medida = p.medida || row.medida;
-    row.boton = p.boton || row.boton;
-    row.color = p.color || row.color;
+    row.medida = p.medida || null;
+    row.boton = p.boton || null;
+    row.color = p.color || null;
     row.category = 'water';
     row.codigoLista = codigo;
     row.stockActual = Number(row.stockActual) || 0;
     return row;
   });
+}
+
+// Todo lo que maneja una sede: Water según la lista de precios y, solo en Orlando, además Solar y Home.
+export function inventarioDeSede(sede) {
+  const es = (i, eco) => i.category === eco || String(i.ecosistema || '').toLowerCase().includes(eco);
+  const deSede = () => getInventario().filter(i => i.locacion === sede);
+  const water = inventarioWaterDeSede(sede) || deSede().filter(i => es(i, 'water'));
+  const otros = sede === 'orlando' ? deSede().filter(i => es(i, 'solar') || es(i, 'home')) : [];
+  return [...new Set([...water, ...otros])];
 }
 
 // Envía solo los registros de una tabla a /api/upsert (sin tocar el caché).
