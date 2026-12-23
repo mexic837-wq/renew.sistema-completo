@@ -131,10 +131,22 @@ const TXT = {
 
 class ErrorVisible extends Error { constructor(msg, status = 400, extra = {}) { super(msg); this.status = status; this.extra = extra; } }
 
+/** La página se ve como /referidos. Va antes de express.static, que la entrega con sus cabeceras. */
+function direccionPagina(app) {
+    const ir = (req, res) => res.redirect(302, '/referidos' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''));
+    app.get('/', (req, res, next) => (/^referidos\./i.test(req.hostname || '') ? ir(req, res) : next()));
+    app.get('/referidos.html', ir); // enlaces y QR que ya se compartieron
+    app.get('/referidos', (req, res, next) => {
+        if (req.path.endsWith('/')) return ir(req, res);
+        req.url = req.url.replace(/^[^?]*/, '/referidos.html');
+        next();
+    });
+}
+
 function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombreUsr, terminado, authSecret, publicBaseUrl, enviarWhatsApp, grupoAdmin, ahora = () => Date.now() }) {
     // Llave propia: un pase de referidor no vale en requiereSesion y el del personal no vale aquí
     const LLAVE = crypto.createHmac('sha256', authSecret).update('referidos').digest('hex');
-    const PAGINA = (process.env.REFERIDOS_URL || `${publicBaseUrl}/referidos.html`).replace(/\/$/, '');
+    const PAGINA = (process.env.REFERIDOS_URL || `${publicBaseUrl}/referidos`).replace(/\/$/, '');
     const APP = `${publicBaseUrl}/index.html`;
     const iso = (ms = ahora()) => new Date(ms).toISOString();
     const enlaceDe = (codigo) => `${PAGINA}?r=${codigo}`;
@@ -673,4 +685,4 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     return { revisar, leadVisible };
 }
 
-module.exports = { iniciarReferidos, tel10, mismaCasa, partesDireccion, nivelDe, montoPremio, equipoDeOrden, validarConfig, mesDe, codigoVendedor, nombreCorto, CONFIG_BASE };
+module.exports = { iniciarReferidos, direccionPagina, tel10, mismaCasa, partesDireccion, nivelDe, montoPremio, equipoDeOrden, validarConfig, mesDe, codigoVendedor, nombreCorto, CONFIG_BASE };

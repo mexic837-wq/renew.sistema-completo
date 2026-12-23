@@ -1,4 +1,4 @@
-// Demo local con datos inventados (sin Supabase ni WhatsApp): node scripts/demo_referidos.js → http://localhost:3055/referidos.html
+// Demo local con datos inventados (sin Supabase ni WhatsApp): node scripts/demo_referidos.js → http://localhost:3055/referidos
 // Cualquier teléfono sirve; el código sale en esta consola. Pedro: 813 555 1000. Pases del personal en las pruebas: "u1" (vendedor) y "u2" (CEO).
 const { montar } = require('./referidos_prueba.js');
 const { mesDe } = require('../referidos.js');
@@ -22,6 +22,6 @@ if (require.main === module) {
     const push = e.whatsapp.push.bind(e.whatsapp);
     e.whatsapp.push = (m) => { console.log(`[WhatsApp a ${m.whatsapp}] ${m.texto.replace(/\n+/g, ' / ')}`); return push(m); };
     e.app.get('/uploads/demo-premio.svg', (_, r) => r.type('svg').send(FOTO));
-    e.app.listen(process.env.PORT || 3055, () => console.log('Demo en http://localhost:' + (process.env.PORT || 3055) + '/referidos.html'));
+    e.app.listen(process.env.PORT || 3055, () => console.log('Demo en http://localhost:' + (process.env.PORT || 3055) + '/referidos'));
 }
 module.exports = { datos };
