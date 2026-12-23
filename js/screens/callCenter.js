@@ -76,6 +76,10 @@ async function crearLeadEnCRM(prospecto, ecosistemas, notas, operador, tipo = 'p
   const ecosistema = ecos.join(', ');
   const origenCC = prospecto.origen ? `Origen del lead: ${prospecto.origen}` : '';
 
+  // Del programa de referidos: conserva quién lo refirió y su vendedor (el servidor los puso en el lead)
+  const esReferido = String(prospecto.fuente || '').toLowerCase() === 'referido';
+  const vendedorRef = esReferido && prospecto.operador_id ? { id: prospecto.operador_id, nombre: prospecto.operador_nombre || '' } : null;
+
   const newCliente = {
     id:                       'cli_' + Date.now().toString(36),
     nombre:                   prospecto.nombre    || 'Prospecto CC',
@@ -89,16 +93,21 @@ async function crearLeadEnCRM(prospecto, ecosistemas, notas, operador, tipo = 'p
     estado:                   'Lead',
     macro_estado:             'Prospecto',
     fecha:                    new Date().toISOString(),
-    origen_tipo:              'call_center',
-    origen_nombre:            `${operador.nombre || ''} ${operador.apellido || ''}`.trim(),
+    origen_tipo:              esReferido ? 'referido' : 'call_center',
+    origen_nombre:            esReferido ? String(prospecto.origen || '').replace(/^Referido por /, '') : `${operador.nombre || ''} ${operador.apellido || ''}`.trim(),
     origen_id:                operador.id,
-    vendedor_asignado_id:     null,
-    vendedor_asignado_nombre: null,
+    vendedor_asignado_id:     vendedorRef?.id || null,
+    vendedor_asignado_nombre: vendedorRef?.nombre || null,
     historial_llamadas:       prospecto.historial_llamadas || []
   };
 
 
   await saveGranular('clientes_maestro', [newCliente]);
+  if (esReferido) {
+    // Si falla no se pierde nada: la revisión del servidor también lo vincula por teléfono
+    fetch('/api/referidos/vincular', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lead_id: prospecto.id, cliente_id: newCliente.id }) })
+      .catch(e => console.warn('[Referidos] vincular:', e.message));
+  }
   const db = getDB();
   if (db && Array.isArray(db.Clientes_Maestro) && !db.Clientes_Maestro.some(c => c.id === newCliente.id)) db.Clientes_Maestro.push(newCliente);
 
@@ -106,7 +115,7 @@ async function crearLeadEnCRM(prospecto, ecosistemas, notas, operador, tipo = 'p
   let proyecto = null;
   if (tipo === 'cliente') {
     for (const eco of ecos) {
-      const res = await createDynamicDeal({ cliente_id: newCliente.id, respuestas: {}, pipelineName: eco, responsable_id: operador.id });
+      const res = await createDynamicDeal({ cliente_id: newCliente.id, respuestas: {}, pipelineName: eco, responsable_id: vendedorRef?.id || operador.id });
       if (res && res.pipeline_id && !proyecto) proyecto = res;
     }
   }

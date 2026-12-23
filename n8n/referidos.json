@@ -1,0 +1,107 @@
+{
+  "name": "Renew - Referidos (WhatsApp)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "referidos",
+        "options": {}
+      },
+      "id": "d5000000-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "referidos"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Un mensaje por persona (el servidor ya los manda redactados)\nconst mensajes = $input.first().json.body.mensajes || [];\nreturn mensajes.filter((m) => m.whatsapp && m.texto).map((m) => ({ json: m }));"
+      },
+      "id": "d5000000-0000-4000-8000-000000000002",
+      "name": "Separar por persona",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.whatsapp }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.texto }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "d5000000-0000-4000-8000-000000000003",
+      "name": "WhatsApp a cada persona",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Separar por persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar por persona": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp a cada persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
