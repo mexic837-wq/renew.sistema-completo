@@ -1546,6 +1546,13 @@ function normCodigo(c) {
 }
 const normNombre = (n) => String(n ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9+]/gi, '').toUpperCase();
 
+// Palabras que identifican un artículo, sin acentos ni palabras que no distinguen
+const SINONIMOS = { ETAPA: 'PASOS', ETAPAS: 'PASOS', PASO: 'PASOS', ECONOMICO: 'ECONOMICA', CLASICO: 'CLASICA', PREMIUN: 'PREMIUM' };
+function palabrasArticulo(nombre, linea) {
+  const l = `${nombre || ''} ${linea || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().match(/[A-Z0-9]+/g) || [];
+  return new Set(l.map(x => SINONIMOS[x] || x).filter(x => !['RENEW', 'LINEA', 'TODAS', 'DE', 'S'].includes(x)));
+}
+
 export function codigoBaseInventario(id) {
   const c = normCodigo(id);
   // Sufijo de sede: "-ORL", "-MIA"… (también tolera errores como "-ORLL")
@@ -1570,13 +1577,29 @@ export function inventarioWaterDeSede(sede) {
   const inv = db.inventarioGlobal;
   const sufijo = String(sede).substring(0, 3).toUpperCase();
 
-  // Si en el Excel le cambiaron el código, su stock sigue guardado con el código anterior: se busca por nombre
-  // (solo si hay un único artículo posible, para no mezclar productos)
+  // Artículos guardados con un código que no está en el Excel (códigos viejos): se vinculan solos.
+  // Primero por nombre igual; si no, cuando todas sus palabras (nombre y línea) están en un único
+  // producto: "RENEW 4 PASOS SMALL · ECONOMICA" → "RENEW 4 PASOS S/CARCASA SMALL · LÍNEA RENEW ECONÓMICA".
+  // Si hay duda entre dos productos no se vincula, para no mezclar cantidades.
+  const viejos = new Map(); // código del Excel → [{ fila, igual }]
+  inv.filter(i => i.locacion === sede && !['solar', 'home'].includes(i.category) && !vistos.has(codigoBaseInventario(i.id))).forEach(fila => {
+    const n = normNombre(fila.nombreItem);
+    if (!n) return;
+    let c = productos.filter(p => normNombre(p.nombre) === n);
+    const igual = c.length > 0;
+    if (!igual) {
+      const suyas = palabrasArticulo(fila.nombreItem, fila.ecosistema);
+      if (suyas.size < 3) return;
+      c = productos.filter(p => { const w = palabrasArticulo(p.nombre, p.categoria); return [...suyas].every(x => w.has(x)); });
+    }
+    if (c.length !== 1) return;
+    const k = normCodigo(c[0].codigo);
+    viejos.set(k, [...(viejos.get(k) || []), { fila, igual }]);
+  });
   const deOtroCodigo = (p) => {
-    const n = normNombre(p.nombre);
-    if (!n || productos.filter(x => normNombre(x.nombre) === n).length > 1) return null;
-    const c = inv.filter(i => i.locacion === sede && !['solar', 'home'].includes(i.category) && normNombre(i.nombreItem) === n && !vistos.has(codigoBaseInventario(i.id)));
-    return c.length === 1 ? c[0] : null;
+    const l = viejos.get(normCodigo(p.codigo)) || [];
+    const iguales = l.filter(x => x.igual);
+    return l.length === 1 ? l[0].fila : iguales.length === 1 ? iguales[0].fila : null;
   };
 
   return productos.map(p => {
