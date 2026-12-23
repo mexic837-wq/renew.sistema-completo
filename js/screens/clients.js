@@ -2,11 +2,12 @@ import { getClientesMaestro, createDynamicDeal, updateClientMaestro, getDB, getD
 // Removed import from ../app.js to break circular dependency
 import { showToast } from '../components/toast.js';
 import { estilosRespuesta, estadoRespuesta, preguntaRespuesta, activarRespuesta } from '../components/respuesta.js?v=1';
+import { asignacionesDe, buscarAsignaciones, pintarAsignaciones } from '../components/historial-asignaciones.js?v=1';
 import { t } from '../i18n.js';
 
 
 let editingClientId = null;
-let currentClientsTab = 'prospectos'; // 'prospectos' | 'clientes' (en proceso) | 'cerrados' | 'declinados' | 'kanban'
+let currentClientsTab = 'prospectos'; // 'prospectos' | 'clientes' (en proceso) | 'cerrados' | 'declinados' | 'kanban' | 'asignaciones'
 
 // Vista de "Citas" solo para quien es únicamente técnico (si además es Admin, Vendedor, etc. ve sus clientes)
 function esTecnicoPuro(user) {
@@ -14,6 +15,7 @@ function esTecnicoPuro(user) {
   return roles.some(r => /t[eé]cn[io]co/i.test(r)) && roles.every(r => /t[eé]cn[io]co/i.test(r));
 }
 let activeDeptFilter = null;
+const _veAsignaciones = (user) => !!user && window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo'].includes(r));
 
 // ── Helpers ──────────────────────────────────────────────────
 function cleanDisplay(val) {
@@ -259,6 +261,14 @@ export async function renderClients() {
     const tabCerrados = document.querySelector('[data-clients-tab="cerrados"]');
     if (tabCerrados) tabCerrados.style.display = isTecnico ? 'none' : '';
     if (isTecnico && currentClientsTab === 'cerrados') currentClientsTab = 'clientes';
+    // Historial de asignaciones de representante: solo Admin y CEO
+    const tabAsig = document.querySelector('[data-clients-tab="asignaciones"]');
+    const veAsignaciones = _veAsignaciones(user);
+    if (tabAsig) tabAsig.style.display = veAsignaciones ? '' : 'none';
+    if (!veAsignaciones && currentClientsTab === 'asignaciones') {
+      currentClientsTab = 'prospectos';
+      document.querySelectorAll('[data-clients-tab]').forEach(b => b.classList.toggle('active', b.dataset.clientsTab === 'prospectos'));
+    }
     document.querySelectorAll('[data-clients-tab]').forEach(btn => {
       // Update tab labels
       if (isTecnico) {
@@ -573,6 +583,15 @@ async function _renderListaTurno(user, container, vigente) {
   if (btnCer) btnCer.innerHTML = `Cliente <span style="font-size:0.8em;opacity:0.8">(${countCerrados})</span>`;
   if (btnDec) {
       btnDec.innerHTML = `Declinado <span style="font-size:0.8em;opacity:0.8">(${countDeclinados})</span>`;
+  }
+  if (_veAsignaciones(user)) {
+      const asignaciones = buscarAsignaciones(asignacionesDe(misClientes, db.Usuarios), searchInput?.value);
+      const btnAsig = document.querySelector('[data-clients-tab="asignaciones"]');
+      if (btnAsig) btnAsig.innerHTML = `Asignaciones <span style="font-size:0.8em;opacity:0.8">(${asignaciones.length})</span>`;
+      if (currentClientsTab === 'asignaciones') {
+          pintarAsignaciones(container, asignaciones, (c) => abrirClienteDesdeEnlace(c.id));
+          return;
+      }
   }
   // ---------------------------------------------
 
