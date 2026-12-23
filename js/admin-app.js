@@ -872,6 +872,10 @@ const updateAdminNavLabels = () => {
     }
     */
 
+    if (!/\b(admin|administrador|ceo)\b/.test(rol)) {
+        document.querySelectorAll('#admin-nav a[data-view="referidos"]').forEach(el => { el.style.display = 'none'; });
+    }
+
     if (CHATS_AGENTE_DESACTIVADO) {
         document.querySelectorAll('#admin-nav a[data-view="chats-agente"]').forEach(el => { el.style.display = 'none'; });
     }
@@ -3238,6 +3242,7 @@ window.renderView = async function renderView() {
       'kanban': 'Comercial',
       'call-center': 'Comercial',
       'chats-agente': 'Comercial',
+      'referidos': 'Comercial',
       'hrhub': 'Operaciones',
       'proveedores': 'Operaciones',
       'inventario': 'Operaciones',
@@ -3815,6 +3820,12 @@ window.renderView = async function renderView() {
     setGlobalButton(true, '<i class="fa-solid fa-plus"></i> Nuevo servicio');
     const mServ = await import('./admin-servicios.js?v=7');
     await mServ.renderServiciosAdmin(UI.canvas);
+  } else if (state.activeView === 'referidos') {
+    if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-user-group text-tealAccent"></i> Referidos';
+    if (UI.viewDesc) UI.viewDesc.textContent = 'Premios, referidos y referidores de Renew Water.';
+    setGlobalButton(false, '');
+    const mRef = await import('./admin-referidos.js?v=1');
+    await mRef.renderReferidosAdmin(UI.canvas);
   } else if (state.activeView === 'mapa-admin') {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-map-location-dot text-tealAccent"></i> Mapa Clientes';
     if (UI.viewDesc) UI.viewDesc.textContent = 'Ubicaci\u00f3n global de todos los clientes en Renew OS.';
@@ -11653,6 +11664,7 @@ window.renderRolesBuilder = function() {
         { id: 'app_adelantos', label: 'Mis Adelantos' },
         { id: 'app_servicios', label: 'Servicios (Mantenimientos)' },
         { id: 'app_tareas', label: 'Tareas' },
+        { id: 'app_referidos', label: 'Referidos' },
         { id: 'app_precios', label: 'Lista de Precios' },
         { id: 'app_plantillas', label: 'Plantillas' },
         { id: 'app_calc', label: 'Calculadora Solar' },

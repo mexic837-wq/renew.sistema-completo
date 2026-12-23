@@ -25,6 +25,7 @@ const supabaseStorage = supabase;
 const cron = require('node-cron');
 const { syncPreciosFromSheets } = require('./google-sheets-sync.js');
 const { filtroRecibos, trabajadoresVisibles, CLAVES_RECIBO } = require('./recibos-privados.js');
+const { iniciarReferidos } = require('./referidos.js');
 
 // Sincronización Automática de Precios a las 10:00 AM todos los días
 cron.schedule('0 10 * * *', async () => {
@@ -63,6 +64,9 @@ app.use((req, res, next) => {
     next();
 });
 
+// Programa de referidos: referidos.renewgroup.site abre su página en la raíz
+app.get('/', (req, res, next) => (/^referidos\./i.test(req.hostname || '') ? res.redirect(302, '/referidos.html' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '')) : next()));
+
 // Serve static files — JS and HTML always get no-cache so browsers pick up updates immediately
 app.use(express.static(path.join(__dirname), {
     setHeaders: (res, filePath) => {
@@ -72,7 +76,7 @@ app.use(express.static(path.join(__dirname), {
             res.setHeader('Expires', '0');
         }
         // El enlace de firma lleva la clave en la dirección: no se comparte con otros sitios ni se incrusta
-        if (filePath.endsWith('firmar.html')) {
+        if (filePath.endsWith('firmar.html') || filePath.endsWith('referidos.html')) {
             res.setHeader('Referrer-Policy', 'no-referrer');
             res.setHeader('X-Frame-Options', 'DENY');
         }
@@ -370,7 +374,8 @@ async function limitarCambiosUsuarios(registros, sesion) {
 }
 
 // Tablas que la app nunca toca directamente, y borrado de usuarios solo para Admin/CEO
-const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas'];
+const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas',
+    'referidores', 'referidos', 'referidos_premios', 'referidos_config', 'referidos_codigos'];
 function tablaProhibida(table, sesion) {
     if (TABLAS_SOLO_SERVIDOR.includes(table)) return 'Esta tabla no se puede modificar desde la app';
     if (table === 'usuarios' && !esAdmin(sesion)) return 'Solo Admin o CEO pueden borrar usuarios';
@@ -1957,13 +1962,14 @@ async function proyectosFinalizados(proyectos) {
     if (!vigentes.length) return false;
     if (vigentes.every(proyCerrado)) return true;
     const { data: fases } = await supabase.from('admin_fases').select('id, nombre, orden, pipeline_id').in('pipeline_id', [...new Set(vigentes.map(p => p.pipeline_id).filter(Boolean))]);
-    return vigentes.every(p => {
-        if (proyCerrado(p)) return true;
-        const fase = (fases || []).find(f => String(f.id) === String(p.fase_id));
-        if (!fase) return false;
-        const cert = fases.find(f => f.pipeline_id === fase.pipeline_id && /certificad/i.test(f.nombre || ''));
-        return /comisi[oó]n|completado/i.test(fase.nombre || '') || (!!cert && Number(fase.orden) > Number(cert.orden));
-    });
+    return vigentes.every(p => proyTerminado(p, fases));
+}
+function proyTerminado(p, fases) {
+    if (proyCerrado(p)) return true;
+    const fase = (fases || []).find(f => String(f.id) === String(p.fase_id));
+    if (!fase) return false;
+    const cert = fases.find(f => f.pipeline_id === fase.pipeline_id && /certificad/i.test(f.nombre || ''));
+    return /comisi[oó]n|completado/i.test(fase.nombre || '') || (!!cert && Number(fase.orden) > Number(cert.orden));
 }
 
 async function avisarAsignacion(cli, rep, usuario, finalizado = false) {
@@ -7117,6 +7123,20 @@ app.post('/api/geo-clientes', requiereSesion(), (req, res) => {
 });
 setTimeout(geoUbicarTodos, 20000);
 setInterval(geoUbicarTodos, 10 * 60 * 1000);
+
+// ── Programa de referidos (reglas y rutas en referidos.js) ──
+iniciarReferidos({
+    app, supabase, cron, requiereSesion, esAdmin, nombreUsr, terminado: proyTerminado,
+    authSecret: AUTH_SECRET, publicBaseUrl: PUBLIC_BASE_URL, grupoAdmin: TAR_GRUPO_ADMIN,
+    enviarWhatsApp: async (evento, mensajes) => { // flujo n8n/referidos.json
+        const r = await fetch(process.env.REFERIDOS_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/referidos', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ evento, mensajes }), signal: AbortSignal.timeout(20000),
+        });
+        if (!r.ok) console.error(`[REFERIDOS] n8n respondió ${r.status} (${evento})`);
+        return r.ok;
+    },
+});
 
 app.listen(port, '0.0.0.0', () => {
     console.log(`\n<i class="fa-solid fa-rocket"></i> RENEW CLOUD SERVER RUNNING`);

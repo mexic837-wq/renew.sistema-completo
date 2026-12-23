@@ -904,6 +904,13 @@ export function _renderToolsForPipeline(user, activeUnit) {
       iconBg: 'rgba(99,102,241,0.12)', iconColor: '#6366f1',
       icon: `<i class="fa-solid fa-list-check"></i>`,
       action: () => window.appNavigate('tareas'), delay: '0.27s', screen: 'tareas'
+    } : null,
+    ((user.permisos && 'app_referidos' in user.permisos) ? user.permisos.app_referidos : true) ? {
+      name: 'Referidos', tag: null,
+      gradient: 'linear-gradient(90deg,#00e0d0,#05d680)',
+      iconBg: 'rgba(0,169,157,0.12)', iconColor: '#00a99d',
+      icon: `<i class="fa-solid fa-user-group"></i>`,
+      action: () => window.appNavigate('referidos'), delay: '0.28s', screen: 'referidos'
     } : null
   ];
 
@@ -956,7 +963,7 @@ export function _renderToolsForPipeline(user, activeUnit) {
     const getCategory = (tool) => {
       const n = (tool.name || '').toLowerCase();
       const s = (tool.screen || '').toLowerCase();
-      if (s === 'call-center' || n.includes('lead') || s === 'clients' || n.includes('cliente') || n.includes('llamada') || s === 'mi-mapa' || n.includes('mapa')) {
+      if (s === 'call-center' || n.includes('lead') || s === 'clients' || n.includes('cliente') || n.includes('llamada') || s === 'mi-mapa' || n.includes('mapa') || s === 'referidos') {
         return 'comercial';
       }
       if (n.includes('plantilla') || n.includes('inventario') || s === 'mis-recibos' || n.includes('recibo')) {
