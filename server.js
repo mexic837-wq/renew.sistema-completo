@@ -25,7 +25,7 @@ const supabaseStorage = supabase;
 const cron = require('node-cron');
 const { syncPreciosFromSheets } = require('./google-sheets-sync.js');
 const { filtroRecibos, trabajadoresVisibles, CLAVES_RECIBO } = require('./recibos-privados.js');
-const { iniciarReferidos } = require('./referidos.js');
+const { iniciarReferidos, direccionPagina } = require('./referidos.js');
 
 // Sincronización Automática de Precios a las 10:00 AM todos los días
 cron.schedule('0 10 * * *', async () => {
@@ -65,7 +65,7 @@ app.use((req, res, next) => {
 });
 
 // Programa de referidos: referidos.renewgroup.site abre su página en la raíz
-app.get('/', (req, res, next) => (/^referidos\./i.test(req.hostname || '') ? res.redirect(302, '/referidos.html' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '')) : next()));
+direccionPagina(app); // renewgroup.site/referidos, sin .html
 
 // Serve static files — JS and HTML always get no-cache so browsers pick up updates immediately
 app.use(express.static(path.join(__dirname), {

@@ -2,7 +2,7 @@
 // Lo usan scripts/test_referidos.js y scripts/demo_referidos.js.
 const path = require('path');
 const express = require('express');
-const { iniciarReferidos } = require('../referidos.js');
+const { iniciarReferidos, direccionPagina } = require('../referidos.js');
 
 const UNICOS = { referidores: [['telefono'], ['codigo']], referidos_premios: [['proyecto_id']], referidos_premios_mes: [['mes']] };
 const VACIAS = { referidos: { estado: 'Registrado' }, referidos_premios: { estado: 'Por aprobar', opcion: null, anulado_auto: false }, referidos_codigos: { intentos: 0 } };
@@ -70,7 +70,7 @@ function montar({ db = {}, estatico = false } = {}) {
         authSecret: 'secreto-de-prueba', publicBaseUrl: 'http://localhost', grupoAdmin: 'grupo', ahora: () => reloj.ms,
         enviarWhatsApp: async (evento, m) => { m.forEach(x => whatsapp.push({ evento, ...x })); return true; },
     });
-    if (estatico) app.use(express.static(path.join(__dirname, '..')));
+    if (estatico) { direccionPagina(app); app.use(express.static(path.join(__dirname, '..'))); }
     return { app, db, reloj, whatsapp, ...motor };
 }
 module.exports = { montar };
