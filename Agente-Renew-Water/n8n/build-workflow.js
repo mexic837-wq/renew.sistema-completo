@@ -30,11 +30,9 @@ const wf = {
       id: 'a1000000-0000-4000-8000-000000000003', name: 'Cada 30 minutos', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [0, 300] },
     { parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: code('comun.js') + '\n' + code('codigo-barrido.js') },
       id: 'a1000000-0000-4000-8000-000000000004', name: 'Barrido (perseguir encargados)', type: 'n8n-nodes-base.code', typeVersion: 2, position: [450, 300] },
-    { parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: code('codigo-pasar-recibos.js') },
-      id: 'a1000000-0000-4000-8000-000000000006', name: 'Pasar recibos de los grupos', type: 'n8n-nodes-base.code', typeVersion: 2, position: [150, 480], onError: 'continueRegularOutput' },
   ],
   connections: {
-    'Webhook Evolution': { main: [[{ node: 'Config', type: 'main', index: 0 }, { node: 'Pasar recibos de los grupos', type: 'main', index: 0 }]] },
+    'Webhook Evolution': { main: [[{ node: 'Config', type: 'main', index: 0 }]] },
     'Cada 30 minutos': { main: [[{ node: 'Config', type: 'main', index: 0 }]] },
     'Config': { main: [[{ node: 'Agente (WhatsApp)', type: 'main', index: 0 }, { node: 'Barrido (perseguir encargados)', type: 'main', index: 0 }]] },
     // Cada Code ignora el flujo que no le toca (return [])

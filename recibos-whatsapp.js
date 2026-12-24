@@ -1,5 +1,5 @@
 // Recibos de pago que llegan a los grupos de WhatsApp donde está RenewIA.
-// El flujo de n8n (n8n/recibos-whatsapp.json) manda aquí cada PDF o foto de esos grupos. Se lee el recibo, se busca
+// El flujo de n8n (n8n/recibos-whatsapp.json) manda aquí cada PDF de esos grupos. Se lee su texto (sin IA), se busca
 // al trabajador y al cliente por su nombre y se guarda en Recibos. Solo si no hay duda de qué cliente
 // y qué proyecto es, se pone también en el proyecto y en la ficha; con cualquier duda queda solo en Recibos.
 const crypto = require('crypto');
@@ -161,7 +161,6 @@ function buscarCliente(nombre, { trabajador, dpto, direccion, clientes, proyecto
 }
 
 // ── Servidor ──
-const EXT = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 async function textoPdf(buffer) {
     const { PDFParse } = require('pdf-parse');
     const p = new PDFParse({ data: new Uint8Array(buffer) });
@@ -204,11 +203,10 @@ function montarRecibosWhatsapp(app, { supabase, autorizado }) {
         return enFase;
     }
 
-    async function procesar({ mensajeId, grupo, base64, mime, fecha, lectura }) {
+    async function procesar({ mensajeId, grupo, base64, mime, fecha, nombre }) {
         const g = GRUPOS[grupo];
         if (!g) return { estado: 'ignorado', motivo: 'Ese grupo no es de recibos' };
-        const ext = EXT[String(mime || '').split(';')[0].trim()];
-        if (!ext) return { estado: 'ignorado', motivo: 'No es PDF ni foto' };
+        if (String(mime || '').split(';')[0].trim() !== 'application/pdf') return { estado: 'ignorado', motivo: 'No es un PDF' };
         const id = 'wa_' + String(mensajeId || '').replace(/[^\w-]/g, '');
         const buffer = Buffer.from(String(base64 || '').replace(/^data:[^,]*,/, ''), 'base64');
         if (id === 'wa_' || !buffer.length) return { estado: 'ignorado', motivo: 'Mensaje sin archivo' };
@@ -218,17 +216,11 @@ function montarRecibosWhatsapp(app, { supabase, autorizado }) {
         const visto = recibos.find(r => r.id === id || r.datos_json?.hash === hash);
         if (visto) return { estado: 'ya_estaba', recibo: visto.id };
 
-        // 1. Leer: el texto del PDF; si es una foto o un PDF escaneado, lo que leyó la IA en n8n
+        // 1. Leer el texto del PDF. Si es un escaneo no hay texto: entra en Recibos con el nombre del archivo, sin asignar
         const llego = fecha && !isNaN(new Date(fecha)) ? new Date(fecha) : new Date();
-        const texto = ext === 'pdf' ? await textoPdf(buffer).catch((e) => { console.error('[RECIBOS WHATSAPP] PDF sin leer:', e.message); return ''; }) : '';
-        let l;
-        if (texto.replace(/-- \d+ of \d+ --/g, '').trim().length > 30) l = leerRecibo(texto, llego);
-        else if (!lectura) return { estado: 'necesita_ia' };
-        else if (lectura.es_recibo === true) l = {
-            trabajador: limpio(lectura.trabajador), clientes: (Array.isArray(lectura.clientes) ? lectura.clientes : []).map(limpio).filter(Boolean),
-            monto: aMonto(lectura.monto), fecha: aFecha(lectura.fecha, llego), direccion: limpio(lectura.direccion), concepto: limpio(lectura.concepto),
-            instalador: lectura.instalador === true, solar: false, servicios: !(lectura.clientes || []).length,
-        };
+        const texto = await textoPdf(buffer).catch((e) => { console.error('[RECIBOS WHATSAPP] PDF sin leer:', e.message); return ''; });
+        const escaneado = texto.replace(/-- \d+ of \d+ --/g, '').trim().length <= 30;
+        const l = escaneado ? { trabajador: '', clientes: [], monto: null, fecha: null, direccion: '' } : leerRecibo(texto, llego);
         if (!l) return { estado: 'ignorado', motivo: 'No es un recibo de pago' };
 
         // 2. ¿De quién es y de qué cliente?
@@ -243,16 +235,16 @@ function montarRecibosWhatsapp(app, { supabase, autorizado }) {
         const hallados = nombres.map(n => ({ nombre: n, ...buscarCliente(n, { trabajador, dpto, direccion: l.direccion, clientes, proyectos, pipelines }) }));
 
         // 3. ¿Ya lo subieron a mano? Misma persona, monto y cliente en los mismos días
-        const nombreCli = l.servicios ? l.concepto || 'Servicios' : nombres.join(', ');
+        const nombreCli = escaneado ? limpio(String(nombre || '').replace(/\.pdf$/i, '')) || 'Recibo escaneado' : l.servicios ? l.concepto || 'Servicios' : nombres.join(', ');
         const dia = l.fecha || llego.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
         const repetido = l.monto && trabajador && recibos.find(r => String(r.trabajador_id) === String(trabajador.id) && Math.abs(Number(r.datos_json?.grand_total) - l.monto) < 1
             && Math.abs(new Date(r.fecha_recibo) - new Date(dia)) <= 4 * 864e5 && r.pdf_url
             && (l.servicios || palabras(nombres[0]).every(p => palabras(r.cliente_nombre).includes(p))));
 
         // 4. Guardar el archivo, ponerlo donde va y, al final, registrarlo (si algo falla antes, se reintenta entero)
-        const url = repetido ? ids(repetido.pdf_url)[0] : `/api/storage-proxy/archivos_renew/hr-recibos/${id}.${ext}`;
+        const url = repetido ? ids(repetido.pdf_url)[0] : `/api/storage-proxy/archivos_renew/hr-recibos/${id}.pdf`;
         if (!repetido) {
-            const { error } = await supabase.storage.from('archivos_renew').upload(`hr-recibos/${id}.${ext}`, buffer, { contentType: mime.split(';')[0], upsert: true });
+            const { error } = await supabase.storage.from('archivos_renew').upload(`hr-recibos/${id}.pdf`, buffer, { contentType: 'application/pdf', upsert: true });
             if (error) throw new Error('No se pudo guardar el archivo: ' + error.message);
         }
         const seguros = hallados.filter(h => h.cliente);
@@ -274,7 +266,7 @@ function montarRecibosWhatsapp(app, { supabase, autorizado }) {
             fecha_recibo: dia, pdf_url: url, created_at: new Date().toISOString(),
             datos_json: {
                 grand_total: l.monto, ...(tipo === 'tecnico' && { total_price: l.monto }), subtipo: l.servicios ? 'oficina' : tipo, dpto: dpto || dptoDe(conProyecto[0]?.proyecto),
-                source: 'whatsapp', grupo: g.nombre, hash, detalle,
+                source: 'whatsapp', grupo: g.nombre, hash, detalle, ...(escaneado && { escaneado }),
             },
         }));
         return { ...resumen, recibo: id };

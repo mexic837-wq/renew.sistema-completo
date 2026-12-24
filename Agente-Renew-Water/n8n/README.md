@@ -24,8 +24,6 @@ Ya no hace falta `N8N_BLOCK_ENV_ACCESS_IN_NODE` ni variables en docker-compose.
 n8n → Workflows → Import from file → `workflow.json` → **Activate**.
 La URL de producción debe quedar `https://n8n.renewgroup.site/webhook/agente-renew-sistema`.
 
-El nodo **Pasar recibos de los grupos** avisa al flujo `n8n/recibos-whatsapp.json` de cada PDF o foto de los 4 grupos de recibos (Evolution solo permite un webhook por número).
-
 ## 3. Registrar el webhook en Evolution
 ```
 POST https://evolutionapi.renewgroup.site/webhook/set/RenewIA
