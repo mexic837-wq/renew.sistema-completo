@@ -25,17 +25,17 @@ button { cursor: pointer; }
 body:not([data-vista]) .logo-caja, [data-vista="tablero"] .logo-caja { visibility: hidden; }
 #vista { position: relative; z-index: 1; }
 
-.barra { position: relative; z-index: 2; width: min(1120px, 100% - 24px); margin: 12px auto 0; margin-top: max(12px, env(safe-area-inset-top)); padding: 8px 10px 8px 14px; border: 1.5px solid transparent; border-radius: 18px; background: linear-gradient(100deg, #0a3f48, #0a2a33 60%) padding-box, var(--marca) border-box; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.barra { position: relative; z-index: 2; width: min(1240px, 100% - 24px); margin: 12px auto 0; margin-top: max(12px, env(safe-area-inset-top)); padding: 8px 10px 8px 14px; border: 1.5px solid transparent; border-radius: 18px; background: linear-gradient(100deg, #0a3f48, #0a2a33 60%) padding-box, var(--marca) border-box; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .marca { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 600; font-size: 1.1rem; white-space: nowrap; }
 .marca img { height: 34px; }
 .marca em { font-style: normal; font-weight: 400; color: #9fd9dc; }
 .barra-der { display: flex; align-items: center; gap: 6px; }
 .idiomas { display: flex; }
-.idiomas button, .salir { min-height: 40px; padding: 0 10px; border: 0; background: none; color: #a9cdd4; font-size: .9rem; border-radius: 8px; }
+.idiomas button, .salir { min-height: 40px; padding: 0 10px; border: 0; background: none; color: #a9cdd4; font-size: .9rem; border-radius: 8px; white-space: nowrap; }
 .idiomas button[aria-pressed="true"] { color: #fff; font-weight: 600; box-shadow: inset 0 -2px 0 var(--turquesa); border-radius: 0; }
 
 /* Panel hondo con el tanque */
-.hero { color: #fff; width: min(1080px, 100% - 32px); margin: 0 auto; padding: 24px 0 26px; }
+.hero { color: #fff; width: min(1200px, 100% - 32px); margin: 0 auto; padding: 24px 0 26px; }
 .hero-in { display: grid; grid-template-columns: minmax(0, 1fr) 148px; gap: 12px; align-items: end; }
 .hero .hola { color: #a9d6da; font-size: 1.05rem; }
 .hero .vale { margin-top: 18px; font-size: 1.15rem; font-weight: 500; max-width: 12em; line-height: 1.25; }
@@ -55,7 +55,7 @@ body:not([data-vista]) .logo-caja, [data-vista="tablero"] .logo-caja { visibilit
 .tanque-pie { grid-column: 2; font-size: .85rem; color: #a9cdd4; }
 
 /* Contenido */
-.cuerpo { width: min(1080px, 100% - 32px); margin: 0 auto 56px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cuerpo { width: min(1200px, 100% - 32px); margin: 0 auto 56px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .hoja { background: var(--vidrio); border: 1px solid #ffffff1c; border-radius: 22px; padding: 20px; }
 .hoja h2 { font-size: 1.3rem; }
 .nota { color: var(--tinta-2); margin-top: 4px; }
@@ -112,13 +112,16 @@ body:not([data-vista]) .logo-caja, [data-vista="tablero"] .logo-caja { visibilit
 
 /* Entrada y formulario */
 .puerta { color: #fff; padding: 28px 16px 48px; }
-.puerta-in { width: min(1080px, 100%); margin: 0 auto; display: grid; gap: 24px; }
+.puerta-in { width: min(1200px, 100%); margin: 0 auto; display: grid; gap: 24px; }
 .puerta h1 { font-size: clamp(2.1rem, 8.5vw, 3.6rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.05; }
 .puerta .entrada { margin-top: 14px; color: #cfe6e9; font-size: 1.12rem; max-width: 32em; }
 .puerta .hoja { color: var(--tinta); }
 .escala { display: flex; gap: 22px; margin: 22px 0 0; padding: 0; list-style: none; color: #a9cdd4; font-size: .92rem; line-height: 1.3; }
 .escala b { display: block; font-size: 1.65rem; font-weight: 700; color: var(--nivel); }
 .escala-pie { margin-top: 10px; color: #a9cdd4; font-size: .95rem; }
+/* Pasos de código y de datos: solo lo necesario, para no tener que bajar */
+[data-paso="codigo"] .puerta h1, [data-paso="perfil"] .puerta h1 { font-size: clamp(1.7rem, 7vw, 2.9rem); }
+[data-paso="codigo"] :is(.entrada, .escala, .escala-pie), [data-paso="perfil"] :is(.entrada, .escala, .escala-pie) { display: none; }
 .campo { display: block; margin-top: 14px; }
 .campo span { display: block; font-weight: 500; margin-bottom: 5px; }
 .con-pais { display: flex; gap: 8px; } .con-pais input { flex: 1; min-width: 0; }
@@ -154,18 +157,26 @@ form .boton { margin-top: 18px; }
   .logo-caja { top: 66px; right: 0; width: min(100%, 520px); height: min(80vw, 390px); opacity: .45; }
   .aviso { bottom: calc(88px + env(safe-area-inset-bottom)); }
 }
+@media (max-width: 859px) and (max-height: 700px) {
+  .puerta { padding-top: 16px; } .puerta-in { gap: 14px; } .puerta h1 { font-size: 1.85rem; } .puerta .entrada { margin-top: 8px; font-size: 1rem; line-height: 1.4; } .escala { margin-top: 12px; } .escala-pie { margin-top: 4px; }
+  .puerta .hoja { padding: 16px; } .puerta .nota { line-height: 1.35; } .campo { margin-top: 10px; } form .boton { margin-top: 12px; }
+}
+@media (max-width: 420px) { .barra { gap: 6px; padding-left: 10px; } .barra-der { gap: 0; } .idiomas button, .salir { padding: 0 8px; } }
 @media (max-width: 374px) {
+  [data-vista="tablero"] .marca em { display: none; }
   .marca { font-size: 1rem; gap: 7px; } .marca img { height: 28px; } .barra-der { gap: 0; } .idiomas button, .salir { padding: 0 7px; }
   .hero-in { grid-template-columns: minmax(0, 1fr) 112px; } .vaso { width: 50px; } .cifra { font-size: 3.1rem; } .tanque { height: 230px; }
 }
 @media (min-width: 860px) {
-  .hero { padding: 30px 0 34px; }
+  /* La primera pantalla muestra el monto y la fila de compartir completas: el tanque se ajusta al alto de la ventana */
+  .hero { padding: 14px 0 18px; }
+  .cifra { font-size: clamp(4.4rem, 13vh, 7.5rem); } .hero .vale { margin-top: 8px; max-width: none; } .hero .falta { margin-top: 6px; max-width: none; }
   .hero-in { grid-template-columns: minmax(0, 1fr) 210px; align-items: center; }
-  .tanque { height: 320px; } .vaso { width: 116px; border-radius: 8px 8px 34px 34px; }
+  .tanque { height: clamp(180px, 29vh, 340px); } .vaso { width: 104px; border-radius: 8px 8px 30px 30px; }
   .cuerpo { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
   .col { display: grid; gap: 16px; }
-  .hoja { padding: 26px; }
-  .compartir { grid-template-columns: minmax(0, 1fr) 176px; align-items: center; }
+  .hoja { padding: 24px; }
+  .compartir { grid-template-columns: minmax(0, 1fr) 156px; align-items: center; gap: 24px; } .qr { width: 156px; }
   .mes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); } .mes img { height: 100%; aspect-ratio: auto; min-height: 210px; max-height: 300px; }
   .mes > div { border-top: 0; border-left: 4px solid var(--dorado); padding: 26px; align-self: stretch; align-content: center; }
   /* Entrada: texto y tarjeta a la izquierda, logo a la derecha (como la página oficial) */
@@ -174,10 +185,11 @@ form .boton { margin-top: 18px; }
   [data-vista="entrada"] .puerta-in { grid-template-columns: minmax(0, 540px); }
   .logo-caja { top: calc(50vh + 39px); left: calc(50% + 40px); width: min(500px, 50vw - 72px); height: 440px; transform: translateY(-50%); }
   .linea { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: end; } .linea .boton { margin: 0; min-height: 50px; padding: 0 26px; } .linea .error { order: 3; grid-column: 1 / -1; }
+  .pares { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; } .pares > * { grid-column: 1 / -1; } .pares > .campo:nth-child(-n+2) { grid-column: auto; }
   /* Quien llega recomendado: formulario a la derecha y logo bajo el texto */
   [data-vista="amigo"] .puerta-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
   [data-vista="amigo"] .puerta-in > div:first-child { padding-bottom: 300px; }
-  [data-vista="amigo"] .logo-caja { top: calc(50vh + 200px); left: max(32px, 50% - 540px); width: 380px; height: 285px; }
+  [data-vista="amigo"] .logo-caja { top: calc(50vh + 200px); left: max(32px, 50% - 600px); width: 380px; height: 285px; }
 }
 @media (min-width: 1280px) { .logo-caja { left: calc(50% + 30px); width: 580px; height: 480px; } }
 @media (min-width: 1600px) and (min-height: 800px) { .logo-caja { width: 700px; height: 580px; } }

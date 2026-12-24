@@ -104,7 +104,8 @@
     });
   }
   const campo = (nombre, etiqueta, attrs = '', clase = '') => `<label class="campo ${clase}"><span>${etiqueta}</span><input name="${nombre}" ${attrs}></label>`;
-  const puerta = (titulo, sub, extra, hoja, tipo = 'entrada') => {
+  const puerta = (titulo, sub, extra, hoja, tipo = 'entrada', paso = '') => {
+    document.body.dataset.paso = paso; // código y perfil van compactos: caben sin bajar
     escena(tipo);
     return `<div class="puerta"><div class="puerta-in"><div><h1>${titulo}</h1><p class="entrada">${sub}</p>${extra}</div><div class="hoja">${hoja}</div></div></div>`;
   };
@@ -149,20 +150,20 @@
     const escribirCodigo = () => {
       mostrar(() => {
         vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().codigoT}</h2><p class="nota">${t().codigoS(legible(tel))}</p>
-          <form class="linea" novalidate>${campo('codigo', t().codigo, 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required', 'codigo')}<p class="error" role="alert"></p><button class="boton">${t().entrar}</button></form><button type="button" class="sutil" id="otro">${t().otro}</button>`);
+          <form class="linea" novalidate>${campo('codigo', t().codigo, 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required', 'codigo')}<p class="error" role="alert"></p><button class="boton">${t().entrar}</button></form><button type="button" class="sutil" id="otro">${t().otro}</button>`, 'entrada', 'codigo');
         $('#otro').onclick = pedirCodigo;
         enviarForm(async (d) => {
           const r = await api('/entrar', { telefono: tel, codigo: d.codigo }, null);
           if (r.token) entrarCon(r.token); else perfil(r.registro, r.nombre);
         });
       });
-      vista.querySelector('input').focus();
+      vista.querySelector('input').focus({ preventScroll: true });
     };
-    const perfil = (registro, nombre) => mostrar(() => {
+    const perfil = (registro, nombre) => { mostrar(() => {
       vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().perfilT}</h2><p class="nota">${t().perfilS}</p>
-        <form novalidate>${campo('nombre', t().nombre, `autocomplete="name" value="${esc(nombre)}" required`)}${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}<p class="error" role="alert"></p><button class="boton">${t().crear}</button></form>`);
+        <form novalidate>${campo('nombre', t().nombre, `autocomplete="name" value="${esc(nombre)}" required`)}${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}<p class="error" role="alert"></p><button class="boton">${t().crear}</button></form>`, 'entrada', 'perfil');
       enviarForm(async (d) => entrarCon((await api('/perfil', { ...d, enlace, idioma: lang }, registro)).token));
-    });
+    }); vista.querySelector('input').focus({ preventScroll: true }); };
     pedirCodigo();
   }
 
@@ -170,7 +171,7 @@
   function formulario(quien) {
     mostrar(() => {
       vista.innerHTML = puerta(t().recomienda(esc(quien)), t().recomiendaS, '', `<h2>${t().formT}</h2>
-        <form novalidate>${campo('nombre', t().nombre, 'autocomplete="name" required')}${campoTel('type="tel" inputmode="tel" autocomplete="tel-national" required')}
+        <form class="pares" novalidate>${campo('nombre', t().nombre, 'autocomplete="name" required')}${campoTel('type="tel" inputmode="tel" autocomplete="tel-national" required')}
         ${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}${campo('email', t().correo, 'type="email" autocomplete="email"')}
         <label class="trampa" aria-hidden="true">Web<input name="sitio" tabindex="-1" autocomplete="off"></label>
         <label class="casilla"><input type="checkbox" name="acepta"><span>${t().acepto}</span></label><p class="error" role="alert"></p><button class="boton">${t().pedir}</button></form>`, 'amigo');
