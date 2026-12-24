@@ -5,12 +5,13 @@
      (toman el color real del logo: turquesa → amarillo).
    - Ya formado, el logo "respira" y las partículas se apartan del mouse.
    - Puntitos de luz flotando en el fondo de la tarjeta.
+   También lo usa la página de referidos (js/referidos-cliente.js) con más partículas y brillo.
    Solo se anima mientras se ve; con "reducir movimiento" queda el logo fijo.
    ============================================================ */
 
 const LOGO = 'assets/images/renew copia logo.png';
 
-export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgRespaldo }) {
+export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgRespaldo, cantidad, brillo = false, tamano = 1, zona = tarjeta, logo = true }) {
     if (!tarjeta || !lienzoLogo || !lienzoFondo) return null;
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
 
@@ -34,8 +35,8 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
 
     // ── Puntos del logo a partir de la imagen ──
     const img = new Image();
-    img.src = LOGO;
     img.onload = () => {
+        if (!vivo) return;
         const esc = Math.min(W / img.width, H / img.height) * 0.92;
         const iw = Math.round(img.width * esc), ih = Math.round(img.height * esc);
         const ox = (W - iw) / 2, oy = (H - ih) / 2;
@@ -53,14 +54,14 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
                 if (datos[k + 3] > 140) puntos.push([x + ox, y + oy, datos[k], datos[k + 1], datos[k + 2]]);
             }
         }
-        const max = movil ? 900 : 2400;
+        const max = cantidad || (movil ? 900 : 2400);
         // Mezcla y recorta para no pasar del máximo
         for (let i = puntos.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [puntos[i], puntos[j]] = [puntos[j], puntos[i]]; }
         parts = puntos.slice(0, max).map(([tx, ty, r, g, b]) => {
             const p = {
                 x: 0, y: 0, tx, ty, vx: 0, vy: 0,
                 c: `rgb(${r},${g},${b})`,
-                s: 1 + Math.random() * 1.2,
+                s: (1 + Math.random() * 1.2) * tamano,
                 fase: Math.random() * Math.PI * 2,
                 retraso: 0.25 + Math.random() * 0.6,
             };
@@ -74,8 +75,11 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
     };
 
     // ── Luces del fondo ──
+    let anchoF = 0, altoF = 0;
     const prepararFondo = () => {
         const fw = tarjeta.clientWidth, fh = tarjeta.clientHeight;
+        if (fw === anchoF && fh === altoF) return; // en celular, mostrar u ocultar la barra del navegador no cambia nada
+        anchoF = fw; altoF = fh;
         lienzoFondo.width = fw * dpr; lienzoFondo.height = fh * dpr;
         ctxF.setTransform(dpr, 0, 0, dpr, 0, 0);
         const n = movil ? 18 : 42;
@@ -88,6 +92,8 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
         }));
     };
     prepararFondo();
+    if (logo) img.src = LOGO;
+    else { t0 = performance.now(); raf = requestAnimationFrame(cuadro); }
 
     function cuadro(ahora) {
         raf = 0;
@@ -112,8 +118,10 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
             const roce = avance > 0 ? 0.86 : 0.97;
             p.vx *= roce; p.vy *= roce;
             p.x += p.vx; p.y += p.vy;
-            ctx.globalAlpha = Math.min(1, 0.25 + avance * 1.2);
+            const alfa = Math.min(1, 0.25 + avance * 1.2);
             ctx.fillStyle = p.c;
+            if (brillo) { ctx.globalAlpha = alfa * 0.16; ctx.fillRect(p.x - p.s, p.y - p.s, p.s * 3, p.s * 3); }
+            ctx.globalAlpha = alfa;
             ctx.fillRect(p.x, p.y, p.s, p.s);
         }
         ctx.globalAlpha = 1;
@@ -138,15 +146,15 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
         if (visible && !document.hidden) raf = requestAnimationFrame(cuadro);
     }
 
-    const seguir = () => { if (vivo && visible && !document.hidden && !raf && parts.length) raf = requestAnimationFrame(cuadro); };
+    const seguir = () => { if (vivo && visible && !document.hidden && !raf && (parts.length || !logo)) raf = requestAnimationFrame(cuadro); };
     const io = new IntersectionObserver((es) => { visible = es.some(e => e.isIntersecting); seguir(); });
     io.observe(tarjeta);
     const alVer = () => seguir();
     document.addEventListener('visibilitychange', alVer);
     const alMover = (e) => { const r = lienzoLogo.getBoundingClientRect(); raton.x = e.clientX - r.left; raton.y = e.clientY - r.top; };
     const alSalir = () => { raton.x = raton.y = -9999; };
-    tarjeta.addEventListener('mousemove', alMover);
-    tarjeta.addEventListener('mouseleave', alSalir);
+    zona.addEventListener('mousemove', alMover);
+    zona.addEventListener('mouseleave', alSalir);
     let tRes = null;
     const alRedimensionar = () => { clearTimeout(tRes); tRes = setTimeout(prepararFondo, 150); };
     window.addEventListener('resize', alRedimensionar);
@@ -157,6 +165,8 @@ export function montarLogoParticulas({ tarjeta, lienzoLogo, lienzoFondo, imgResp
         io.disconnect();
         document.removeEventListener('visibilitychange', alVer);
         window.removeEventListener('resize', alRedimensionar);
+        zona.removeEventListener('mousemove', alMover);
+        zona.removeEventListener('mouseleave', alSalir);
     }
 
     // Vuelve a formar el logo desde los bordes (al regresar a la pestaña Inicio)

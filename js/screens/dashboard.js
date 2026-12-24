@@ -562,7 +562,7 @@ export async function renderDashboard() {
   // Animación de bienvenida: el logo se forma con partículas (solo escritorio, donde se ve la tarjeta)
   let logoAnim = null;
   if (window.innerWidth >= 768) {
-    import('../components/logo-particulas.js?v=2').then(m => {
+    import('../components/logo-particulas.js?v=3').then(m => {
       logoAnim = m.montarLogoParticulas({
         tarjeta: document.getElementById('dash-bienvenida'),
         lienzoLogo: document.getElementById('dash-logo-particulas'),

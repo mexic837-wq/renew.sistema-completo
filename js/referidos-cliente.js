@@ -104,7 +104,25 @@
     });
   }
   const campo = (nombre, etiqueta, attrs = '', clase = '') => `<label class="campo ${clase}"><span>${etiqueta}</span><input name="${nombre}" ${attrs}></label>`;
-  const puerta = (titulo, sub, extra, hoja) => `<div class="puerta"><div class="puerta-in"><div><h1>${titulo}</h1><p class="entrada">${sub}</p>${extra}</div><div class="hoja">${hoja}</div></div>${ola('oleaje')}</div>`;
+  const puerta = (titulo, sub, extra, hoja, tipo = 'entrada') => {
+    escena(tipo);
+    return `<div class="puerta"><div class="puerta-in"><div><h1>${titulo}</h1><p class="entrada">${sub}</p>${extra}</div><div class="hoja">${hoja}</div></div></div>`;
+  };
+  // Fondo de partículas: logo grande en la entrada, solo puntitos de luz en el tablero
+  let motor = null, puesta = '';
+  async function escena(tipo) {
+    document.body.dataset.vista = tipo;
+    const lienzo = $('#logo'), conLogo = tipo !== 'tablero', clave = conLogo ? `${lienzo.clientWidth}x${lienzo.clientHeight}` : tipo;
+    if (clave === puesta) return;
+    puesta = clave; motor?.destruir(); motor = null;
+    const m = await import('./components/logo-particulas.js?v=3').catch(() => null);
+    if (clave !== puesta) return;
+    const chico = innerWidth < 860;
+    motor = m && m.montarLogoParticulas({ tarjeta: $('#fondo'), lienzoFondo: $('#luces'), lienzoLogo: lienzo, zona: document.documentElement, logo: conLogo, cantidad: chico ? 1100 : 4200, brillo: !chico, tamano: chico ? 1 : 1.25 });
+    document.body.classList.toggle('quieto', !motor); // sin animación: el logo fijo
+  }
+  let giro;
+  addEventListener('resize', () => { clearTimeout(giro); giro = setTimeout(() => document.body.dataset.vista && escena(document.body.dataset.vista), 250); });
   let montos = [];
   const escala = () => `<ul class="escala">${montos.slice(0, 4).map((n, i) => `<li class="n${Math.min(3, i + 1)}"><b>${usd(n.monto)}</b>${montos[i + 1] ? `${n.desde} – ${montos[i + 1].desde - 1}` : `${n.desde}+`}</li>`).join('')}</ul><p class="escala-pie">${montos.length ? t().cadaUno : ''}</p>`;
   const legible = (d) => d.replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
@@ -116,13 +134,13 @@
     const titulo = () => (invita ? t().invita(esc(invita)) : t().gana);
     const pedirCodigo = () => mostrar(() => {
       vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().entrarT}</h2><p class="nota">${t().entrarS}</p>
-        <form novalidate>${campo('telefono', t().telefono, 'type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(813) 555-0123" required')}<p class="error" role="alert"></p><button class="boton">${t().enviar}</button></form>`);
+        <form class="linea" novalidate>${campo('telefono', t().telefono, 'type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(813) 555-0123" required')}<p class="error" role="alert"></p><button class="boton">${t().enviar}</button></form>`);
       enviarForm(async (d) => { tel = diez(d.telefono); await api('/codigo', { telefono: tel, idioma: lang }, null); escribirCodigo(); });
     });
     const escribirCodigo = () => {
       mostrar(() => {
         vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().codigoT}</h2><p class="nota">${t().codigoS(legible(tel))}</p>
-          <form novalidate>${campo('codigo', t().codigo, 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required', 'codigo')}<p class="error" role="alert"></p><button class="boton">${t().entrar}</button></form><button type="button" class="sutil" id="otro">${t().otro}</button>`);
+          <form class="linea" novalidate>${campo('codigo', t().codigo, 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required', 'codigo')}<p class="error" role="alert"></p><button class="boton">${t().entrar}</button></form><button type="button" class="sutil" id="otro">${t().otro}</button>`);
         $('#otro').onclick = pedirCodigo;
         enviarForm(async (d) => {
           const r = await api('/entrar', { telefono: tel, codigo: d.codigo }, null);
@@ -146,11 +164,11 @@
         <form novalidate>${campo('nombre', t().nombre, 'autocomplete="name" required')}${campo('telefono', t().telefono, 'type="tel" inputmode="tel" autocomplete="tel-national" required')}
         ${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}${campo('email', t().correo, 'type="email" autocomplete="email"')}
         <label class="trampa" aria-hidden="true">Web<input name="sitio" tabindex="-1" autocomplete="off"></label>
-        <label class="casilla"><input type="checkbox" name="acepta"><span>${t().acepto}</span></label><p class="error" role="alert"></p><button class="boton">${t().pedir}</button></form>`);
+        <label class="casilla"><input type="checkbox" name="acepta"><span>${t().acepto}</span></label><p class="error" role="alert"></p><button class="boton">${t().pedir}</button></form>`, 'amigo');
       enviarForm(async (d) => {
         await api('/registrar', { ...d, enlace }, null);
         mostrar(() => {
-          vista.innerHTML = puerta(t().listoT, t().listoS, '', `<h2>${t().gana}</h2><p class="nota">${t().ganaSub}</p><form><button class="boton" type="button" id="tambien">${t().tambien}</button></form>`);
+          vista.innerHTML = puerta(t().listoT, t().listoS, '', `<h2>${t().gana}</h2><p class="nota">${t().ganaSub}</p><form><button class="boton" type="button" id="tambien">${t().tambien}</button></form>`, 'amigo');
           $('#tambien').onclick = () => (pase ? entrarCon(pase) : acceso());
         });
       });
@@ -188,6 +206,7 @@
       if (e.codigo === 'sesion') { salir(); aviso(e.message); return; }
       vista.innerHTML = `<div class="carga"><div><p>${esc(e.message)}</p><button class="sutil" id="re">${t().reintentar}</button></div></div>`; $('#re').onclick = () => tablero(); return;
     }
+    escena('tablero');
     const tope = d.niveles.at(-1).desde, clase = (i) => 'n' + Math.min(3, i), color = (i) => ['--turquesa', '--verde', '--dorado'][Math.min(2, i)];
     const alto = Math.max(4, Math.min(1, d.ganados / tope) * 88);
     // Primero lo que espera una decisión de la persona

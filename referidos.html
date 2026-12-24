@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Renew Referidos</title>
   <meta name="description" content="Recomienda Renew Water y gana por cada instalación.">
-  <meta name="theme-color" content="#04283a">
+  <meta name="theme-color" content="#052530">
   <link rel="icon" href="assets/images/favicon_pc.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/referidos.css?v=2">
+  <link rel="stylesheet" href="css/referidos.css?v=3">
 </head>
 <body>
+  <!-- Fondo animado: fuera de #vista para que no se reinicie al cambiar de paso o de idioma -->
+  <div class="fondo" id="fondo" aria-hidden="true"><canvas id="luces"></canvas></div>
+  <div class="logo-caja" aria-hidden="true"><canvas id="logo"></canvas><img src="assets/images/renew copia logo.png" alt=""></div>
   <header class="barra">
     <a class="marca" href="/referidos"><img src="assets/images/renew copia logo.png" alt=""><span>Renew <em>Referidos</em></span></a>
     <div class="barra-der">
@@ -23,6 +26,6 @@
   <main id="vista" aria-live="polite"></main>
   <div id="aviso" class="aviso" role="status"></div>
   <script src="js/vendor/qrcode.js"></script>
-  <script src="js/referidos-cliente.js?v=2"></script>
+  <script src="js/referidos-cliente.js?v=3"></script>
 </body>
 </html>
