@@ -7143,6 +7143,7 @@ setInterval(geoUbicarTodos, 10 * 60 * 1000);
 const referidos = iniciarReferidos({
     app, supabase, cron, requiereSesion, esAdmin, nombreUsr, terminado: proyTerminado,
     authSecret: AUTH_SECRET, publicBaseUrl: PUBLIC_BASE_URL, grupoAdmin: TAR_GRUPO_ADMIN,
+    asignacion: (vendedor, usuario) => conAsignacion({}, vendedor, usuario),
     enviarWhatsApp: async (evento, mensajes) => { // flujo n8n/referidos.json
         const r = await fetch(process.env.REFERIDOS_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/referidos', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },

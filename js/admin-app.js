@@ -3841,7 +3841,7 @@ window.renderView = async function renderView() {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-user-group text-tealAccent"></i> Referidos';
     if (UI.viewDesc) UI.viewDesc.textContent = 'Premios, referidos y referidores de Renew Water.';
     setGlobalButton(false, '');
-    const mRef = await import('./admin-referidos.js?v=3');
+    const mRef = await import('./admin-referidos.js?v=4');
     await mRef.renderReferidosAdmin(UI.canvas);
   } else if (state.activeView === 'mapa-admin') {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-map-location-dot text-tealAccent"></i> Mapa Clientes';

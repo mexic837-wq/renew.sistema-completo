@@ -262,3 +262,53 @@ test('pruebas con Venezuela: entra con +58, refiere y los avisos salen al númer
     assert.equal(e.db.referidos[0].telefono, '584247654321'); assert.equal(e.db.referidos[0].estado, 'Registrado');
     assert.ok(e.whatsapp.some(m => m.whatsapp === '584141234567'));
 });
+
+test('seguimiento: contacto, notas y proyecto desde Referidos, sin duplicar ni cruzar vendedores', async (t) => {
+    const e = await entorno(t);
+    const liga = (await e.pedir('GET', '/vendedor', null, 'u1')).enlace.split('r=')[1];
+    const pedro = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO, liga);
+    e.whatsapp.length = 0;
+    await e.referir(await e.enlace(pedro), { nombre: 'María López' });
+    await new Promise(r => setTimeout(r, 30));
+    const ref = e.db.referidos[0], caso = `/caso/${ref.id}`, ve = async (u, r) => (await e.pedir('GET', r, null, u)).referidos[0];
+    for (const w of ['grupo', '18135550101']) {
+        const m = e.whatsapp.find(x => x.whatsapp === w).texto;
+        assert.ok(m.includes(`/index.html?deepScreen=referidos&referido=${ref.id}`) && m.includes(`wa.me/1${ref.telefono}`), m);
+    }
+    let v = await ve('u1', '/vendedor');
+    assert.deepEqual([v.contactado, v.notas, v.proyecto, 'lead_id' in v], [false, '', null, false], 'la nota automática no se muestra');
+    // Otro vendedor y sin sesión: nada
+    for (const [u, c] of [['u3', 404], [null, 401]]) for (const a of ['seguimiento', 'proyecto']) assert.equal((await e.pedir('POST', `${caso}/${a}`, {}, u)).status, c);
+    assert.equal(e.db.proyectos_dinamicos.length, 0);
+    assert.equal((await e.pedir('POST', `${caso}/seguimiento`, { notas: 'Llamar el martes' }, 'u1')).status, 200);
+    v = await ve('u1', '/vendedor'); assert.equal(v.notas, 'Llamar el martes'); assert.ok(v.contactado);
+    assert.match(e.db.call_center_prospectos[0].notas_pre, /^Programa de referidos.*\nLlamar el martes$/s);
+    // Dos clics a la vez: un solo cliente y un solo proyecto. El vendedor no puede ponerlo a nombre de otro
+    e.whatsapp.length = 0;
+    const [a, b] = await Promise.all([1, 2].map(() => e.pedir('POST', `${caso}/proyecto`, { responsable_id: 'u3' }, 'u1')));
+    assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+    const otra = await e.pedir('POST', `${caso}/proyecto`, {}, 'u2'); assert.equal(otra.nuevo, false);
+    assert.equal(e.db.clientes_maestro.length, 1); assert.equal(e.db.proyectos_dinamicos.length, 1);
+    const [cli] = e.db.clientes_maestro, [pro] = e.db.proyectos_dinamicos;
+    assert.deepEqual([cli.nombre, cli.vendedor_asignado_id, cli.origen_tipo, cli.macro_estado, cli.notas], ['María López', 'u1', 'referido', 'En Proceso', 'Llamar el martes']);
+    assert.deepEqual([pro.cliente_id, pro.pipeline_id, pro.fase_id, pro.responsable_id], [cli.id, 'pw', 'f1', 'u1']);
+    assert.equal(e.db.call_center_prospectos[0].estado, 'aceptado');
+    await e.revisar();
+    const x = await ve('u2', '/admin'); assert.equal(x.estado, 'En proceso'); assert.deepEqual(x.proyecto, { id: pro.id, fase: 'Aprobación', paso: 1, pasos: 3 });
+    // Termina la instalación: el premio sale como siempre
+    pro.fase_id = 'f3'; await e.revisar(); assert.equal(e.db.referidos_premios.length, 1); assert.equal(e.db.referidos[0].estado, 'Instalado');
+});
+test('proyecto: Admin escoge quién atiende, se usa el cliente que ya exista y no aplica a quien no cuenta', async (t) => {
+    const e = await entorno(t);
+    const k = await e.enlace(await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO));
+    await e.referir(k); await e.referir(k); await e.referir(k, { direccion: DIR_PEDRO });
+    const [uno, dos, no] = e.db.referidos;
+    assert.equal((await e.pedir('POST', `/caso/${uno.id}/proyecto`, {}, 'u1')).status, 404, 'sin vendedor solo lo ve administración');
+    assert.equal((await e.pedir('POST', `/caso/${uno.id}/proyecto`, { responsable_id: 'u3' }, 'u2')).nuevo, true);
+    assert.equal(e.db.proyectos_dinamicos[0].responsable_id, 'u3'); assert.equal(e.db.clientes_maestro[0].vendedor_asignado_nombre, 'Marta Ríos');
+    e.db.clientes_maestro.push({ id: 'previo', telefono: '+1 ' + dos.telefono, vendedor_asignado_id: 'u1', departamentos_activos: ['Solar'] });
+    assert.equal((await e.pedir('POST', `/caso/${dos.id}/proyecto`, {}, 'u2')).cliente_id, 'previo');
+    const p = e.db.clientes_maestro.find(c => c.id === 'previo'); assert.equal(p.vendedor_asignado_id, 'u1'); assert.deepEqual(p.departamentos_activos, ['Solar', 'Water']);
+    assert.equal(no.estado, 'No cuenta'); assert.equal((await e.pedir('POST', `/caso/${no.id}/proyecto`, {}, 'u2')).status, 409);
+    assert.deepEqual((await e.pedir('GET', '/admin', null, 'u2')).vendedores.map(x => x.id), ['u2', 'u1', 'u3']);
+});

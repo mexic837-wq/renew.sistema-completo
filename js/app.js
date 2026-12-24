@@ -53,7 +53,7 @@ import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
 import { renderServicios } from './screens/servicios.js?v=12'; // Mantenimientos
 import { renderTareas } from './screens/tareas.js?v=3';
-import { renderMisReferidos } from './screens/misReferidos.js?v=3';
+import { renderMisReferidos } from './screens/misReferidos.js?v=4';
 import { _renderToolsForPipeline } from './screens/dashboard.js?v=24';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';
@@ -1033,7 +1033,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('DOMContentLoaded', async () => {
   // Enlace de WhatsApp a un cliente, servicio o tarea: se recuerda por si primero hay que iniciar sesión (login.js lo retoma)
   const enlace = new URLSearchParams(window.location.search);
-  if (enlace.get('deepCliente') || enlace.get('abrir')) sessionStorage.setItem('rs_enlace', JSON.stringify({ q: enlace.toString(), t: Date.now() }));
+  if (enlace.get('deepCliente') || enlace.get('abrir') || enlace.get('deepScreen') === 'referidos') sessionStorage.setItem('rs_enlace', JSON.stringify({ q: enlace.toString(), t: Date.now() }));
 
   await initDB(); // Sync with local server
   

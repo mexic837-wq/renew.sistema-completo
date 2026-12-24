@@ -39,6 +39,9 @@ function tel10(v) {
 
 /** Número completo para WhatsApp. */
 const conPais = (t) => (t.length === 12 ? t : '1' + t);
+const legible = (t) => (t.length === 12 ? t.replace(/^58(\d{3})(\d{3})(\d{4})$/, '+58 $1 $2 $3') : t.replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3'));
+// Lo que el sistema anota solo al crear el lead; se conserva, pero no se muestra como nota de seguimiento
+const NOTA_AUTO = /^Programa de referidos\.[^\n]*Contactar en menos de 24 horas\.\s*/;
 
 const VIAS = { street: 'st', avenue: 'ave', av: 'ave', road: 'rd', drive: 'dr', lane: 'ln', court: 'ct', circle: 'cir', boulevard: 'blvd', place: 'pl', terrace: 'ter', trail: 'trl', parkway: 'pkwy', highway: 'hwy', north: 'n', south: 's', east: 'e', west: 'w', northwest: 'nw', northeast: 'ne', southwest: 'sw', southeast: 'se', apartment: 'apt', unit: 'apt', suite: 'apt', ste: 'apt', '#': 'apt' };
 /** { calle, apto, zip } comparables aunque se escriban distinto ("123 Main Street" = "123 main st"). */
@@ -151,7 +154,7 @@ function direccionPagina(app) {
     });
 }
 
-function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombreUsr, terminado, authSecret, publicBaseUrl, enviarWhatsApp, grupoAdmin, ahora = () => Date.now() }) {
+function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombreUsr, terminado, authSecret, publicBaseUrl, enviarWhatsApp, grupoAdmin, asignacion = () => null, ahora = () => Date.now() }) {
     // Llave propia: un pase de referidor no vale en requiereSesion y el del personal no vale aquí
     const LLAVE = crypto.createHmac('sha256', authSecret).update('referidos').digest('hex');
     const PAGINA = (process.env.REFERIDOS_URL || `${publicBaseUrl}/referidos`).replace(/\/$/, '');
@@ -215,12 +218,14 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         try { return await enviarWhatsApp(evento, lista); } catch (e) { console.error('[REFERIDOS] WhatsApp:', e.message); return false; }
     }
     const alReferidor = (r, txt) => ({ nombre: r.nombre, whatsapp: conPais(r.telefono), texto: `${txt}\n${PAGINA}` });
-    const alEquipo = (txt) => ({ nombre: 'Administración', whatsapp: grupoAdmin, texto: `${txt}\n\n${publicBaseUrl}/admin.html` });
-    async function alVendedor(id, txt) {
+    // Los avisos al equipo abren la sección Referidos y, si se trata de uno, su ficha
+    const enSistema = (ref, ver) => `\n\n*Abrir en el sistema:*\n${APP}?deepScreen=referidos${ref ? `&referido=${encodeURIComponent(ref)}` : ''}${ver ? `&ver=${ver}` : ''}`;
+    const alEquipo = (txt, ref, ver) => ({ nombre: 'Administración', whatsapp: grupoAdmin, texto: txt + enSistema(ref, ver) });
+    async function alVendedor(id, txt, ref) {
         if (!id) return null;
         const v = ok(await supabase.from('usuarios').select('id, nombre, apellido, telefono, is_suspended').eq('id', id).maybeSingle());
         const t = tel10(v?.telefono);
-        return v && !v.is_suspended && t ? { nombre: nombreUsr(v), whatsapp: conPais(t), texto: `${txt}\n\n${APP}?deepScreen=referidos` } : null;
+        return v && !v.is_suspended && t ? { nombre: nombreUsr(v), whatsapp: conPais(t), texto: txt + enSistema(ref) } : null;
     }
 
     async function vendedorActivo(id) {
@@ -436,10 +441,10 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             ({ error } = await supabase.from('referidos').insert(fila));
         }
         if (error) throw error;
-        const contacto = `*Nombre:* ${d.nombre}\n*Teléfono:* ${d.telefono}\n*Dirección:* ${d.direccion}\n*Lo refirió:* ${referidor.nombre}${usuario ? `\n*Lo registró:* ${nombreUsr(usuario)}` : ''}`;
+        const contacto = `*Nombre:* ${d.nombre}\n*Teléfono:* ${legible(d.telefono)}\n*WhatsApp:* wa.me/${conPais(d.telefono)}\n*Dirección:* ${d.direccion}\n*Lo refirió:* ${referidor.nombre}${usuario ? `\n*Lo registró:* ${nombreUsr(usuario)}` : ''}`;
         if (fila.estado === 'No cuenta') {
             const txt = `*Referido que no cuenta para premio*\n${contacto}\n*Motivo:* ${fila.motivo}\n\nDejó sus datos de nuevo: puede valer la pena llamarle.`;
-            avisar('referido_no_cuenta', [await alVendedor(fila.vendedor_id, txt), alEquipo(txt)]);
+            avisar('referido_no_cuenta', [await alVendedor(fila.vendedor_id, txt, fila.id), alEquipo(txt, fila.id)]);
             return fila;
         }
         const lead_id = nuevoId('lead');
@@ -456,7 +461,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         ok(await supabase.from('referidos').update({ lead_id }).eq('id', fila.id));
         fila.lead_id = lead_id;
         const txt = `*Nuevo referido*\n${contacto}${fila.vendedor_nombre ? `\n*Vendedor:* ${fila.vendedor_nombre}` : '\n*Vendedor:* sin asignar (Call Center)'}\n\nHay que contactarle en menos de 24 horas.`;
-        avisar('referido_nuevo', [await alVendedor(fila.vendedor_id, txt), alEquipo(txt), alReferidor(referidor, T(referidor).registrado(nombreCorto(d.nombre)))]);
+        avisar('referido_nuevo', [await alVendedor(fila.vendedor_id, txt, fila.id), alEquipo(txt, fila.id), alReferidor(referidor, T(referidor).registrado(nombreCorto(d.nombre)))]);
         return fila;
     }
 
@@ -470,11 +475,105 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         res.json({ ok: true }); // la misma respuesta siempre: no se revela si ya era cliente
     }));
 
+    // ── Seguimiento: contacto, notas y proyecto de cada referido ─────────────
+    const DECLINADO = /^(declinad|cancelad)/i;
+    const esAgua = (p) => /water|agua/i.test(p?.nombre || '');
+    async function lineaAgua() {
+        const [pipelines, fases] = await Promise.all([todas('admin_pipelines', 'id, nombre'), todas('admin_fases', 'id, nombre, orden, pipeline_id')]);
+        return { agua: pipelines.filter(esAgua), fases: fases.sort((a, b) => a.orden - b.orden) };
+    }
+    /** Agrega a cada referido si ya lo contactaron, sus notas y en qué fase va su proyecto. */
+    async function conSeguimiento(refs) {
+        const [leads, proyectos, { agua, fases }] = await Promise.all([
+            porIds('call_center_prospectos', 'id, notas_pre, fecha_gestion, historial_llamadas', 'id', refs.map(r => r.lead_id)),
+            porIds('proyectos_dinamicos', '*', 'cliente_id', refs.map(r => r.cliente_id)), lineaAgua(),
+        ]);
+        const L = new Map(leads.map(l => [String(l.id), l])), ids = new Set(agua.map(p => String(p.id)));
+        return refs.map(({ lead_id, ...r }) => {
+            const l = L.get(String(lead_id)), suyos = proyectos.filter(p => r.cliente_id && String(p.cliente_id) === String(r.cliente_id) && ids.has(String(p.pipeline_id)));
+            const p = suyos.find(x => !DECLINADO.test(x.estado || '')) || null;
+            const f = p && fases.filter(x => String(x.pipeline_id) === String(p.pipeline_id)), i = p ? f.findIndex(x => x.id === p.fase_id) : -1;
+            return {
+                ...r, notas: String(l?.notas_pre || '').replace(NOTA_AUTO, ''), con_notas: !!l,
+                contactado: !!(l?.fecha_gestion || l?.historial_llamadas?.length || r.cliente_id), contactado_en: l?.fecha_gestion || null,
+                proyecto: p && { id: p.id, fase: i >= 0 ? f[i].nombre : 'Completado', paso: i >= 0 ? i + 1 : f.length, pasos: f.length },
+            };
+        });
+    }
+    // Un vendedor solo abre los referidos de su enlace; Admin y CEO, todos
+    async function suReferido(req) {
+        const r = await uno('referidos', 'id', String(req.params.id));
+        if (!r || (!esAdmin(req.usuario) && r.vendedor_id !== String(req.usuario.id))) throw new ErrorVisible('No se encontró este referido', 404);
+        return r;
+    }
+    app.post('/api/referidos/caso/:id/seguimiento', requiereSesion(), ruta(async (req, res) => {
+        const r = await suReferido(req), l = r.lead_id && await uno('call_center_prospectos', 'id', r.lead_id);
+        if (!l) throw new ErrorVisible('Este referido no tiene lead para guardar el seguimiento', 409);
+        const cambios = { fecha_gestion: l.fecha_gestion || iso() };
+        if (typeof req.body?.notas === 'string') cambios.notas_pre = `${(String(l.notas_pre || '').match(NOTA_AUTO) || [''])[0].trim()}\n${req.body.notas.trim().slice(0, 4000)}`.trim();
+        ok(await supabase.from('call_center_prospectos').update(cambios).eq('id', l.id));
+        res.json({ ok: true });
+    }));
+
+    const creando = new Set(); // dos clics seguidos no abren dos proyectos
+    app.post('/api/referidos/caso/:id/proyecto', requiereSesion(), ruta(async (req, res) => {
+        const r = await suReferido(req), yo = req.usuario;
+        if (r.estado === 'No cuenta') throw new ErrorVisible('Este referido no cuenta para premio. Atiéndelo desde Leads o Clientes.', 409);
+        if (creando.has(r.id)) throw new ErrorVisible('El proyecto ya se está creando. Espera un momento.', 409);
+        creando.add(r.id);
+        try {
+            const { agua, fases } = await lineaAgua(), linea = agua[0], fase = fases.find(f => linea && String(f.pipeline_id) === String(linea.id));
+            if (!fase) throw new ErrorVisible('No se encontró la línea Renew Water con sus fases', 409);
+            const responsable = (esAdmin(yo) && req.body?.responsable_id && await vendedorActivo(String(req.body.responsable_id))) || await vendedorActivo(r.vendedor_id) || yo;
+            const quien = { id: String(responsable.id), nombre: nombreUsr(responsable) };
+            let cliente = r.cliente_id && await uno('clientes_maestro', 'id', r.cliente_id);
+            if (!cliente) { // pudo crearse desde Leads o Clientes sin quedar vinculado todavía
+                const c = (await todas('clientes_maestro', 'id, telefono')).find(x => tel10(x.telefono) === r.telefono);
+                cliente = c && await uno('clientes_maestro', 'id', c.id);
+            }
+            const lead = r.lead_id && await uno('call_center_prospectos', 'id', r.lead_id);
+            if (!cliente) {
+                const referidor = await uno('referidores', 'id', r.referidor_id);
+                cliente = {
+                    id: nuevoId('cli'), nombre: r.nombre, telefono: r.telefono, direccion: r.direccion, email: r.email || '', zip: partesDireccion(r.direccion).zip || null,
+                    empresa: linea.nombre, departamento: linea.nombre, departamentos_activos: ['Water'], notas: String(lead?.notas_pre || '').replace(NOTA_AUTO, '') || null,
+                    estado: 'Lead', macro_estado: 'Prospecto', fecha: iso(), origen_tipo: 'referido', origen_nombre: referidor?.nombre || '', origen_id: String(yo.id),
+                    vendedor_asignado_id: quien.id, vendedor_asignado_nombre: quien.nombre, historial_llamadas: lead?.historial_llamadas || [],
+                };
+                const adj = quien.id !== String(yo.id) && asignacion(quien, yo);
+                if (adj) cliente.adjuntos_oficina = adj;
+                ok(await supabase.from('clientes_maestro').insert([cliente]));
+            }
+            // Se vincula antes de abrir el proyecto: si algo falla, el siguiente intento sigue con este mismo cliente
+            if (r.cliente_id !== cliente.id) ok(await supabase.from('referidos').update({ cliente_id: cliente.id, updated_at: iso() }).eq('id', r.id));
+            const ids = agua.map(p => String(p.id));
+            const previos = await porIds('proyectos_dinamicos', '*', 'cliente_id', [cliente.id]);
+            let proyecto = previos.find(p => ids.includes(String(p.pipeline_id)) && !DECLINADO.test(p.estado || '')), nuevo = !proyecto;
+            if (nuevo) {
+                proyecto = { id: nuevoId('proy'), cliente_id: cliente.id, pipeline_id: linea.id, fase_id: fase.id, responsable_id: quien.id, fecha: iso().slice(0, 10), colaboradores: [], discusion: [] };
+                ok(await supabase.from('proyectos_dinamicos').insert([proyecto]));
+                const activos = Array.isArray(cliente.departamentos_activos) ? cliente.departamentos_activos : [];
+                ok(await supabase.from('clientes_maestro').update({
+                    estado: 'En Proceso', macro_estado: 'En Proceso', departamentos_activos: activos.some(d => /water/i.test(d)) ? activos : [...activos, 'Water'],
+                    ...(cliente.vendedor_asignado_id ? {} : { vendedor_asignado_id: quien.id, vendedor_asignado_nombre: quien.nombre }),
+                }).eq('id', cliente.id));
+            }
+            if (['Registrado', 'Cancelado'].includes(r.estado)) ok(await supabase.from('referidos').update({ estado: 'En proceso', en_proceso_en: r.en_proceso_en || iso(), updated_at: iso() }).eq('id', r.id));
+            if (lead) ok(await supabase.from('call_center_prospectos').update({ estado: 'aceptado', ecosistema: linea.nombre, fecha_gestion: lead.fecha_gestion || iso() }).eq('id', lead.id)); // sale de la lista de Leads
+            if (nuevo) {
+                const txt = `*Proyecto creado para un referido*\n*Cliente:* ${r.nombre}\n*Línea:* ${linea.nombre}\n*Responsable:* ${quien.nombre}\n*Lo creó:* ${nombreUsr(yo)}`;
+                avisar('referido_proyecto', [quien.id !== String(yo.id) && await alVendedor(quien.id, txt, quien.id === r.vendedor_id ? r.id : ''), alEquipo(txt, r.id)]);
+            }
+            res.json({ ok: true, nuevo, proyecto_id: proyecto.id, cliente_id: cliente.id });
+        } finally { creando.delete(r.id); }
+    }));
+
     // ── Vendedor ─────────────────────────────────────────────────────────────
     app.get('/api/referidos/vendedor', requiereSesion(), ruta(async (req, res) => {
         const yo = String(req.usuario.id);
         const referidores = await todas('referidores', 'id, nombre, telefono, codigo, created_at', q => q.eq('vendedor_id', yo));
-        const refs = await todas('referidos', 'id, referidor_id, nombre, telefono, direccion, estado, motivo, registrado_por_nombre, vence_en, en_proceso_en, created_at', q => q.eq('vendedor_id', yo));
+        const refs = await todas('referidos', 'id, referidor_id, nombre, telefono, direccion, estado, motivo, registrado_por_nombre, vence_en, en_proceso_en, created_at, lead_id, cliente_id', q => q.eq('vendedor_id', yo));
+        const casos = await conSeguimiento(refs);
         // Del premio ve en qué va, no el precio de la venta ni las notas de administración
         const premios = await porIds('referidos_premios', 'referido_id, estado, monto, opcion_nombre, created_at, aprobado_en, pagado_en', 'referido_id', refs.map(x => x.id));
         const nombres = new Map(referidores.map(r => [r.id, r.nombre]));
@@ -483,7 +582,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             enlace: enlaceDe(codigoVendedor(yo)), admin: esAdmin(req.usuario), premioMes: mesActual(await premiosMes()),
             referidores: referidores.map(r => ({ id: r.id, nombre: r.nombre, telefono: r.telefono, enlace: enlaceDe(r.codigo), referidos: refs.filter(x => x.referidor_id === r.id && x.estado !== 'No cuenta').length }))
                 .sort((a, b) => b.referidos - a.referidos || a.nombre.localeCompare(b.nombre)),
-            referidos: refs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(({ referidor_id, ...x }) => ({ ...x, referidor: nombres.get(referidor_id) || '', premios: premios.filter(p => p.referido_id === x.id) })),
+            referidos: casos.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(({ referidor_id, ...x }) => ({ ...x, referidor: nombres.get(referidor_id) || '', premios: premios.filter(p => p.referido_id === x.id) })),
         });
     }));
 
@@ -520,12 +619,14 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     // ── Admin y CEO ──────────────────────────────────────────────────────────
     const soloAdmin = requiereSesion({ soloAdmin: true });
     app.get('/api/referidos/admin', soloAdmin, ruta(async (req, res) => {
-        const [cfg, meses, referidores, refs, premios] = await Promise.all([config(), premiosMes(), todas('referidores', '*'), todas('referidos', '*'), todas('referidos_premios', '*')]);
+        const [cfg, meses, referidores, refs, premios, usuarios] = await Promise.all([config(), premiosMes(), todas('referidores', '*'), todas('referidos', '*'), todas('referidos_premios', '*'), todas('usuarios', 'id, nombre, apellido, rol, is_suspended')]);
+        const casos = await conSeguimiento(refs);
         const R = new Map(referidores.map(r => [r.id, r])), X = new Map(refs.map(r => [r.id, r]));
         const desc = (a, b) => String(b.created_at).localeCompare(String(a.created_at));
         res.json({
             config: cfg, pagina: PAGINA, mesActual: mesDe(ahora()), premiosMes: [...meses.values()],
-            referidos: refs.sort(desc).map(x => ({ ...x, referidor: R.get(x.referidor_id)?.nombre || '' })),
+            vendedores: usuarios.filter(u => !u.is_suspended && !/^\W*t[ée]cnico\W*$/i.test([].concat(u.rol || '').join(' '))).map(u => ({ id: String(u.id), nombre: nombreUsr(u) })).sort((a, b) => a.nombre.localeCompare(b.nombre)),
+            referidos: casos.sort(desc).map(x => ({ ...x, referidor: R.get(x.referidor_id)?.nombre || '' })),
             premios: premios.sort(desc).map(p => ({ ...p, referidor: R.get(p.referidor_id)?.nombre || '', referidor_tel: R.get(p.referidor_id)?.telefono || '', referido: X.get(p.referido_id)?.nombre || '', vendedor: X.get(p.referido_id)?.vendedor_nombre || '', disponibles: opcionesPara(p, cfg, meses).map(({ clave, nombre }) => ({ clave, nombre })) })),
             referidores: referidores.map(r => {
                 const suyos = premios.filter(p => p.referidor_id === r.id && p.estado !== 'Anulado');
@@ -661,7 +762,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
                     const dueno = await uno('referidores', 'id', r.referidor_id);
                     const antes = nivelDe(numero, cfg), despues = nivelDe(numero + 1, cfg);
                     const txt = `*Venta por referido completada*\n${r.nombre} ya tiene su instalación terminada.\n*Lo refirió:* ${dueno?.nombre || ''}\n*Premio por aprobar:* ${dolares(premio.monto)} (premio número ${numero})`;
-                    avisar('premio_ganado', [await alVendedor(r.vendedor_id, txt), alEquipo(txt), dueno && alReferidor(dueno, T(dueno).ganado(nombreCorto(r.nombre), premio.monto, despues.nivel > antes.nivel ? despues : null))]);
+                    avisar('premio_ganado', [await alVendedor(r.vendedor_id, txt, r.id), alEquipo(txt, '', 'premios'), dueno && alReferidor(dueno, T(dueno).ganado(nombreCorto(r.nombre), premio.monto, despues.nivel > antes.nivel ? despues : null))]);
                 }
 
                 const mios = premios.filter(p => p.referido_id === r.id && p.estado !== 'Anulado');
@@ -679,8 +780,8 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
                     const l = leads.get(r.lead_id), llamadas = Array.isArray(l?.historial_llamadas) ? l.historial_llamadas.length : 0;
                     ok(await supabase.from('referidos').update({ alerta_24h_en: iso() }).eq('id', r.id));
                     if (!l || l.fecha_gestion || llamadas || l.estado !== 'pendiente') continue;
-                    const txt = `*Referido sin contactar*\nPasaron 24 horas y nadie ha contactado a ${r.nombre} (${r.telefono}).${r.vendedor_nombre ? `\n*Vendedor:* ${r.vendedor_nombre}` : ''}`;
-                    avisar('referido_24h', [await alVendedor(r.vendedor_id, txt), alEquipo(txt)]);
+                    const txt = `*Referido sin contactar*\nPasaron 24 horas y nadie ha contactado a ${r.nombre} (${legible(r.telefono)}).\n*WhatsApp:* wa.me/${conPais(r.telefono)}${r.vendedor_nombre ? `\n*Vendedor:* ${r.vendedor_nombre}` : ''}`;
+                    avisar('referido_24h', [await alVendedor(r.vendedor_id, txt, r.id), alEquipo(txt, r.id)]);
                 }
             }
             return { premios: nuevos };

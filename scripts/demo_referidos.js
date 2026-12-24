@@ -6,13 +6,16 @@ const DIA = 864e5, hace = (d) => new Date(Date.now() - d * DIA).toISOString();
 const NOMBRES = ['María López', 'Carlos Ruiz', 'Daniela Mora', 'José Herrera', 'Lucía Santos', 'Andrés Vega', 'Paola Núñez', 'Miguel Torres', 'Elena Castro'];
 
 function datos(ganados = 5) {
-    const fila = (n, i) => ({ id: 'ref' + i, referidor_id: 'r1', nombre: n, telefono: '813555' + (3000 + i), direccion: `${i + 1} Oak Ave, Tampa, FL 33610`, estado: i < ganados ? (i < ganados - 1 ? 'Premio ganado' : 'Instalado') : i === ganados ? 'En proceso' : 'Registrado', vendedor_id: 'u1', vendedor_nombre: 'Luis Pérez', created_at: hace(90 - i * 9), vence_en: hace(-275), cliente_id: i <= ganados ? 'c' + i : null });
+    const fila = (n, i) => ({ id: 'ref' + i, referidor_id: 'r1', nombre: n, telefono: '813555' + (3000 + i), direccion: `${i + 1} Oak Ave, Tampa, FL 33610`, estado: i < ganados ? (i < ganados - 1 ? 'Premio ganado' : 'Instalado') : i === ganados ? 'En proceso' : 'Registrado', vendedor_id: 'u1', vendedor_nombre: 'Luis Pérez', created_at: hace(90 - i * 9), vence_en: hace(-275), cliente_id: i <= ganados ? 'c' + i : null, lead_id: 'lead' + i });
     const monto = (i) => (i === 1 ? 200 : i < 5 ? 500 : i < 9 ? 700 : 1000);
     return {
         referidores: [{ id: 'r1', nombre: 'Pedro Gómez', telefono: '8135551000', direccion: '100 Main St, Tampa, FL 33602', codigo: 'PEDRO77', vendedor_id: 'u1', vendedor_nombre: 'Luis Pérez', idioma: 'es', created_at: hace(100) },
             { id: 'r2', nombre: 'Rosa Díaz', telefono: '8135551001', direccion: '9 Pine Rd, Tampa', codigo: 'R4SAD22', vendedor_id: 'u1', vendedor_nombre: 'Luis Pérez', idioma: 'es', created_at: hace(20) }],
         referidos: [...NOMBRES.slice(0, ganados + 2).map(fila), { id: 'x1', referidor_id: 'r2', nombre: 'Jorge Peña', telefono: '8135556000', direccion: '7 Elm St, Tampa', estado: 'No cuenta', motivo: 'Ya era cliente o prospecto de Renew', vendedor_id: 'u1', vendedor_nombre: 'Luis Pérez', created_at: hace(3), vence_en: hace(-360) }],
         referidos_premios: NOMBRES.slice(0, ganados).map((n, i) => ({ id: 'pr' + i, mes: mesDe(Date.now()), aprobado_en: i < ganados - 1 ? hace(50 - i * 8) : null, pagado_en: i < ganados - 2 ? hace(48 - i * 8) : null, referido_id: 'ref' + i, referidor_id: 'r1', proyecto_id: 'p' + i, numero: i + 1, equipo: i === 1 ? 'osmosis' : 'sistema', monto_sistema: monto(i === 1 ? 0 : i), monto_osmosis: 200, monto: monto(i), venta: 6500 + i * 400, opcion: i < ganados - 1 ? 'dinero' : null, opcion_nombre: 'Dinero', estado: i < ganados - 2 ? 'Pagado' : i < ganados - 1 ? 'Aprobado' : 'Por aprobar', created_at: hace(60 - i * 8) })),
+        clientes_maestro: [{ id: 'c' + ganados, nombre: NOMBRES[ganados], telefono: '813555' + (3000 + ganados) }],
+        proyectos_dinamicos: [{ id: 'pdemo', cliente_id: 'c' + ganados, pipeline_id: 'pw', fase_id: 'f1' }],
+        call_center_prospectos: [...NOMBRES.keys()].map(i => ({ id: 'lead' + i, nombre: NOMBRES[i], telefono: '813555' + (3000 + i), fuente: 'referido', estado: 'pendiente', notas_pre: 'Programa de referidos. Lo refirió Pedro Gómez (8135551000). Contactar en menos de 24 horas.', fecha_gestion: i <= ganados ? hace(2) : null })),
         referidos_premios_mes: [{ mes: mesDe(Date.now()), nombre: 'TV de 65 pulgadas', nombre_en: '65-inch TV', descripcion: 'Pantalla 4K para tu sala.', descripcion_en: '4K screen for your living room.', foto: '/uploads/demo-premio.svg' }],
     };
 }
