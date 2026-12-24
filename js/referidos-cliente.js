@@ -45,7 +45,7 @@
       fiestaT: (n) => `Level ${n}!`, fiestaS: (m) => `From now on, each referral is worth ${m}.`, fiestaB: 'Keep sharing',
       malEnlace: 'This link is not valid. Ask the person who sent it to share it again.', red: 'You are offline. Check your connection and try again.', reintentar: 'Try again',
       err: {
-        telefono: 'Enter a 10-digit US phone number.', espera: 'Wait one minute before asking for another code.', limite: 'Too many attempts. Wait a while and try again.', whatsapp: 'We could not send the code on WhatsApp. Try again in a moment.',
+        telefono: 'Enter a valid 10-digit phone number.', espera: 'Wait one minute before asking for another code.', limite: 'Too many attempts. Wait a while and try again.', whatsapp: 'We could not send the code on WhatsApp. Try again in a moment.',
         codigo: 'The code is wrong or has expired.', nombre: 'Enter the full name.', direccion: 'Enter the full address.', email: 'The email is not valid.', acepta: 'Please check the box so we can contact you.', enlace: 'This link is not valid.',
         sesion: 'Your session expired. Sign in again with your phone.', cerrado: 'This reward is already being delivered and cannot be changed.', servidor: 'Something went wrong. Please try again.',
       },
@@ -76,7 +76,7 @@
   let reloj;
   function aviso(m) { const a = $('#aviso'); a.textContent = m; a.classList.add('on'); clearTimeout(reloj); reloj = setTimeout(() => a.classList.remove('on'), 2600); }
   function entrarCon(token) { pase = token; guardado.set(LLAVE, token); enlace = ''; history.replaceState(null, '', location.pathname); tablero(); }
-  async function salir() { pase = null; guardado.set(LLAVE, null); if (!montos.length) montos = await api('/niveles', null, null).then(r => r.niveles, () => []); acceso(); }
+  async function salir() { pase = null; guardado.set(LLAVE, null); if (!montos.length) await cargarNiveles(); acceso(); }
 
   // Pinta una vista y la recuerda para repintarla al cambiar de idioma (sin perder lo escrito)
   function mostrar(fn) {
@@ -104,11 +104,38 @@
     });
   }
   const campo = (nombre, etiqueta, attrs = '', clase = '') => `<label class="campo ${clase}"><span>${etiqueta}</span><input name="${nombre}" ${attrs}></label>`;
-  const puerta = (titulo, sub, extra, hoja) => `<div class="puerta"><div class="puerta-in"><div><h1>${titulo}</h1><p class="entrada">${sub}</p>${extra}</div><div class="hoja">${hoja}</div></div>${ola('oleaje')}</div>`;
-  let montos = [];
+  const puerta = (titulo, sub, extra, hoja, tipo = 'entrada', paso = '') => {
+    document.body.dataset.paso = paso; // código y perfil van compactos: caben sin bajar
+    escena(tipo);
+    return `<div class="puerta"><div class="puerta-in"><div><h1>${titulo}</h1><p class="entrada">${sub}</p>${extra}</div><div class="hoja">${hoja}</div></div></div>`;
+  };
+  // Fondo de partículas: logo grande en la entrada, solo puntitos de luz en el tablero
+  let motor = null, puesta = '';
+  async function escena(tipo) {
+    document.body.dataset.vista = tipo;
+    const lienzo = $('#logo'), conLogo = tipo !== 'tablero', clave = conLogo ? `${lienzo.clientWidth}x${lienzo.clientHeight}` : tipo;
+    if (clave === puesta) return;
+    puesta = clave; motor?.destruir(); motor = null;
+    const m = await import('./components/logo-particulas.js?v=3').catch(() => null);
+    if (clave !== puesta) return;
+    const chico = innerWidth < 860;
+    motor = m && m.montarLogoParticulas({ tarjeta: $('#fondo'), lienzoFondo: $('#luces'), lienzoLogo: lienzo, zona: document.documentElement, logo: conLogo, cantidad: chico ? 1100 : 4200, brillo: !chico, tamano: chico ? 1 : 1.25 });
+    document.body.classList.toggle('quieto', !motor); // sin animación: el logo fijo
+  }
+  let giro;
+  addEventListener('resize', () => { clearTimeout(giro); giro = setTimeout(() => document.body.dataset.vista && escena(document.body.dataset.vista), 250); });
+  let montos = [], venezuela = false, pais = guardado.get('rs_ref_pais') === '58' ? '58' : '1';
+  const cargarNiveles = () => api('/niveles', null, null).then(r => { montos = r.niveles; venezuela = !!r.venezuela; }, () => { montos = []; });
+  // Teléfono con país: el +58 solo aparece mientras el servidor lo permite (pruebas)
+  const campoTel = (attrs) => (venezuela ? `<div class="campo"><span id="et-tel">${t().telefono}</span><div class="con-pais"><select id="pais" aria-label="${lang === 'en' ? 'Country' : 'País'}"><option value="1" ${pais === '1' ? 'selected' : ''}>US +1</option><option value="58" ${pais === '58' ? 'selected' : ''}>VE +58</option></select><input name="telefono" aria-labelledby="et-tel" ${attrs}></div></div>` : campo('telefono', t().telefono, attrs));
+  function oirPais() {
+    const s = $('#pais'); if (!s) return;
+    const i = vista.querySelector('[name=telefono]'), ej = () => { i.placeholder = pais === '58' ? '0414 123 4567' : '(813) 555-0123'; };
+    s.onchange = () => { pais = s.value; guardado.set('rs_ref_pais', pais); ej(); }; ej();
+  }
   const escala = () => `<ul class="escala">${montos.slice(0, 4).map((n, i) => `<li class="n${Math.min(3, i + 1)}"><b>${usd(n.monto)}</b>${montos[i + 1] ? `${n.desde} – ${montos[i + 1].desde - 1}` : `${n.desde}+`}</li>`).join('')}</ul><p class="escala-pie">${montos.length ? t().cadaUno : ''}</p>`;
-  const legible = (d) => d.replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
-  const diez = (v) => { const d = v.replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; };
+  const legible = (d) => (d.length === 12 ? d.replace(/^58(\d{3})(\d{3})(\d{4})$/, '+58 $1 $2 $3') : d).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+  const diez = (v) => { const d = v.replace(/\D/g, ''); if (venezuela && pais === '58') return '58' + d.replace(/^(58)?0?/, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d; };
 
   /* ---------- Entrar ---------- */
   function acceso(invita = '') {
@@ -116,26 +143,27 @@
     const titulo = () => (invita ? t().invita(esc(invita)) : t().gana);
     const pedirCodigo = () => mostrar(() => {
       vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().entrarT}</h2><p class="nota">${t().entrarS}</p>
-        <form novalidate>${campo('telefono', t().telefono, 'type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(813) 555-0123" required')}<p class="error" role="alert"></p><button class="boton">${t().enviar}</button></form>`);
+        <form class="linea" novalidate>${campoTel('type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(813) 555-0123" required')}<p class="error" role="alert"></p><button class="boton">${t().enviar}</button></form>`);
+      oirPais();
       enviarForm(async (d) => { tel = diez(d.telefono); await api('/codigo', { telefono: tel, idioma: lang }, null); escribirCodigo(); });
     });
     const escribirCodigo = () => {
       mostrar(() => {
         vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().codigoT}</h2><p class="nota">${t().codigoS(legible(tel))}</p>
-          <form novalidate>${campo('codigo', t().codigo, 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required', 'codigo')}<p class="error" role="alert"></p><button class="boton">${t().entrar}</button></form><button type="button" class="sutil" id="otro">${t().otro}</button>`);
+          <form class="linea" novalidate>${campo('codigo', t().codigo, 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" required', 'codigo')}<p class="error" role="alert"></p><button class="boton">${t().entrar}</button></form><button type="button" class="sutil" id="otro">${t().otro}</button>`, 'entrada', 'codigo');
         $('#otro').onclick = pedirCodigo;
         enviarForm(async (d) => {
           const r = await api('/entrar', { telefono: tel, codigo: d.codigo }, null);
           if (r.token) entrarCon(r.token); else perfil(r.registro, r.nombre);
         });
       });
-      vista.querySelector('input').focus();
+      vista.querySelector('input').focus({ preventScroll: true });
     };
-    const perfil = (registro, nombre) => mostrar(() => {
+    const perfil = (registro, nombre) => { mostrar(() => {
       vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().perfilT}</h2><p class="nota">${t().perfilS}</p>
-        <form novalidate>${campo('nombre', t().nombre, `autocomplete="name" value="${esc(nombre)}" required`)}${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}<p class="error" role="alert"></p><button class="boton">${t().crear}</button></form>`);
+        <form novalidate>${campo('nombre', t().nombre, `autocomplete="name" value="${esc(nombre)}" required`)}${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}<p class="error" role="alert"></p><button class="boton">${t().crear}</button></form>`, 'entrada', 'perfil');
       enviarForm(async (d) => entrarCon((await api('/perfil', { ...d, enlace, idioma: lang }, registro)).token));
-    });
+    }); vista.querySelector('input').focus({ preventScroll: true }); };
     pedirCodigo();
   }
 
@@ -143,14 +171,15 @@
   function formulario(quien) {
     mostrar(() => {
       vista.innerHTML = puerta(t().recomienda(esc(quien)), t().recomiendaS, '', `<h2>${t().formT}</h2>
-        <form novalidate>${campo('nombre', t().nombre, 'autocomplete="name" required')}${campo('telefono', t().telefono, 'type="tel" inputmode="tel" autocomplete="tel-national" required')}
+        <form class="pares" novalidate>${campo('nombre', t().nombre, 'autocomplete="name" required')}${campoTel('type="tel" inputmode="tel" autocomplete="tel-national" required')}
         ${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}${campo('email', t().correo, 'type="email" autocomplete="email"')}
         <label class="trampa" aria-hidden="true">Web<input name="sitio" tabindex="-1" autocomplete="off"></label>
-        <label class="casilla"><input type="checkbox" name="acepta"><span>${t().acepto}</span></label><p class="error" role="alert"></p><button class="boton">${t().pedir}</button></form>`);
+        <label class="casilla"><input type="checkbox" name="acepta"><span>${t().acepto}</span></label><p class="error" role="alert"></p><button class="boton">${t().pedir}</button></form>`, 'amigo');
+      oirPais();
       enviarForm(async (d) => {
-        await api('/registrar', { ...d, enlace }, null);
+        await api('/registrar', { ...d, telefono: diez(d.telefono), enlace }, null);
         mostrar(() => {
-          vista.innerHTML = puerta(t().listoT, t().listoS, '', `<h2>${t().gana}</h2><p class="nota">${t().ganaSub}</p><form><button class="boton" type="button" id="tambien">${t().tambien}</button></form>`);
+          vista.innerHTML = puerta(t().listoT, t().listoS, '', `<h2>${t().gana}</h2><p class="nota">${t().ganaSub}</p><form><button class="boton" type="button" id="tambien">${t().tambien}</button></form>`, 'amigo');
           $('#tambien').onclick = () => (pase ? entrarCon(pase) : acceso());
         });
       });
@@ -188,6 +217,7 @@
       if (e.codigo === 'sesion') { salir(); aviso(e.message); return; }
       vista.innerHTML = `<div class="carga"><div><p>${esc(e.message)}</p><button class="sutil" id="re">${t().reintentar}</button></div></div>`; $('#re').onclick = () => tablero(); return;
     }
+    escena('tablero');
     const tope = d.niveles.at(-1).desde, clase = (i) => 'n' + Math.min(3, i), color = (i) => ['--turquesa', '--verde', '--dorado'][Math.min(2, i)];
     const alto = Math.max(4, Math.min(1, d.ganados / tope) * 88);
     // Primero lo que espera una decisión de la persona
@@ -252,7 +282,7 @@
 
   (async () => {
     marco();
-    if (!pase || enlace) montos = await api('/niveles', null, null).then(r => r.niveles, () => []);
+    if (!pase || enlace) await cargarNiveles();
     if (!enlace) return pase ? tablero() : acceso();
     try {
       const e = await api('/enlace/' + encodeURIComponent(enlace), null, null);

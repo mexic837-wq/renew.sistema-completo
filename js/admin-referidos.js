@@ -5,9 +5,9 @@
    También se abre dentro de la app, en Referidos → Administrar (screens/misReferidos.js).
    ============================================================ */
 import { api, hoja, esc } from './screens/servicios.js?v=12';
-import { estilos, chip, tel, fecha, usd, toast, copiar, conBoton, detalleReferido, nombreMes, subirFoto, ETAPAS } from './components/referidos-ui.js?v=2';
+import { estilos, chip, tel, conPais, fecha, usd, toast, copiar, conBoton, tablero, detalleReferido, nombreMes, subirFoto } from './components/referidos-ui.js?v=4';
 
-const estado = { datos: null, tab: 'premios', premio: 'Por aprobar', etapa: 'todas', vendedor: 'todos', q: '' };
+const estado = { datos: null, tab: 'referidos', premio: 'Por aprobar', etapa: '', vendedor: 'todos', q: '' };
 const EQUIPOS = { sistema: 'Sistema de agua', osmosis: 'Solo ósmosis inversa' };
 const enviar = (ruta, body, method = 'POST') => api('/api/referidos' + ruta, { method, body: JSON.stringify(body) });
 
@@ -21,13 +21,22 @@ function tema() {
     document.head.appendChild(st);
 }
 
-export async function renderReferidosAdmin(canvas) {
+/** `abrir`: { referido, ver } cuando se llega desde un enlace de WhatsApp. */
+export async function renderReferidosAdmin(canvas, abrir = {}) {
     tema();
+    if (abrir.ver === 'premios') estado.tab = 'premios'; else if (abrir.referido) Object.assign(estado, { tab: 'referidos', etapa: '', vendedor: 'todos', q: '' });
     if (estado.datos) pintar(canvas);
     else canvas.innerHTML = '<div class="mt-6 p-16 text-center text-gray-400"><i class="fa-solid fa-spinner fa-spin text-2xl"></i></div>';
     try {
         estado.datos = await api('/api/referidos/admin');
-        if (canvas.isConnected) pintar(canvas);
+        if (!canvas.isConnected) return;
+        pintar(canvas);
+        const pedido = abrir.referido;
+        Object.assign(abrir, { referido: '', ver: '' }); // atendido solo cuando ya está en pantalla (la app puede dibujar la sección dos veces)
+        if (pedido) {
+            const ctx = contexto(canvas), r = ctx.refs.find(x => x.id === pedido);
+            if (r) detalleReferido(r, { ...ctx, pintar: () => pintar(canvas) }); else toast('Ese referido ya no está', 'warning');
+        }
     } catch (e) { canvas.innerHTML = `<div class="srv-tema rfi" style="margin-top:24px;"><div class="rfi-caja rfi-vacio">${esc(e.message)}</div></div>`; }
 }
 
@@ -40,15 +49,15 @@ function pintar(canvas) {
     const hoy = d.premiosMes.find(m => m.mes === d.mesActual);
     canvas.innerHTML = `<div class="srv-tema rfi" style="margin-top:24px;">
         ${hoy ? '' : `<div class="rfi-aviso"><span>Falta el premio sorpresa de ${nombreMes(d.mesActual)}. Mientras tanto, solo se ofrece dinero.</span><button class="rfi-btn" id="rfi-poner">Poner premio</button></div>`}
-        <dl class="rfi-cifras">
+        <div class="rfi-caja">
+            <div class="rfi-tabs" role="tablist">${tab('referidos', 'Referidos')}${tab('premios', `Premios${de('Por aprobar').length ? ` (${de('Por aprobar').length})` : ''}`)}${tab('mes', 'Premio del mes')}${tab('referidores', 'Quienes refieren')}${tab('config', 'Configuración')}</div>
+            ${estado.tab === 'premios' ? `<dl class="rfi-cifras">
             ${cifra('Por aprobar', de('Por aprobar').length, usd(suma(de('Por aprobar'))))}
             ${cifra('Aprobados, sin pagar', de('Aprobado').length, usd(suma(de('Aprobado'))))}
             ${cifra('Pagado', usd(suma(de('Pagado'))), `${de('Pagado').length} premios`)}
             ${cifra('Ventas por referidos', vivos.length, `${usd(suma(vivos, 'venta'))} según Orden de Trabajo`)}
             ${cifra('Referidos que cuentan', cuentan, `${d.referidores.length} referidores`)}
-        </dl>
-        <div class="rfi-caja">
-            <div class="rfi-tabs" role="tablist">${tab('premios', 'Premios')}${tab('referidos', 'Referidos')}${tab('mes', 'Premio del mes')}${tab('referidores', 'Mejores referidores')}${tab('config', 'Configuración')}</div>
+        </dl>` : ''}
             <div id="rfi-cont"></div>
         </div></div>`;
     canvas.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { estado.tab = b.dataset.tab; estado.q = ''; pintar(canvas); }; });
@@ -58,7 +67,7 @@ function pintar(canvas) {
     ({ premios, referidos, mes, referidores, config })[estado.tab](canvas.querySelector('#rfi-cont'), canvas);
 }
 
-const contacto = (r, t) => `<b>${esc(r)}</b><small><a href="tel:+1${esc(t)}">${tel(t)}</a></small>`;
+const contacto = (r, t) => `<b>${esc(r)}</b><small><a href="tel:+${esc(conPais(t))}">${tel(t)}</a></small>`;
 const busca = (q, ...campos) => !q || campos.join(' ').toLowerCase().includes(q.toLowerCase());
 const buscador = (ph) => `<input class="rfi-campo" type="search" id="rfi-q" placeholder="${ph}" aria-label="${ph}" value="${esc(estado.q)}">`;
 const selector = (id, ops, v) => `<select class="rfi-campo" id="${id}" aria-label="Filtrar">${ops.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
@@ -108,25 +117,10 @@ function accion(tipo, p, canvas) {
     });
 }
 
-function referidos(cont) {
-    const todos = estado.datos.referidos, vend = [...new Map(todos.map(r => [r.vendedor_id || '', r.vendedor_nombre || 'Call Center']))].sort((a, b) => a[1].localeCompare(b[1]));
-    cont.innerHTML = `<div class="rfi-filtros">${buscador('Buscar por nombre o teléfono')}${selector('rfi-f', [['todas', `Todas las etapas (${todos.length})`], ...ETAPAS.map(e => [e, `${e} (${todos.filter(r => r.estado === e).length})`])], estado.etapa)}${selector('rfi-v', [['todos', 'Todos los vendedores'], ...vend.map(([k, t]) => [esc(k), esc(t)])], estado.vendedor)}</div><div id="rfi-l"></div>`;
-    const lista = () => {
-        const l = todos.filter(r => (estado.etapa === 'todas' || r.estado === estado.etapa) && (estado.vendedor === 'todos' || (r.vendedor_id || '') === estado.vendedor) && busca(estado.q, r.nombre, r.telefono, r.referidor, r.vendedor_nombre));
-        cont.querySelector('#rfi-l').innerHTML = l.length ? `<table class="rfi-tabla"><thead><tr><th>Referido</th><th>Lo refirió</th><th>Vendedor</th><th>Registrado</th><th>Etapa</th></tr></thead><tbody>${l.map(r => `<tr>
-            <td><button class="rfi-abre" data-ver="${esc(r.id)}">${esc(r.nombre)}</button><small>${tel(r.telefono)}</small></td><td data-l="Lo refirió">${esc(r.referidor)}</td><td data-l="Vendedor">${esc(r.vendedor_nombre || 'Call Center')}</td>
-            <td data-l="Registrado"><span>${fecha(r.created_at)}${r.registrado_por_nombre ? `<small>por ${esc(r.registrado_por_nombre)}</small>` : ''}</span></td>
-            <td data-l="Etapa"><span>${chip(r.estado)}${r.motivo ? `<small>${esc(r.motivo)}</small>` : ''}</span></td></tr>`).join('')}</tbody></table>` : `<p class="rfi-vacio">${estado.q || estado.etapa !== 'todas' || estado.vendedor !== 'todos' ? 'Sin resultados' : 'Aún no hay referidos'}</p>`;
-    };
-    lista();
-    cont.querySelector('#rfi-q').oninput = (e) => { estado.q = e.target.value; lista(); };
-    cont.querySelector('#rfi-f').onchange = (e) => { estado.etapa = e.target.value; lista(); };
-    cont.querySelector('#rfi-v').onchange = (e) => { estado.vendedor = e.target.value; lista(); };
-    cont.querySelector('#rfi-l').onclick = (e) => {
-        const b = e.target.closest('[data-ver]'), r = b && todos.find(x => x.id === b.dataset.ver);
-        if (r) detalleReferido({ ...r, premios: estado.datos.premios.filter(p => p.referido_id === r.id) });
-    };
-}
+const casos = () => estado.datos.referidos.map(r => ({ ...r, premios: estado.datos.premios.filter(p => p.referido_id === r.id) }));
+const contexto = (canvas) => ({ refs: casos(), estado, admin: true, vendedores: estado.datos.vendedores, recargar: () => renderReferidosAdmin(canvas), vacio: 'Aún no hay referidos. Llegan aquí cuando alguien deja sus datos en el enlace de quien lo recomendó.',
+    verPremios: () => { Object.assign(estado, { tab: 'premios', premio: 'Por aprobar', q: '' }); pintar(canvas); } });
+const referidos = (cont, canvas) => tablero(cont, contexto(canvas));
 
 // Premio sorpresa: el mes actual y los próximos, más los ya pasados como historial
 function mes(cont, canvas) {
