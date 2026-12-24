@@ -5,7 +5,7 @@
    También se abre dentro de la app, en Referidos → Administrar (screens/misReferidos.js).
    ============================================================ */
 import { api, hoja, esc } from './screens/servicios.js?v=12';
-import { estilos, chip, tel, fecha, usd, toast, copiar, conBoton, detalleReferido, nombreMes, subirFoto, ETAPAS } from './components/referidos-ui.js?v=2';
+import { estilos, chip, tel, conPais, fecha, usd, toast, copiar, conBoton, detalleReferido, nombreMes, subirFoto, ETAPAS } from './components/referidos-ui.js?v=3';
 
 const estado = { datos: null, tab: 'premios', premio: 'Por aprobar', etapa: 'todas', vendedor: 'todos', q: '' };
 const EQUIPOS = { sistema: 'Sistema de agua', osmosis: 'Solo ósmosis inversa' };
@@ -58,7 +58,7 @@ function pintar(canvas) {
     ({ premios, referidos, mes, referidores, config })[estado.tab](canvas.querySelector('#rfi-cont'), canvas);
 }
 
-const contacto = (r, t) => `<b>${esc(r)}</b><small><a href="tel:+1${esc(t)}">${tel(t)}</a></small>`;
+const contacto = (r, t) => `<b>${esc(r)}</b><small><a href="tel:+${esc(conPais(t))}">${tel(t)}</a></small>`;
 const busca = (q, ...campos) => !q || campos.join(' ').toLowerCase().includes(q.toLowerCase());
 const buscador = (ph) => `<input class="rfi-campo" type="search" id="rfi-q" placeholder="${ph}" aria-label="${ph}" value="${esc(estado.q)}">`;
 const selector = (id, ops, v) => `<select class="rfi-campo" id="${id}" aria-label="Filtrar">${ops.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;

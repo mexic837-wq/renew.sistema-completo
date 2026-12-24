@@ -121,6 +121,8 @@ body:not([data-vista]) .logo-caja, [data-vista="tablero"] .logo-caja { visibilit
 .escala-pie { margin-top: 10px; color: #a9cdd4; font-size: .95rem; }
 .campo { display: block; margin-top: 14px; }
 .campo span { display: block; font-weight: 500; margin-bottom: 5px; }
+.con-pais { display: flex; gap: 8px; } .con-pais input { flex: 1; min-width: 0; }
+.con-pais select { flex: none; min-height: 50px; padding: 0 8px; border: 1.5px solid var(--linea); border-radius: 12px; background: var(--papel-2); color: var(--tinta); font: inherit; }
 ::placeholder { color: #8fb0b7; opacity: 1; }
 .campo input { width: 100%; min-height: 50px; padding: 10px 14px; border: 1.5px solid var(--linea); border-radius: 12px; background: var(--papel-2); font-size: 1.05rem; }
 .campo input:focus { outline: none; border-color: var(--turquesa); box-shadow: 0 0 0 3px #00e0d040; }

@@ -25,12 +25,20 @@ const VIVOS = ['Registrado', 'En proceso', 'Instalado', 'Premio ganado', 'Cancel
 const texto = (v, max = 160) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const sinAcentos = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Teléfono de EE. UU. en 10 dígitos, o '' si no es válido. */
+// TEMPORAL: acepta celulares de Venezuela (+58) para las pruebas del equipo. Con false vuelve a ser solo EE. UU.
+const PRUEBAS_VENEZUELA = true;
+
+/** Teléfono de EE. UU. en 10 dígitos (o de Venezuela como 58 + 10 dígitos), o '' si no es válido. */
 function tel10(v) {
     let d = String(v || '').replace(/\D/g, '');
+    const ve = PRUEBAS_VENEZUELA && d.match(/^(?:580?|0)(4\d{9})$/); // 58 414…, 58 0414… o 0414…
+    if (ve) return '58' + ve[1];
     if (d.length === 11 && d[0] === '1') d = d.slice(1);
     return /^[2-9]\d{2}[2-9]\d{6}$/.test(d) ? d : '';
 }
+
+/** Número completo para WhatsApp. */
+const conPais = (t) => (t.length === 12 ? t : '1' + t);
 
 const VIAS = { street: 'st', avenue: 'ave', av: 'ave', road: 'rd', drive: 'dr', lane: 'ln', court: 'ct', circle: 'cir', boulevard: 'blvd', place: 'pl', terrace: 'ter', trail: 'trl', parkway: 'pkwy', highway: 'hwy', north: 'n', south: 's', east: 'e', west: 'w', northwest: 'nw', northeast: 'ne', southwest: 'sw', southeast: 'se', apartment: 'apt', unit: 'apt', suite: 'apt', ste: 'apt', '#': 'apt' };
 /** { calle, apto, zip } comparables aunque se escriban distinto ("123 Main Street" = "123 main st"). */
@@ -206,13 +214,13 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         if (!lista.length) return false;
         try { return await enviarWhatsApp(evento, lista); } catch (e) { console.error('[REFERIDOS] WhatsApp:', e.message); return false; }
     }
-    const alReferidor = (r, txt) => ({ nombre: r.nombre, whatsapp: '1' + r.telefono, texto: `${txt}\n${PAGINA}` });
+    const alReferidor = (r, txt) => ({ nombre: r.nombre, whatsapp: conPais(r.telefono), texto: `${txt}\n${PAGINA}` });
     const alEquipo = (txt) => ({ nombre: 'Administración', whatsapp: grupoAdmin, texto: `${txt}\n\n${publicBaseUrl}/admin.html` });
     async function alVendedor(id, txt) {
         if (!id) return null;
         const v = ok(await supabase.from('usuarios').select('id, nombre, apellido, telefono, is_suspended').eq('id', id).maybeSingle());
         const t = tel10(v?.telefono);
-        return v && !v.is_suspended && t ? { nombre: nombreUsr(v), whatsapp: '1' + t, texto: `${txt}\n\n${APP}?deepScreen=referidos` } : null;
+        return v && !v.is_suspended && t ? { nombre: nombreUsr(v), whatsapp: conPais(t), texto: `${txt}\n\n${APP}?deepScreen=referidos` } : null;
     }
 
     async function vendedorActivo(id) {
@@ -247,7 +255,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     app.post('/api/referidos/codigo', ruta(async (req, res) => {
         frenar(req, 'codigo', 12);
         const tel = tel10(req.body?.telefono);
-        if (!tel) throw new ErrorVisible('Escribe un teléfono de Estados Unidos de 10 dígitos.', 400, { codigo: 'telefono' });
+        if (!tel) throw new ErrorVisible('Escribe un teléfono válido de 10 dígitos.', 400, { codigo: 'telefono' });
         const t = ahora(), previo = await uno('referidos_codigos', 'telefono', tel);
         const mismaVentana = previo && t - new Date(previo.ventana_desde).getTime() < HORA;
         if (previo?.codigo_hash && t - new Date(previo.ultimo_envio).getTime() < CODIGO_ESPERA) throw new ErrorVisible('Espera un minuto para pedir otro código.', 429, { codigo: 'espera' });
@@ -257,7 +265,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             telefono: tel, codigo_hash: hashCodigo(tel, codigo), expira_en: iso(t + CODIGO_VIGENCIA), intentos: 0,
             envios: mismaVentana ? previo.envios + 1 : 1, ventana_desde: mismaVentana ? previo.ventana_desde : iso(t), ultimo_envio: iso(t),
         }, { onConflict: 'telefono' }));
-        const enviado = await avisar('codigo_acceso', [{ nombre: '', whatsapp: '1' + tel, texto: TXT[req.body?.idioma === 'en' ? 'en' : 'es'].codigo(codigo) }]);
+        const enviado = await avisar('codigo_acceso', [{ nombre: '', whatsapp: conPais(tel), texto: TXT[req.body?.idioma === 'en' ? 'en' : 'es'].codigo(codigo) }]);
         if (!enviado) {
             ok(await supabase.from('referidos_codigos').update({ codigo_hash: null }).eq('telefono', tel)); // puede reintentar sin esperar
             throw new ErrorVisible('No pudimos enviar el código por WhatsApp. Intenta de nuevo en un momento.', 502, { codigo: 'whatsapp' });
@@ -377,7 +385,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     // Montos vigentes, para la portada
     app.get('/api/referidos/niveles', ruta(async (req, res) => {
         frenar(req, 'niveles', 200);
-        res.json({ niveles: nivelesOrdenados(await config()) });
+        res.json({ niveles: nivelesOrdenados(await config()), venezuela: PRUEBAS_VENEZUELA });
     }));
 
     // ── Registro de un referido ──────────────────────────────────────────────
@@ -394,7 +402,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     function datosReferido(b) {
         const d = { nombre: texto(b?.nombre, 80), telefono: tel10(b?.telefono), direccion: texto(b?.direccion, 200), email: texto(b?.email, 120) };
         if (d.nombre.length < 3) throw new ErrorVisible('Escribe el nombre completo.', 400, { codigo: 'nombre' });
-        if (!d.telefono) throw new ErrorVisible('Escribe un teléfono de Estados Unidos de 10 dígitos.', 400, { codigo: 'telefono' });
+        if (!d.telefono) throw new ErrorVisible('Escribe un teléfono válido de 10 dígitos.', 400, { codigo: 'telefono' });
         if (!/\d/.test(d.direccion) || d.direccion.length < 8) throw new ErrorVisible('Escribe la dirección completa.', 400, { codigo: 'direccion' });
         if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw new ErrorVisible('El correo no es válido.', 400, { codigo: 'email' });
         if (b?.acepta !== true) throw new ErrorVisible('Falta aceptar que Renew pueda contactar a esta persona.', 400, { codigo: 'acepta' });

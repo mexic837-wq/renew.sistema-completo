@@ -7,7 +7,7 @@
    ============================================================ */
 import { encabezado, chipHead } from '../components/encabezado.js';
 import { api, hoja, esc } from './servicios.js?v=12';
-import { estilos, chip, tel, fecha, toast, qrSvg, copiar, conBoton, detalleReferido, nombreMes, ETAPAS, COLOR_REF } from '../components/referidos-ui.js?v=2';
+import { estilos, chip, tel, conPais, fecha, toast, qrSvg, copiar, conBoton, detalleReferido, nombreMes, ETAPAS, COLOR_REF } from '../components/referidos-ui.js?v=3';
 
 const estado = { datos: null, tab: 'referidos', etapa: '', q: '', modo: 'mios' };
 const cabecera = (n) => encabezado({ titulo: 'Referidos', subtitulo: 'Invita a recomendar y atiende a quien llega', icono: 'fa-user-group', color: COLOR_REF, derecha: n ? chipHead(`${n} por atender`, true) : '' });
@@ -61,14 +61,14 @@ function pintar(screen) {
                     <div class="rfi-filtros"><input class="rfi-campo" type="search" id="rfi-q" placeholder="Buscar por nombre o teléfono" aria-label="Buscar por nombre o teléfono" value="${esc(estado.q)}"></div><div id="rfi-l"></div>`
                     : '<p class="rfi-vacio">Aún no tienes referidos. Envía tu enlace a tus clientes para empezar.</p>')
                 : (d.referidores.length ? `<table class="rfi-tabla"><thead><tr><th>Referidor</th><th>Teléfono</th><th class="num">Referidos</th><th></th></tr></thead><tbody>${d.referidores.map((r, i) => `
-                    <tr><td><b>${esc(r.nombre)}</b></td><td data-l="Teléfono"><a href="tel:+1${esc(r.telefono)}">${tel(r.telefono)}</a></td><td data-l="Referidos" class="num">${r.referidos}</td><td><div class="rfi-acc"><button class="rfi-btn" data-enlace="${i}"><i class="fa-regular fa-copy"></i> Copiar su enlace</button></div></td></tr>`).join('')}</tbody></table>`
+                    <tr><td><b>${esc(r.nombre)}</b></td><td data-l="Teléfono"><a href="tel:+${esc(conPais(r.telefono))}">${tel(r.telefono)}</a></td><td data-l="Referidos" class="num">${r.referidos}</td><td><div class="rfi-acc"><button class="rfi-btn" data-enlace="${i}"><i class="fa-regular fa-copy"></i> Copiar su enlace</button></div></td></tr>`).join('')}</tbody></table>`
                     : '<p class="rfi-vacio">Nadie se ha unido todavía con tu enlace.</p>')}
             </section>`}
         </div>`;
     screen.querySelectorAll('[data-modo]').forEach(b => { b.onclick = () => { estado.modo = b.dataset.modo; screen.querySelector('#rfi-admin')?.replaceChildren(); estado.modo === 'mios' ? renderMisReferidos() : pintar(screen); }; });
     const panel = screen.querySelector('#rfi-admin');
     if (panel) {
-        import('../admin-referidos.js?v=2').then(x => x.renderReferidosAdmin(panel)).catch(() => { panel.innerHTML = '<p class="rfi-vacio">No se pudo abrir. Revisa tu conexión.</p>'; });
+        import('../admin-referidos.js?v=3').then(x => x.renderReferidosAdmin(panel)).catch(() => { panel.innerHTML = '<p class="rfi-vacio">No se pudo abrir. Revisa tu conexión.</p>'; });
         return;
     }
     const lista = () => {
@@ -105,7 +105,7 @@ function registrar() {
         </form>`, '<button class="rfi-btn pri" id="rfi-ok" style="width:100%;">Registrar</button>', 'Queda guardado que lo registraste tú');
     const f = h.el.querySelector('#rfi-form'), b = h.el.querySelector('#rfi-ok');
     // Si quien refiere ya está registrado, solo hace falta su teléfono
-    f.r_tel.oninput = () => { const t = f.r_tel.value.replace(/\D/g, '').slice(-10); h.el.querySelector('#rfi-datos-r').hidden = estado.datos.referidores.some(r => r.telefono === t); };
+    f.r_tel.oninput = () => { const t = f.r_tel.value.replace(/\D/g, '').slice(-10); h.el.querySelector('#rfi-datos-r').hidden = estado.datos.referidores.some(r => t.length === 10 && r.telefono.endsWith(t)); };
     f.onsubmit = (e) => { e.preventDefault(); b.click(); };
     b.onclick = () => conBoton(b, f.querySelector('.rfi-error'), async () => {
         const r = await api('/api/referidos/vendedor/registrar', { method: 'POST', body: JSON.stringify({

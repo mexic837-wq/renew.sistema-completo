@@ -4,7 +4,9 @@ import { esc, hoja } from '../screens/servicios.js?v=12';
 
 export const COLOR_REF = '#00a99d';
 export const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-export const tel = (t) => String(t || '').replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+/** Con código de país, para llamar o abrir WhatsApp (los de Venezuela se guardan como 58…). */
+export const conPais = (t) => (String(t || '').length === 12 ? String(t) : '1' + (t || ''));
+export const tel = (t) => String(t || '').replace(/^58(\d{3})(\d{3})(\d{4})$/, '+58 $1 $2 $3').replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 export const fecha = (f) => (f ? new Date(f).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/New_York' }) : '');
 export const toast = (m, tipo) => import('./toast.js').then(x => x.showToast(m, tipo)).catch(() => {});
 export const ESTADOS = { 'Registrado': '#0ea5e9', 'En proceso': '#6366f1', 'Instalado': '#0d9488', 'Premio ganado': '#ca8a04', 'Cancelado': '#dc2626', 'Vencido': '#64748b', 'No cuenta': '#64748b', 'Por aprobar': '#d97706', 'Aprobado': '#0ea5e9', 'Pagado': '#16a34a', 'Anulado': '#dc2626' };
@@ -132,7 +134,7 @@ export function detalleReferido(r) {
     const dato = (t, v) => (v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '');
     const h = hoja('rfi-hoja', esc(r.nombre), `<div class="rfi">
         ${chip(r.estado)}${r.motivo ? `<p class="rfi-nota">${esc(r.motivo)}</p>` : ''}
-        <div class="rfi-dos" style="margin-top:14px;"><a class="rfi-btn pri" href="tel:+1${esc(r.telefono)}"><i class="fa-solid fa-phone"></i> Llamar</a><a class="rfi-btn" href="https://wa.me/1${esc(r.telefono)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a></div>
+        <div class="rfi-dos" style="margin-top:14px;"><a class="rfi-btn pri" href="tel:+${esc(conPais(r.telefono))}"><i class="fa-solid fa-phone"></i> Llamar</a><a class="rfi-btn" href="https://wa.me/${esc(conPais(r.telefono))}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a></div>
         <dl class="rfi-datos">${dato('Teléfono', tel(r.telefono))}${dato('Dirección', esc(r.direccion))}${dato('Lo refirió', esc(r.referidor))}${dato('Vendedor', esc(r.vendedor_nombre))}${dato('Registrado por', esc(r.registrado_por_nombre))}${fuera || p ? '' : dato('Válido hasta', fecha(r.vence_en))}</dl>
         ${r.estado === 'No cuenta' ? '' : `<h2 style="margin-top:20px;">Avance</h2><ol class="rfi-linea">${paso('Registrado', r.created_at)}${paso('En proceso', r.en_proceso_en, !!(r.en_proceso_en || p))}${paso('Instalado', p?.created_at)}${paso('Premio aprobado', p?.aprobado_en, ['Aprobado', 'Pagado'].includes(p?.estado))}${paso('Premio entregado', p?.pagado_en, p?.estado === 'Pagado')}</ol>`}
         ${r.premios.length ? `<h2>${r.premios.length > 1 ? 'Premios' : 'Premio'}</h2><dl class="rfi-datos" style="margin-top:8px;">${r.premios.map(x => `<div><dt>${chip(x.estado)}</dt><dd>${x.opcion_nombre && x.opcion_nombre !== 'Dinero' ? esc(x.opcion_nombre) : usd(x.monto)}${x.opcion_nombre ? '' : ' · sin escoger'}</dd></div>`).join('')}</dl>` : ''}

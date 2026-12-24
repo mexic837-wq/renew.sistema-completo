@@ -53,7 +53,7 @@ import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
 import { renderServicios } from './screens/servicios.js?v=12'; // Mantenimientos
 import { renderTareas } from './screens/tareas.js?v=3';
-import { renderMisReferidos } from './screens/misReferidos.js?v=2';
+import { renderMisReferidos } from './screens/misReferidos.js?v=3';
 import { _renderToolsForPipeline } from './screens/dashboard.js?v=24';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';
