@@ -25,6 +25,7 @@ const supabaseStorage = supabase;
 const cron = require('node-cron');
 const { syncPreciosFromSheets, ordenExcel } = require('./google-sheets-sync.js');
 const { filtroRecibos, trabajadoresVisibles, CLAVES_RECIBO } = require('./recibos-privados.js');
+const { montarRecibosWhatsapp } = require('./recibos-whatsapp.js');
 const { iniciarReferidos, direccionPagina } = require('./referidos.js');
 
 // Lista de precios, catálogo e inventario = Excel: se sincroniza al arrancar el servidor y cada hora
@@ -3316,6 +3317,9 @@ function agenteAutorizado(req) {
     const token = process.env.AGENTE_TOKEN;
     return !!token && req.headers['x-agente-token'] === token;
 }
+
+// Recibos de pago que llegan a los grupos de WhatsApp (flujo n8n/recibos-whatsapp.json)
+montarRecibosWhatsapp(app, { supabase, autorizado: agenteAutorizado });
 
 // Genera el PDF llamando al endpoint propio (así se reutiliza exactamente la misma lógica)
 async function generarPdfInterno(tipo, datos) {
