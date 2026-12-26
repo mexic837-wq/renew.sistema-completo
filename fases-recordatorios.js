@@ -79,24 +79,26 @@ function armarRecordatorios({ proyectos, fases, campos, respuestas, clientes, us
     const candidatos = [];
     for (const p of proyectos) {
         const cliente = cli.get(String(p.cliente_id)), mov = ultimoMovimiento(p);
-        if (!cliente || !mov || /completad|declinad|cancelad/.test(bajo(p.estado)) || /declinad|cancelad/.test(bajo(cliente.macro_estado))) continue;
+        if (!cliente || !mov || /declinad|cancelad/.test(bajo(p.estado)) || /declinad|cancelad/.test(bajo(cliente.macro_estado))) continue;
         if (ahora - mov < DIAS_ESPERA * DIA || ahora - mov > DIAS_MAXIMO * DIA) continue;
         const suyos = enviados.filter(e => e.proyecto_id === p.id);
         if (suyos.some(e => ahora - Date.parse(e.ultimo) < DIAS_ESPERA * DIA - HORA)) continue;
         const pip = pipelines.find(x => x.id === p.pipeline_id);
         const orden = fases.filter(f => f.pipeline_id === p.pipeline_id).sort((a, b) => a.orden - b.orden);
-        const actual = orden.findIndex(f => f.id === p.fase_id);
+        // Igual que la app: sin fase actual, el proyecto está finalizado y se revisan todas
+        const enCurso = bajo(p.estado) === 'completado' ? -1 : orden.findIndex(f => f.id === p.fase_id);
+        const actual = enCurso === -1 ? orden.length - 1 : enCurso;
         const resp = respuestas.filter(r => r.proyecto_id === p.id);
         // La fase actual y las anteriores: la app deja avanzar aunque falten datos
         const pendientes = orden.slice(0, actual + 1).map((f, i) => ({ id: f.id, nombre: limpiar(f.nombre.replace(/^\d+\.\s*/, '')), veces: suyos.find(e => e.fase_id === f.id)?.veces || 0,
             leToca: aQuien(f, p, usu),
             falta: faltaEnFase(f, { campos, respuestas: resp, cliente, esWater: /water/i.test(pip?.nombre), primera: i === 0, tecnicoId: p.tecnico_id }) }))
             .filter(f => f.falta.length && f.veces < MAX_AVISOS);
-        if (pendientes.length) candidatos.push({ p, cliente, pip, mov, pendientes });
+        if (pendientes.length) candidatos.push({ p, cliente, pip, mov, pendientes, finalizado: enCurso === -1 });
     }
     candidatos.sort((a, b) => b.mov - a.mov); // primero los más recientes
     const porPersona = {}, mensajes = [];
-    for (const { p, cliente, pip, mov, pendientes } of candidatos) for (const id of new Set(lista(p.responsable_id))) {
+    for (const { p, cliente, pip, mov, pendientes, finalizado } of candidatos) for (const id of new Set(lista(p.responsable_id))) {
         const u = usu.get(id), numero = whatsapp(u?.telefono);
         if (!u || u.is_suspended || !numero || (porPersona[id] || 0) >= MAX_POR_VENDEDOR) continue;
         porPersona[id] = (porPersona[id] || 0) + 1;
@@ -105,9 +107,9 @@ function armarRecordatorios({ proyectos, fases, campos, respuestas, clientes, us
             numero, vendedor: `${u.nombre || ''} ${u.apellido || ''}`.trim(), proyecto_id: p.id, fases: pendientes.map(f => f.id), aviso,
             texto: [
                 '*Falta información en las Fases de un cliente*', '',
-                `Hola ${String(u.nombre || '').trim().split(' ')[0]}, tu cliente *${String(cliente.nombre || '').trim()}* lleva ${dias} días sin movimiento y todavía no se ha completado esta información en la sección de Fases:`, '',
+                `Hola ${String(u.nombre || '').trim().split(' ')[0]}, tu cliente *${String(cliente.nombre || '').trim()}* ${finalizado ? 'aparece como finalizado, pero' : `lleva ${dias} días sin movimiento y`} todavía no se ha completado esta información en la sección de Fases:`, '',
                 ...pendientes.flatMap(f => [`*${f.nombre}*${f.leToca ? ` (le toca a: ${f.leToca})` : ''}`, ...f.falta.map(x => `• ${x}`), '']),
-                `Complétala aquí para que el proyecto${pip?.nombre ? ` de ${pip.nombre}` : ''} siga avanzando:`,
+                `Complétala aquí para que el proyecto${pip?.nombre ? ` de ${pip.nombre}` : ''} ${finalizado ? 'quede completo' : 'siga avanzando'}:`,
                 `https://renewgroup.site/index.html?deepProyecto=${encodeURIComponent(p.id)}&deepCliente=${encodeURIComponent(p.cliente_id)}`, '',
                 `_Recordatorio ${aviso} de ${MAX_AVISOS}_`,
             ].join('\n'),
@@ -140,7 +142,7 @@ function montarRecordatoriosFases(app, { supabase, autorizado }) {
                 todas('admin_fases', 'id, pipeline_id, nombre, orden, rol_encargado'), todas('admin_campos_formulario', 'id, fase_id, etiqueta, tipo, opciones'),
                 todas('usuarios', 'id, nombre, apellido, telefono, is_suspended'), todas('admin_pipelines', 'id, nombre')]);
             const ahora = Date.now();
-            const proyectos = todos.filter(p => p.fase_id && ahora - (ultimoMovimiento(p) || 0) <= DIAS_MAXIMO * DIA);
+            const proyectos = todos.filter(p => ahora - (ultimoMovimiento(p) || 0) <= DIAS_MAXIMO * DIA);
             const [respuestas, clientes] = await Promise.all([
                 porIds('respuestas_dinamicas', 'proyecto_id, campo_id, valor', 'proyecto_id', proyectos.map(p => p.id)),
                 porIds('clientes_maestro', 'id, nombre, macro_estado, adjuntos_oficina', 'id', [...new Set(proyectos.map(p => p.cliente_id).filter(Boolean))])]);
