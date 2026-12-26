@@ -1,0 +1,276 @@
+{
+  "name": "Renew - Servicios con datos pendientes",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * 1-6"
+            }
+          ]
+        }
+      },
+      "id": "e5000000-0000-4000-8000-000000000001",
+      "name": "Lunes a sábado 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c0",
+              "name": "SUPABASE_URL",
+              "value": "https://gateway.renewgroup.site",
+              "type": "string"
+            },
+            {
+              "id": "c1",
+              "name": "SUPABASE_SERVICE_ROLE_KEY",
+              "value": "PEGA_AQUI_LA_SERVICE_ROLE_KEY",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "EVOLUTION_API_KEY",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5000000-0000-4000-8000-000000000002",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        230,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.SUPABASE_URL }}/rest/v1/rpc/servicios_incompletos",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Config').first().json.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').first().json.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {}
+      },
+      "id": "e5000000-0000-4000-8000-000000000003",
+      "name": "Buscar incompletos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const APP = 'https://renewgroup.site/index.html?deepScreen=servicios&abrir=';\nconst vacio = (v) => v === null || v === undefined || String(v).trim() === '';\nconst lista = (v) => { try { return Array.isArray(v) ? v : JSON.parse(v || '[]'); } catch (e) { return []; } };\nconst whatsapp = (t) => {\n  const d = String(t || '').replace(/\\D/g, '');\n  return d.length === 10 ? '1' + d : d.length >= 11 && d.length <= 15 ? d : '';\n};\nconst fecha = (f) => new Date(f).toLocaleDateString('es-US', { timeZone: 'America/New_York', day: 'numeric', month: 'long' });\n\nconst salida = [];\nfor (const [i, { json: s }] of $input.all().entries()) {\n  if (!s.servicio_id) continue;\n  const faltan = [];\n  if (!lista(s.fotos).length) faltan.push('Fotos del trabajo');\n  if (vacio(s.firma_url)) faltan.push('Firma del cliente');\n  if (vacio(s.monto_cobrar) && !/garant/i.test(s.tipo || '')) faltan.push('Monto a cobrar');\n  if (!faltan.length) continue;\n  if (vacio(s.notas_realizado)) faltan.push('Notas y próximas recomendaciones');\n\n  const numero = whatsapp(s.usuario_telefono);\n  if (!numero) continue;\n  const link = APP + encodeURIComponent(s.servicio_id);\n  const texto = [\n    '*Servicio con datos pendientes*', '',\n    `Hola ${String(s.usuario_nombre || '').trim().split(' ')[0]}, gracias por completar este servicio. Para dejarlo cerrado al 100% ${faltan.length === 1 ? 'falta un dato' : `faltan ${faltan.length} datos`}:`, '',\n    `*Cliente:* ${s.cliente_nombre}`,\n    `*Servicio:* ${s.tipo} (${s.unidad})`,\n    `*Realizado:* ${fecha(s.fecha_realizado)}`, '',\n    '*Falta por llenar:*',\n    ...faltan.map((f) => `• ${f}`), '',\n    'Complétalo aquí, toma menos de un minuto:', link,\n  ].join('\\n');\n  salida.push({ json: { servicio_id: s.servicio_id, reminder_count: Number(s.reminder_count || 0) + 1, numero, texto }, pairedItem: { item: i } });\n}\nreturn salida;\n"
+      },
+      "id": "e5000000-0000-4000-8000-000000000004",
+      "name": "Armar mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        690,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Config').first().json.EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.numero, text: $json.texto, linkPreview: true }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 3000
+            }
+          }
+        }
+      },
+      "id": "e5000000-0000-4000-8000-000000000005",
+      "name": "Enviar WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.key?.id || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e5000000-0000-4000-8000-000000000006",
+      "name": "¿Se envió?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1150,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $('Config').first().json.SUPABASE_URL }}/rest/v1/servicios_mantenimiento?id=eq.{{ encodeURIComponent($('Armar mensaje').item.json.servicio_id) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Config').first().json.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').first().json.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ last_reminder_at: $now.toISO(), reminder_count: $('Armar mensaje').item.json.reminder_count }) }}",
+        "options": {}
+      },
+      "id": "e5000000-0000-4000-8000-000000000007",
+      "name": "Anotar recordatorio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Lunes a sábado 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Buscar incompletos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar incompletos": {
+      "main": [
+        [
+          {
+            "node": "Armar mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar mensaje": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "¿Se envió?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Se envió?": {
+      "main": [
+        [
+          {
+            "node": "Anotar recordatorio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  },
+  "pinData": {}
+}

@@ -6,8 +6,8 @@
    Todo pasa por /api/referidos (referidos.js en el servidor).
    ============================================================ */
 import { encabezado, chipHead } from '../components/encabezado.js';
-import { api, hoja, esc } from './servicios.js?v=12';
-import { estilos, tel, conPais, toast, qrSvg, copiar, conBoton, tablero, detalleReferido, porContactar, nombreMes, COLOR_REF } from '../components/referidos-ui.js?v=4';
+import { api, hoja, esc } from './servicios.js?v=13';
+import { estilos, tel, conPais, toast, qrSvg, copiar, conBoton, tablero, detalleReferido, porContactar, nombreMes, COLOR_REF } from '../components/referidos-ui.js?v=5';
 
 const estado = { datos: null, tab: 'referidos', etapa: '', q: '', modo: '' };
 let abrir = {}; // referido que pide un enlace de WhatsApp
@@ -66,7 +66,7 @@ function pintar(screen) {
     screen.querySelectorAll('[data-modo]').forEach(b => { b.onclick = () => { estado.modo = b.dataset.modo; screen.querySelector('#rfi-admin')?.replaceChildren(); estado.modo === 'mios' ? renderMisReferidos() : pintar(screen); }; });
     const panel = screen.querySelector('#rfi-admin');
     if (panel) {
-        import('../admin-referidos.js?v=4').then(x => x.renderReferidosAdmin(panel, abrir)).catch(() => { panel.innerHTML = '<p class="rfi-vacio">No se pudo abrir. Revisa tu conexión.</p>'; });
+        import('../admin-referidos.js?v=5').then(x => x.renderReferidosAdmin(panel, abrir)).catch(() => { panel.innerHTML = '<p class="rfi-vacio">No se pudo abrir. Revisa tu conexión.</p>'; });
         return;
     }
     const l = screen.querySelector('#rfi-l'), ctx = { refs: d.referidos, estado, recargar: renderMisReferidos, vacio: 'Aún no tienes referidos. Envía tu enlace a tus clientes para empezar.' };

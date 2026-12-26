@@ -4,8 +4,8 @@
    referidos por etapa, premio sorpresa del mes, mejores referidores y montos.
    También se abre dentro de la app, en Referidos → Administrar (screens/misReferidos.js).
    ============================================================ */
-import { api, hoja, esc } from './screens/servicios.js?v=12';
-import { estilos, chip, tel, conPais, fecha, usd, toast, copiar, conBoton, tablero, detalleReferido, nombreMes, subirFoto } from './components/referidos-ui.js?v=4';
+import { api, hoja, esc } from './screens/servicios.js?v=13';
+import { estilos, chip, tel, conPais, fecha, usd, toast, copiar, conBoton, tablero, detalleReferido, nombreMes, subirFoto } from './components/referidos-ui.js?v=5';
 
 const estado = { datos: null, tab: 'referidos', premio: 'Por aprobar', etapa: '', vendedor: 'todos', q: '' };
 const EQUIPOS = { sistema: 'Sistema de agua', osmosis: 'Solo ósmosis inversa' };

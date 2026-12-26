@@ -1,6 +1,6 @@
 /* Piezas compartidas del programa de referidos dentro del sistema:
    js/admin-referidos.js (Admin/CEO) y js/screens/misReferidos.js (vendedor). */
-import { api, esc, hoja } from '../screens/servicios.js?v=12';
+import { api, esc, hoja } from '../screens/servicios.js?v=13';
 
 export const COLOR_REF = '#00a99d';
 export const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });

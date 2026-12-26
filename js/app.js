@@ -33,15 +33,15 @@ import { renderHub }       from './screens/hub.js';
 import { renderDashboard } from './screens/dashboard.js?v=24';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
-import { renderDetail }     from './screens/projectDetail.js?v=36';
+import { renderDetail }     from './screens/projectDetail.js?v=37';
 import { renderAcademy }    from './screens/academy.js?v=4';
 import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=10';
-import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=38';
+import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=39';
 import { renderCallCenter } from './screens/callCenter.js?v=4';
-import { renderMiCalendario } from './screens/calendar.js?v=16';
+import { renderMiCalendario } from './screens/calendar.js?v=17';
 import { renderMiMapa } from './screens/mapa.js?v=5';
-import { renderMiEquipo } from './screens/equipo.js?v=18';
+import { renderMiEquipo } from './screens/equipo.js?v=19';
 import { renderPartners } from './screens/partners.js';
 import { renderMisRecibos } from './screens/recibos.js?v=4';
 import { renderListaPrecios } from './screens/listadeprecios.js';
@@ -51,9 +51,9 @@ import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion
 import { renderPlantillaPozo } from './screens/plantillaPozo.js?v=2';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
-import { renderServicios } from './screens/servicios.js?v=12'; // Mantenimientos
-import { renderTareas } from './screens/tareas.js?v=3';
-import { renderMisReferidos } from './screens/misReferidos.js?v=4';
+import { renderServicios } from './screens/servicios.js?v=13'; // Mantenimientos
+import { renderTareas } from './screens/tareas.js?v=4';
+import { renderMisReferidos } from './screens/misReferidos.js?v=5';
 import { _renderToolsForPipeline } from './screens/dashboard.js?v=24';
 import { t, getLang } from './i18n.js';
 import { openChat } from './components/internal-chat.js';

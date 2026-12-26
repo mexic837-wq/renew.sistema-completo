@@ -1751,6 +1751,34 @@ app.post('/api/servicios/:id/realizar', requiereSesion(), async (req, res) => {
     }
 });
 
+// POST: completar lo que quedó vacío en un servicio ya realizado (administración o técnico asignado).
+// Solo llena huecos: lo que ya está guardado no se cambia desde aquí.
+app.post('/api/servicios/:id/completar', requiereSesion(), async (req, res) => {
+    try {
+        const c = await servCargar(req, res, 'realizar'); if (!c) return;
+        if (!esAdmin(req.usuario) && !servEsTecnicoDe(req.usuario, c.s)) return res.status(403).json({ error: 'Solo el técnico asignado o administración completan los datos del servicio' });
+        if (c.s.estado !== 'Realizado') return res.status(400).json({ error: 'Este servicio todavía no está marcado como realizado' });
+        const b = req.body || {}, cambios = {}, esUrl = (u) => /^(https?:\/\/|\/(?!\/))/.test(u);
+        const fotos = (Array.isArray(b.fotos) ? b.fotos : []).map(String).filter(esUrl).slice(0, 20);
+        if (fotos.length && !(c.s.fotos || []).length) cambios.fotos = fotos;
+        if (b.firma_url && esUrl(String(b.firma_url)) && !c.s.firma_url) cambios.firma_url = String(b.firma_url);
+        const notas = String(b.notas_realizado || '').trim().slice(0, 4000);
+        if (notas && !String(c.s.notas_realizado || '').trim()) cambios.notas_realizado = notas;
+        if (c.s.monto_cobrar == null) {
+            let monto;
+            try { monto = servMonto(b.monto_cobrar); } catch (e) { return res.status(400).json({ error: e.message }); }
+            if (monto !== null) cambios.monto_cobrar = monto;
+        }
+        if (!Object.keys(cambios).length) return res.status(400).json({ error: 'No hay nada nuevo que guardar' });
+        const { data, error } = await supabase.from('servicios_mantenimiento').update({ ...cambios, updated_at: new Date().toISOString() }).eq('id', c.s.id).select().single();
+        if (error) return res.status(500).json({ error: error.message });
+        res.json({ success: true, servicio: data });
+    } catch (e) {
+        console.error('[SERVICIOS] completar:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // ── Automatizaciones diarias de Servicios (hora de Florida) ──
 // 7:00 AM: cada técnico recibe por WhatsApp sus servicios del día.
 // 8:00 AM: administración recibe la lista de servicios atrasados.

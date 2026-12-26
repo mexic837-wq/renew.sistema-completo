@@ -1311,7 +1311,7 @@ function _showProspectoModal(client, user, db) {
 
   document.body.appendChild(modal);
 
-  import('./tareas.js?v=3').then(m => m.pintarTareasCliente(modal.querySelector('#prospecto-tareas'), client)); // misma versión que en app.js
+  import('./tareas.js?v=4').then(m => m.pintarTareasCliente(modal.querySelector('#prospecto-tareas'), client)); // misma versión que en app.js
   modal.querySelector('#btn-abrir-proyecto')?.addEventListener('click', () => { modal.remove(); window.appNavigate('detail', proyecto.id); });
   _estilosAsignarRep();
   _activarPregunta(modal, client, () => _showProspectoModal(client, user, db));

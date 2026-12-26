@@ -8,7 +8,7 @@
 import {
     api, abrirDetalle, abrirFormulario, reiniciarOpciones,
     UNIDADES, VERDE, esc, fechaCorta, hora, claveDia,
-} from './screens/servicios.js?v=12';
+} from './screens/servicios.js?v=13';
 import { resumenRespuestas } from './components/respuesta.js?v=1';
 
 const estado = { filtro: 'Pendiente', unidad: 'todas', tecnico: 'todos', q: '', vista: 'tabla', datos: null };

@@ -6,7 +6,7 @@
    - Fechas y horas siempre en hora de Florida.
    ============================================================ */
 import { encabezado, chipHead } from '../components/encabezado.js';
-import { api, hoja, avatar, CAMPO, esc } from './servicios.js?v=12';
+import { api, hoja, avatar, CAMPO, esc } from './servicios.js?v=13';
 import { estadoRespuesta, resumenRespuestas, preguntaRespuesta, activarRespuesta, tomarEnlace, estilosRespuesta } from '../components/respuesta.js?v=1';
 
 export const COLOR_TAREA = '#6366f1';

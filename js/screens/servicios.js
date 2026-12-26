@@ -77,7 +77,7 @@ export async function renderServicios() {
         await cargar();
         pintar(screen, habiaDatos ? 'quieto' : false);
         const id = tomarEnlace('servicios'), s = id && estado.datos.servicios.find(x => x.id === id);
-        if (s) abrirDetalle(s, refrescador(screen));
+        if (s) (s.puede_realizar && faltantes(s).length ? abrirCompletar : abrirDetalle)(s, refrescador(screen)); // el recordatorio de WhatsApp lleva directo a lo que falta
         else if (id) toast('Ese servicio ya no existe o ya no está asignado a ti', 'warning');
     } catch (e) {
         console.error('[Servicios]', e);
@@ -516,6 +516,7 @@ export function abrirDetalle(s, alCambiar) {
     estilosRespuesta();
     const u = UNIDADES[s.unidad] || UNIDADES['Renew Water'];
     const hecho = s.estado === 'Realizado';
+    const falta = faltantes(s), completar = s.puede_realizar && falta.length > 0;
     const tel = telLimpio(s.cliente?.telefono);
     const fila = (icono, texto) => texto ? `<div style="display:flex;gap:10px;font-size:0.82rem;color:var(--text-primary);margin-bottom:8px;line-height:1.35;"><i class="fa-solid ${icono}" style="width:16px;color:var(--text-muted);margin-top:2px;"></i><span style="flex:1;min-width:0;">${texto}</span></div>` : '';
     const bloque = (titulo, html) => `<div style="background:rgba(148,163,184,0.08);border-radius:16px;padding:14px;margin-bottom:12px;"><p style="font-size:0.6rem;font-weight:900;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);margin:0 0 10px;">${titulo}</p>${html}</div>`;
@@ -532,6 +533,8 @@ export function abrirDetalle(s, alCambiar) {
         </div>
 
         ${s.por_responder ? `<div style="margin-bottom:12px;">${preguntaRespuesta('¿Aceptas este servicio?', `${s.por_responder.por || 'Administración'} te lo asignó`)}</div>` : ''}
+
+        ${falta.length ? `<div style="border-radius:16px;padding:12px 14px;margin-bottom:12px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);font-size:0.8rem;line-height:1.4;color:var(--text-primary);"><b style="color:#f59e0b;">Falta por llenar:</b> ${falta.map(([, t]) => t.toLowerCase()).join(', ')}</div>` : ''}
 
         ${bloque('Servicio', `
             ${fila('fa-calendar', `${esc(fechaLarga(s.fecha_programada))}, ${hora(s.fecha_programada)}`)}
@@ -561,15 +564,17 @@ export function abrirDetalle(s, alCambiar) {
     const pie = `
         <div style="display:flex;flex-direction:column;gap:8px;">
             ${!hecho && s.puede_realizar ? botonPrincipal('srv-d-realizar', '<i class="fa-solid fa-circle-check"></i> Marcar como realizado', `linear-gradient(135deg,${VERDE},#059669)`) : ''}
+            ${completar ? botonPrincipal('srv-d-completar', '<i class="fa-solid fa-list-check"></i> Completar datos') : ''}
             ${s.puede_gestionar ? `<div style="display:flex;gap:8px;">
                 ${!hecho ? accion('id="srv-d-editar"', 'rgba(13,148,136,0.12)', '#0d9488', 'fa-pen', 'Editar') : accion('id="srv-d-reabrir"', 'rgba(245,158,11,0.12)', '#f59e0b', 'fa-rotate-left', 'Volver a pendiente')}
                 ${accion('id="srv-d-eliminar"', 'rgba(239,68,68,0.1)', '#ef4444', 'fa-trash', 'Eliminar')}
             </div>` : ''}
         </div>`;
 
-    const { el, cerrar } = hoja('srv-detalle', 'Detalle del servicio', cuerpo, (s.puede_realizar && !hecho) || s.puede_gestionar ? pie : '');
+    const { el, cerrar } = hoja('srv-detalle', 'Detalle del servicio', cuerpo, (s.puede_realizar && !hecho) || completar || s.puede_gestionar ? pie : '');
     activarRespuesta(el, `/api/servicios/${encodeURIComponent(s.id)}/responder`, () => { cerrar(); return alCambiar(); });
     el.querySelector('#srv-d-realizar')?.addEventListener('click', () => { cerrar(); abrirRealizar(s, alCambiar); });
+    el.querySelector('#srv-d-completar')?.addEventListener('click', () => { cerrar(); abrirCompletar(s, alCambiar); });
     el.querySelector('#srv-d-monto')?.addEventListener('click', async () => {
         const v = prompt('Monto a cobrar (USD). Déjalo vacío para quitarlo:', s.monto_cobrar != null ? String(s.monto_cobrar) : '');
         if (v === null) return;
@@ -939,6 +944,128 @@ export async function abrirFormulario(alCambiar, servicio = null) {
 }
 
 /* ------------------------------------------------------------
+   Fotos y firma (al marcar como realizado y al completar datos)
+   ------------------------------------------------------------ */
+const campoFotos = () => `
+        <div style="margin-bottom:14px;">
+            ${etiqueta('Fotos')}
+            <label for="srv-r-fotos" style="display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;border:1.5px dashed var(--border);color:var(--text-muted);font-size:0.8rem;font-weight:700;cursor:pointer;">
+                <i class="fa-solid fa-camera" style="color:#0d9488;"></i><span id="srv-r-fotos-lbl">Tomar o subir fotos</span>
+            </label>
+            <input id="srv-r-fotos" type="file" accept="image/*" multiple style="display:none;">
+            <div id="srv-r-prev" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;"></div>
+        </div>`;
+const campoFirma = () => `
+        <div style="margin-bottom:18px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">${etiqueta('Firma del cliente (opcional)')}<button type="button" id="srv-r-limpiar" style="border:none;background:none;color:#0d9488;font-size:0.72rem;font-weight:800;cursor:pointer;margin-bottom:6px;">Borrar</button></div>
+            <canvas id="srv-r-firma" style="width:100%;height:150px;background:#fff;border-radius:14px;border:1.5px solid var(--border);touch-action:none;display:block;"></canvas>
+        </div>`;
+
+function activarFotos(el) {
+    const inp = el.querySelector('#srv-r-fotos');
+    let fotos = [];
+    inp.addEventListener('change', () => {
+        fotos = fotos.concat([...inp.files]).slice(0, 12);
+        inp.value = '';
+        el.querySelector('#srv-r-fotos-lbl').textContent = fotos.length ? `${fotos.length} foto${fotos.length > 1 ? 's' : ''} · agregar más` : 'Tomar o subir fotos';
+        el.querySelector('#srv-r-prev').innerHTML = fotos.map((f, i) => `<div style="position:relative;"><img src="${URL.createObjectURL(f)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;"><button type="button" data-quitar="${i}" aria-label="Quitar" style="position:absolute;top:2px;right:2px;width:22px;height:22px;border:none;border-radius:50%;background:rgba(0,0,0,0.6);color:#fff;font-size:0.7rem;cursor:pointer;">✕</button></div>`).join('');
+        el.querySelectorAll('[data-quitar]').forEach(b => b.addEventListener('click', () => {
+            fotos.splice(Number(b.dataset.quitar), 1);
+            inp.dispatchEvent(new Event('change'));
+        }));
+    });
+    return {
+        hay: () => fotos.length > 0,
+        subir: async () => {
+            const urls = [];
+            for (const f of fotos) {
+                const u = await uploadFile(f, 'servicios');
+                if (u) urls.push(u);
+            }
+            return urls;
+        },
+    };
+}
+
+function activarFirma(el, s) {
+    const canvas = el.querySelector('#srv-r-firma');
+    const ctx = canvas.getContext('2d');
+    let firmado = false;
+    const ajustar = () => {
+        const r = canvas.getBoundingClientRect();
+        canvas.width = r.width * 2; canvas.height = r.height * 2;
+        ctx.scale(2, 2); ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#0f172a';
+    };
+    requestAnimationFrame(ajustar);
+    let dibujando = false;
+    const punto = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    canvas.addEventListener('pointerdown', (e) => { dibujando = true; canvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...punto(e)); });
+    canvas.addEventListener('pointermove', (e) => { if (!dibujando) return; ctx.lineTo(...punto(e)); ctx.stroke(); firmado = true; });
+    canvas.addEventListener('pointerup', () => { dibujando = false; });
+    el.querySelector('#srv-r-limpiar').addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); firmado = false; });
+    return {
+        hay: () => firmado,
+        subir: async () => {
+            if (!firmado) return null;
+            const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+            return uploadFile(new File([blob], `firma_${s.id}.png`, { type: 'image/png' }), 'servicios');
+        },
+    };
+}
+
+/* ------------------------------------------------------------
+   Completar lo que quedó vacío en un servicio ya realizado
+   ------------------------------------------------------------ */
+// Mismas reglas que el recordatorio de WhatsApp (supabase_servicios_recordatorios.sql y n8n/servicios-incompletos.json)
+export function faltantes(s) {
+    if (s.estado !== 'Realizado') return [];
+    const f = [];
+    if (!(s.fotos || []).length) f.push(['fotos', 'Fotos del trabajo']);
+    if (!s.firma_url) f.push(['firma', 'Firma del cliente']);
+    if (s.monto_cobrar == null && !/garant/i.test(s.tipo || '')) f.push(['monto', 'Monto a cobrar']);
+    if (!String(s.notas_realizado || '').trim()) f.push(['notas', 'Notas y próximas recomendaciones']);
+    return f;
+}
+
+export function abrirCompletar(s, alCambiar) {
+    const falta = new Set(faltantes(s).map(([k]) => k));
+    const cuerpo = `
+        <p style="margin:0 0 14px;font-size:0.8rem;font-weight:700;color:var(--text-muted);line-height:1.4;">Llena lo que tengas. Lo que ya estaba guardado no cambia.</p>
+        ${falta.has('monto') ? `<div style="margin-bottom:14px;">${etiqueta('Monto a cobrar (USD)')}<input id="srv-r-monto" type="text" inputmode="decimal" placeholder="Si no se cobró, escribe 0" style="${CAMPO}"></div>` : ''}
+        ${falta.has('fotos') ? campoFotos() : ''}
+        ${falta.has('firma') ? campoFirma() : ''}
+        ${falta.has('notas') ? `<div style="margin-bottom:14px;">${etiqueta('Notas / próximas recomendaciones')}<textarea id="srv-r-notas" rows="2" placeholder="Opcional" style="${CAMPO}resize:vertical;"></textarea></div>` : ''}`;
+    const pie = botonPrincipal('srv-c-guardar', '<i class="fa-solid fa-floppy-disk"></i> Guardar');
+    const { el, cerrar } = hoja('srv-completar', 'Completar datos', cuerpo, pie, `${esc(s.cliente?.nombre || '')} · ${esc(s.tipo)}`);
+    const fotos = falta.has('fotos') ? activarFotos(el) : null, firma = falta.has('firma') ? activarFirma(el, s) : null;
+
+    el.querySelector('#srv-c-guardar').addEventListener('click', async () => {
+        const monto = (el.querySelector('#srv-r-monto')?.value || '').replace(/[$,\s]/g, ''), notas = (el.querySelector('#srv-r-notas')?.value || '').trim();
+        if (monto && !(Number(monto) >= 0)) return toast('El monto no es válido', 'error');
+        if (!monto && !notas && !fotos?.hay() && !firma?.hay()) return toast('Todavía no has llenado nada', 'warning');
+        const btn = el.querySelector('#srv-c-guardar'), antes = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Guardando...';
+        try {
+            const cambios = {};
+            if (monto) cambios.monto_cobrar = Number(monto);
+            if (notas) cambios.notas_realizado = notas;
+            if (fotos?.hay()) cambios.fotos = await fotos.subir();
+            if (firma?.hay()) cambios.firma_url = await firma.subir();
+            const r = await api(`/api/servicios/${encodeURIComponent(s.id)}/completar`, { method: 'POST', body: JSON.stringify(cambios) });
+            const queda = faltantes(r.servicio);
+            toast(queda.length ? `Guardado. Todavía falta: ${queda.map(([, t]) => t.toLowerCase()).join(', ')}` : 'Listo, el servicio quedó completo', 'success');
+            cerrar();
+            await alCambiar();
+        } catch (e) {
+            toast(e.message || 'Error al guardar', 'error');
+            btn.disabled = false;
+            btn.innerHTML = antes;
+        }
+    });
+}
+
+/* ------------------------------------------------------------
    Marcar como realizado (trabajo, notas, fotos, firma)
    ------------------------------------------------------------ */
 export function abrirRealizar(s, alCambiar) {
@@ -959,18 +1086,8 @@ export function abrirRealizar(s, alCambiar) {
             </div>
             <p id="srv-r-prox-txt" style="margin:8px 2px 0;font-size:0.74rem;font-weight:800;color:#0d9488;min-height:1em;"></p>
         </div>
-        <div style="margin-bottom:14px;">
-            ${etiqueta('Fotos')}
-            <label for="srv-r-fotos" style="display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;border:1.5px dashed var(--border);color:var(--text-muted);font-size:0.8rem;font-weight:700;cursor:pointer;">
-                <i class="fa-solid fa-camera" style="color:#0d9488;"></i><span id="srv-r-fotos-lbl">Tomar o subir fotos</span>
-            </label>
-            <input id="srv-r-fotos" type="file" accept="image/*" multiple style="display:none;">
-            <div id="srv-r-prev" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;"></div>
-        </div>
-        <div style="margin-bottom:18px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">${etiqueta('Firma del cliente (opcional)')}<button type="button" id="srv-r-limpiar" style="border:none;background:none;color:#0d9488;font-size:0.72rem;font-weight:800;cursor:pointer;margin-bottom:6px;">Borrar</button></div>
-            <canvas id="srv-r-firma" style="width:100%;height:150px;background:#fff;border-radius:14px;border:1.5px solid var(--border);touch-action:none;display:block;"></canvas>
-        </div>
+        ${campoFotos()}
+        ${campoFirma()}
 `;
     const pie = botonPrincipal('srv-r-guardar', '<i class="fa-solid fa-circle-check"></i> Marcar como realizado', `linear-gradient(135deg,${VERDE},#059669)`);
 
@@ -991,36 +1108,8 @@ export function abrirRealizar(s, alCambiar) {
     el.querySelectorAll('[data-r-prox]').forEach(b => b.addEventListener('click', () => { proxMeses = Number(b.dataset.rProx); pintarProx(); }));
     pintarProx();
 
-    // Fotos
-    const inp = el.querySelector('#srv-r-fotos');
-    let fotos = [];
-    inp.addEventListener('change', () => {
-        fotos = fotos.concat([...inp.files]).slice(0, 12);
-        inp.value = '';
-        el.querySelector('#srv-r-fotos-lbl').textContent = fotos.length ? `${fotos.length} foto${fotos.length > 1 ? 's' : ''} · agregar más` : 'Tomar o subir fotos';
-        el.querySelector('#srv-r-prev').innerHTML = fotos.map((f, i) => `<div style="position:relative;"><img src="${URL.createObjectURL(f)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;"><button type="button" data-quitar="${i}" aria-label="Quitar" style="position:absolute;top:2px;right:2px;width:22px;height:22px;border:none;border-radius:50%;background:rgba(0,0,0,0.6);color:#fff;font-size:0.7rem;cursor:pointer;">✕</button></div>`).join('');
-        el.querySelectorAll('[data-quitar]').forEach(b => b.addEventListener('click', () => {
-            fotos.splice(Number(b.dataset.quitar), 1);
-            inp.dispatchEvent(new Event('change'));
-        }));
-    });
-
-    // Firma
-    const canvas = el.querySelector('#srv-r-firma');
-    const ctx = canvas.getContext('2d');
-    let firmado = false;
-    const ajustar = () => {
-        const r = canvas.getBoundingClientRect();
-        canvas.width = r.width * 2; canvas.height = r.height * 2;
-        ctx.scale(2, 2); ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#0f172a';
-    };
-    requestAnimationFrame(ajustar);
-    let dibujando = false;
-    const punto = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    canvas.addEventListener('pointerdown', (e) => { dibujando = true; canvas.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...punto(e)); });
-    canvas.addEventListener('pointermove', (e) => { if (!dibujando) return; ctx.lineTo(...punto(e)); ctx.stroke(); firmado = true; });
-    canvas.addEventListener('pointerup', () => { dibujando = false; });
-    el.querySelector('#srv-r-limpiar').addEventListener('click', () => { ctx.clearRect(0, 0, canvas.width, canvas.height); firmado = false; });
+    const fotos = activarFotos(el);
+    const firma = activarFirma(el, s);
 
     el.querySelector('#srv-r-guardar').addEventListener('click', async () => {
         const trabajo = el.querySelector('#srv-r-trabajo').value.trim();
@@ -1029,16 +1118,8 @@ export function abrirRealizar(s, alCambiar) {
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Subiendo...';
         try {
-            const urls = [];
-            for (const f of fotos) {
-                const u = await uploadFile(f, 'servicios');
-                if (u) urls.push(u);
-            }
-            let firmaUrl = null;
-            if (firmado) {
-                const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-                firmaUrl = await uploadFile(new File([blob], `firma_${s.id}.png`, { type: 'image/png' }), 'servicios');
-            }
+            const urls = await fotos.subir();
+            const firmaUrl = await firma.subir();
             const r = await api(`/api/servicios/${encodeURIComponent(s.id)}/realizar`, {
                 method: 'POST',
                 body: JSON.stringify({ trabajo_realizado: trabajo, notas_realizado: el.querySelector('#srv-r-notas').value.trim(), fotos: urls, firma_url: firmaUrl, proximo_meses: proxMeses }),
