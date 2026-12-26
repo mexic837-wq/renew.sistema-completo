@@ -26,6 +26,7 @@ const cron = require('node-cron');
 const { syncPreciosFromSheets, ordenExcel } = require('./google-sheets-sync.js');
 const { filtroRecibos, trabajadoresVisibles, CLAVES_RECIBO } = require('./recibos-privados.js');
 const { montarRecibosWhatsapp } = require('./recibos-whatsapp.js');
+const { montarRecordatoriosFases } = require('./fases-recordatorios.js');
 const { iniciarReferidos, direccionPagina } = require('./referidos.js');
 
 // Lista de precios, catálogo e inventario = Excel: se sincroniza al arrancar el servidor y cada hora
@@ -373,7 +374,7 @@ async function limitarCambiosUsuarios(registros, sesion) {
 }
 
 // Tablas que la app nunca toca directamente, y borrado de usuarios solo para Admin/CEO
-const TABLAS_SOLO_SERVIDOR = ['agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas',
+const TABLAS_SOLO_SERVIDOR = ['fases_recordatorios', 'agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas',
     'referidores', 'referidos', 'referidos_premios', 'referidos_config', 'referidos_codigos', 'referidos_premios_mes'];
 function tablaProhibida(table, sesion) {
     if (TABLAS_SOLO_SERVIDOR.includes(table)) return 'Esta tabla no se puede modificar desde la app';
@@ -3348,6 +3349,8 @@ function agenteAutorizado(req) {
 
 // Recibos de pago que llegan a los grupos de WhatsApp (flujo n8n/recibos-whatsapp.json)
 montarRecibosWhatsapp(app, { supabase, autorizado: agenteAutorizado });
+// Recordatorios de fases sin completar (flujo n8n/fases-incompletas.json)
+montarRecordatoriosFases(app, { supabase, autorizado: agenteAutorizado });
 
 // Genera el PDF llamando al endpoint propio (así se reutiliza exactamente la misma lógica)
 async function generarPdfInterno(tipo, datos) {
