@@ -16,6 +16,11 @@ const PASE_HORAS = 12;  // tiempo que un teléfono verificado puede abrir docume
 const ENVIO_MIN = 10;   // tiempo que n8n tiene para adjuntar el PDF recién generado
 const COOKIE = 'renew_creditos';
 
+// En el lugar del PDF público queda este aviso: abre la misma dirección en la plataforma, que pide el código.
+// Es un SVG porque el almacén solo acepta imágenes, PDF y videos. Si no se ejecuta, muestra el botón.
+const AVISO = 'image/svg+xml';
+const aviso = (url) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><title>Documento protegido</title><rect width="400" height="300" fill="#052530"/><a href="${url}"><text x="200" y="125" fill="#fff" font-family="sans-serif" font-size="20" font-weight="700" text-anchor="middle">Documento protegido</text><rect x="90" y="150" width="220" height="44" rx="12" fill="#0b7a69"/><text x="200" y="178" fill="#fff" font-family="sans-serif" font-size="15" text-anchor="middle">Verificar con WhatsApp</text></a><script>location.replace(${JSON.stringify(url)})</script></svg>`;
+
 const digitos = (v) => String(v || '').replace(/\D/g, '');
 const noExiste = (e) => ['42P01', 'PGRST205'].includes(e?.code);
 /** Ruta dentro del almacén si el enlace es de una aplicación de crédito, o ''. */
@@ -144,7 +149,7 @@ function iniciarCreditos({ app, supabase, cron, authSecret, publicBaseUrl, envia
             if (!(await conPase(req, ruta))) return res.status(401).sendFile(path.join(__dirname, 'acceso-credito.html'), { cacheControl: false });
             for (const b of [PRIVADO, PUBLICO]) { // en el público solo si todavía no se ha pasado
                 const { data } = await almacen(b).download(ruta);
-                if (!data) continue;
+                if (!data || data.type.startsWith(AVISO)) continue;
                 res.set({ 'Content-Type': /^(application\/pdf|image\/(png|jpe?g|webp|gif))$/.test(data.type) ? data.type : 'application/pdf', 'Content-Disposition': 'inline; filename="aplicacion_de_credito"' });
                 return res.send(Buffer.from(await data.arrayBuffer()));
             }
@@ -157,14 +162,25 @@ function iniciarCreditos({ app, supabase, cron, authSecret, publicBaseUrl, envia
 
     // ── Pasar lo público al almacén privado ──
     // Se borra del público solo después de comprobar que la copia privada es idéntica.
+    const ponerAviso = async (ruta) => ok(await almacen(PUBLICO).upload(ruta, Buffer.from(aviso(publicBaseUrl + PROXY + ruta.split('/').map(encodeURIComponent).join('/'))), { contentType: AVISO, cacheControl: '60', upsert: true }));
+    async function listar(cual) {
+        const filas = [];
+        for (let i = 0; ; i += 100) {
+            const pagina = ok(await almacen(cual).list('creditos', { limit: 100, offset: i, sortBy: { column: 'name', order: 'asc' } })) || [];
+            filas.push(...pagina.filter(x => x.id));
+            if (pagina.length < 100) return filas;
+        }
+    }
     async function pasar(ruta) {
         const { data } = await almacen(PUBLICO).download(ruta);
-        if (!data) return false;
+        if (data?.type.startsWith(AVISO)) return false;
+        if (!data) { await ponerAviso(ruta); return false; } // ya estaba en el privado
         const bytes = Buffer.from(await data.arrayBuffer());
         ok(await almacen(PRIVADO).upload(ruta, bytes, { contentType: data.type || 'application/pdf', upsert: true }));
         const copia = Buffer.from(await ok(await almacen(PRIVADO).download(ruta)).arrayBuffer());
         if (!bytes.length || !bytes.equals(copia)) throw new Error('la copia no coincide');
         ok(await almacen(PUBLICO).remove([ruta]));
+        await ponerAviso(ruta);
         return true;
     }
     let pasando = false;
@@ -175,12 +191,9 @@ function iniciarCreditos({ app, supabase, cron, authSecret, publicBaseUrl, envia
         try {
             if (!(await activo())) return null;
             await almacenPrivado();
-            const rutas = new Set();
-            for (let i = 0; ; i += 100) {
-                const pagina = ok(await almacen(PUBLICO).list('creditos', { limit: 100, offset: i, sortBy: { column: 'name', order: 'asc' } })) || [];
-                pagina.filter(x => x.id).forEach(x => rutas.add('creditos/' + x.name));
-                if (pagina.length < 100) break;
-            }
+            const conAviso = new Set(), rutas = new Set();
+            for (const x of await listar(PUBLICO)) (x.metadata?.mimetype === AVISO ? conAviso : rutas).add('creditos/' + x.name);
+            for (const x of await listar(PRIVADO)) if (!conAviso.has('creditos/' + x.name)) rutas.add('creditos/' + x.name);
             // Las más antiguas quedaron en la carpeta de cada cliente
             for (let i = 0; ; i += 1000) {
                 const filas = ok(await supabase.from('clientes_maestro').select('id, credit_app_url, adjuntos_oficina').order('id').range(i, i + 999)) || [];

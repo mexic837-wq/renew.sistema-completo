@@ -15,8 +15,10 @@
     p{color:#4a636b;margin-bottom:20px}
     label{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px}
     input{width:100%;font:inherit;font-size:1.1rem;padding:13px 14px;border:1.5px solid #b9c9ce;border-radius:12px;color:inherit;background:#fff}
+    .tel{display:flex;gap:8px}
+    select{font:inherit;font-size:1.05rem;padding:13px 8px;border:1.5px solid #b9c9ce;border-radius:12px;color:inherit;background:#fff}
     #codigo{letter-spacing:.35em;font-variant-numeric:tabular-nums}
-    input:focus-visible,button:focus-visible{outline:3px solid #7fd6c6;outline-offset:2px}
+    input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #7fd6c6;outline-offset:2px}
     button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:12px}
     .enviar{width:100%;margin-top:16px;padding:14px;background:#0b7a69;color:#fff}
     .enviar:disabled{opacity:.6;cursor:default}
@@ -32,7 +34,10 @@
     <h1>Documento protegido</h1>
     <p>Esta aplicación de crédito tiene datos privados. Escribe tu número de WhatsApp para recibir un código.</p>
     <label for="telefono">Número de WhatsApp</label>
-    <input id="telefono" type="tel" inputmode="tel" autocomplete="tel" placeholder="(407) 555-0101" required>
+    <div class="tel">
+      <select id="prefijo" aria-label="Código de país"><option value="+1">+1 EE. UU.</option><option value="+58">+58 Venezuela</option></select>
+      <input id="telefono" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(407) 555-0101" required>
+    </div>
     <button class="enviar">Enviar código</button>
   </form>
   <form id="f2" hidden>
@@ -57,9 +62,11 @@
     } catch (e) { $('error').textContent = 'Sin conexión. Intenta de nuevo.'; } finally { b.disabled = false; }
     return false;
   };
+  const numero = () => $('prefijo').value + ' ' + $('telefono').value;
+  $('prefijo').onchange = () => { $('telefono').placeholder = $('prefijo').value === '+58' ? '414 555 0101' : '(407) 555-0101'; $('telefono').focus(); };
   const paso = (n) => { $('f1').hidden = n !== 1; $('f2').hidden = n !== 2; $(n === 1 ? 'telefono' : 'codigo').focus(); };
-  $('f1').onsubmit = async (e) => { e.preventDefault(); if (await mandar(e.target, 'codigo', { telefono: $('telefono').value })) { $('codigo').value = ''; paso(2); } };
-  $('f2').onsubmit = async (e) => { e.preventDefault(); if (await mandar(e.target, 'entrar', { telefono: $('telefono').value, codigo: $('codigo').value })) location.reload(); };
+  $('f1').onsubmit = async (e) => { e.preventDefault(); if (await mandar(e.target, 'codigo', { telefono: numero() })) { $('codigo').value = ''; paso(2); } };
+  $('f2').onsubmit = async (e) => { e.preventDefault(); if (await mandar(e.target, 'entrar', { telefono: numero(), codigo: $('codigo').value })) location.reload(); };
   $('otra').onclick = () => { $('error').textContent = ''; paso(1); };
 </script>
 </body>
