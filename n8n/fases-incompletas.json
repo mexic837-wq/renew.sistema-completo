@@ -42,6 +42,12 @@
               "name": "EVOLUTION_API_KEY",
               "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA",
               "type": "string"
+            },
+            {
+              "id": "c3",
+              "name": "TELEFONO_PRUEBA",
+              "value": "PEGA_AQUI_TU_NUMERO",
+              "type": "string"
             }
           ]
         },
@@ -83,7 +89,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// El servidor ya manda cada mensaje redactado, solo con lo que falta\nconst mensajes = $input.first().json.mensajes || [];\nreturn mensajes.map((m) => ({ json: m, pairedItem: { item: 0 } }));"
+        "jsCode": "// El servidor ya manda cada mensaje redactado, solo con lo que falta.\n// TELEFONO_PRUEBA (nodo Config): con un número, TODO llega a ese número y no se cuenta como recordatorio.\n// Vacío = modo real: cada mensaje va a su vendedor.\nconst mensajes = $input.first().json.mensajes || [];\nconst prueba = String($('Config').first().json.TELEFONO_PRUEBA || '').trim();\nlet tel = prueba.replace(/\\D/g, '');\nif (tel.length === 10) tel = '1' + tel;\nif (prueba && tel.length < 11) throw new Error('Escribe tu número en TELEFONO_PRUEBA (nodo Config), o déjalo vacío para enviar a los vendedores');\nreturn mensajes.map((m) => ({\n  json: prueba ? { ...m, numero: tel, texto: `[PRUEBA] Para: ${m.vendedor}\\n\\n${m.texto}` } : m,\n  pairedItem: { item: 0 },\n}));"
       },
       "id": "f6000000-0000-4000-8000-000000000004",
       "name": "Un mensaje por cliente",
@@ -140,7 +146,7 @@
           "conditions": [
             {
               "id": "c1",
-              "leftValue": "={{ $json.key?.id || '' }}",
+              "leftValue": "={{ String($('Config').first().json.TELEFONO_PRUEBA || '').trim() ? '' : ($json.key?.id || '') }}",
               "rightValue": "",
               "operator": {
                 "type": "string",
@@ -269,5 +275,6 @@
     "executionOrder": "v1",
     "timezone": "America/New_York"
   },
-  "pinData": {}
+  "pinData": {},
+  "active": false
 }
