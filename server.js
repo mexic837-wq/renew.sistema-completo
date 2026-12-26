@@ -27,6 +27,7 @@ const { syncPreciosFromSheets, ordenExcel } = require('./google-sheets-sync.js')
 const { filtroRecibos, trabajadoresVisibles, CLAVES_RECIBO } = require('./recibos-privados.js');
 const { montarRecibosWhatsapp } = require('./recibos-whatsapp.js');
 const { montarRecordatoriosFases } = require('./fases-recordatorios.js');
+const { iniciarCreditos } = require('./creditos-protegidos.js');
 const { iniciarReferidos, direccionPagina } = require('./referidos.js');
 
 // Lista de precios, catálogo e inventario = Excel: se sincroniza al arrancar el servidor y cada hora
@@ -374,7 +375,7 @@ async function limitarCambiosUsuarios(registros, sesion) {
 }
 
 // Tablas que la app nunca toca directamente, y borrado de usuarios solo para Admin/CEO
-const TABLAS_SOLO_SERVIDOR = ['fases_recordatorios', 'agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas',
+const TABLAS_SOLO_SERVIDOR = ['creditos_accesos', 'fases_recordatorios', 'agente_auditoria', 'solicitudes_firma', 'servicios_mantenimiento', 'tareas',
     'referidores', 'referidos', 'referidos_premios', 'referidos_config', 'referidos_codigos', 'referidos_premios_mes'];
 function tablaProhibida(table, sesion) {
     if (TABLAS_SOLO_SERVIDOR.includes(table)) return 'Esta tabla no se puede modificar desde la app';
@@ -858,12 +859,9 @@ app.post('/api/save-credit-docs', async (req, res) => {
             const decoded = decodeBase64(pdfBase64);
             if (decoded) {
                 const fileName = `credit_app_${Date.now()}.pdf`;
-                const { data: sData, error: sErr } = await supabase.storage
-                    .from('archivos_renew')
-                    .upload(`clientes/${clienteId}/${fileName}`, decoded.data, { contentType: 'application/pdf', upsert: true });
+                const { error: sErr, publicUrl } = await creditos.subir(`clientes/${clienteId}/${fileName}`, decoded.data);
 
                 if (!sErr) {
-                    const { data: { publicUrl } } = supabase.storage.from('archivos_renew').getPublicUrl(`clientes/${clienteId}/${fileName}`);
                     urls.pdf = publicUrl;
                     adjuntos.app_url = publicUrl;
                     updatePayload.credit_app_url = publicUrl; // Legacy
@@ -4658,16 +4656,13 @@ app.post('/api/generar-pdf', async (req, res) => {
     const fileName = `creditos/app_credito_${Date.now()}_${Math.round(Math.random() * 1E9)}.pdf`;
     console.log(`[STORAGE] Iniciando subida de PDF: ${fileName}...`);
     
-    const { error: uploadError } = await supabase.storage
-        .from('archivos_renew')
-        .upload(fileName, pdfBytes, { contentType: 'application/pdf', upsert: true });
+    const { error: uploadError, publicUrl } = await creditos.subir(fileName, pdfBytes);
 
     let finalUrl = null;
     if (uploadError) {
         console.error('[STORAGE ERROR - CREDIT] Falló la subida al bucket:', uploadError);
     } else {
         console.log(`[STORAGE] PDF subido con éxito a ${fileName}. Generando URL pública...`);
-        const { data: { publicUrl } } = supabase.storage.from('archivos_renew').getPublicUrl(fileName);
         finalUrl = publicUrl;
         console.log(`[STORAGE] URL Final para base de datos: ${finalUrl}`);
         
@@ -4760,14 +4755,14 @@ app.post('/api/generar-pdf', async (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
         evento: "aplicacion_credito_generada", 
-        pdf_url: finalUrl, 
+        pdf_url: creditos.enlaceEnvio(finalUrl), 
         // Datos listos para enviar el documento al cliente por WhatsApp
         cliente: {
           nombre: _txt(rawData.aplicante?.nombreCompleto),
           telefono: _txt(rawData.aplicante?.telefono),
           whatsapp: _whatsappNumero(rawData.aplicante?.telefono),
           email: _txt(rawData.aplicante?.email),
-          documento_url: finalUrl,
+          documento_url: creditos.enlaceEnvio(finalUrl),
           tipo_documento: 'aplicacion_credito'
         },
         id_photo_url: idPhotoUrl,
@@ -5208,13 +5203,11 @@ const handlerFormularioExterno = async (req, res) => {
                     const folder = isWorkOrder ? 'ordenes' : 'creditos';
                     const prefix = isWorkOrder ? 'orden_trabajo' : 'app_credito';
                     const fileName = `${folder}/${prefix}_${Date.now()}_${Math.round(Math.random() * 1E9)}.pdf`;
-                    const { error: upErr } = await supabase.storage
-                        .from('archivos_renew')
-                        .upload(fileName, pdfBytes, { contentType: 'application/pdf', upsert: true });
+                    const { error: upErr, publicUrl: urlCredito } = isWorkOrder ? await supabase.storage.from('archivos_renew').upload(fileName, pdfBytes, { contentType: 'application/pdf', upsert: true }) : await creditos.subir(fileName, pdfBytes);
 
                     if (!upErr) {
                         const { data: { publicUrl } } = supabase.storage.from('archivos_renew').getPublicUrl(fileName);
-                        pdfUrl = publicUrl;
+                        pdfUrl = isWorkOrder ? publicUrl : urlCredito;
                         console.log(`[WEBHOOK-SYNC] PDF generado y subido con éxito: ${pdfUrl}`);
                     } else {
                         console.error('[WEBHOOK-SYNC] Error subiendo PDF a Storage:', upErr);
@@ -6563,6 +6556,12 @@ const subirArchivo = async (file, folder) => {
     let targetFolder = folder.replace(/^\//, '').replace(/\/$/, '');
     const fileName = `${targetFolder}/${Date.now()}-${Math.round(Math.random() * 1E9)}${ext}`;
 
+    if (targetFolder === 'creditos') { // aplicaciones de crédito: al almacén privado
+        const { error, publicUrl } = await creditos.subir(fileName, file.buffer, file.mimetype);
+        if (error) throw error;
+        return publicUrl;
+    }
+
     console.log(`[STORAGE] Uploading to Supabase: archivos_renew/${fileName}`);
 
     try {
@@ -6772,6 +6771,14 @@ app.post('/api/complete-upload', requiereSesion(), async (req, res) => {
             return res.json({ success: true, url: publicUrl });
         }
 
+        // ── Aplicaciones de crédito: al almacén privado ──
+        if (folder === 'creditos') {
+            const { error: errCred, publicUrl: urlCred } = await creditos.subir(storagePath, fs.readFileSync(finalPath), contentType || 'application/pdf');
+            try { fs.unlinkSync(finalPath); } catch (_) {}
+            if (errCred) throw errCred;
+            return res.json({ success: true, url: urlCred });
+        }
+
         // ── Guardar localmente (todos los tipos, no solo academia) ──
         const localUploadsDir2 = path.join(__dirname, 'uploads', folder);
         if (!fs.existsSync(localUploadsDir2)) fs.mkdirSync(localUploadsDir2, { recursive: true });
@@ -6796,6 +6803,18 @@ app.post('/api/complete-upload', requiereSesion(), async (req, res) => {
         });
     }
 });
+
+// ── Aplicaciones de crédito: solo con código de WhatsApp (reglas en creditos-protegidos.js) ──
+// Va antes del proxy de archivos para atender esos enlaces.
+const enviarPorReferidos = async (evento, mensajes) => { // flujo n8n/referidos.json
+    const r = await fetch(process.env.REFERIDOS_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/referidos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evento, mensajes }), signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok) console.error(`[WHATSAPP] n8n respondió ${r.status} (${evento})`);
+    return r.ok;
+};
+const creditos = iniciarCreditos({ app, supabase: supabaseStorage, cron, authSecret: AUTH_SECRET, publicBaseUrl: PUBLIC_BASE_URL, enviarWhatsApp: enviarPorReferidos });
 
 // ── PROXY para imágenes antiguas guardadas en Supabase con IP interna ──
 // Permite que URLs como /api/storage-proxy/announcements/... funcionen públicamente
@@ -7179,14 +7198,7 @@ const referidos = iniciarReferidos({
     app, supabase, cron, requiereSesion, esAdmin, nombreUsr, terminado: proyTerminado,
     authSecret: AUTH_SECRET, publicBaseUrl: PUBLIC_BASE_URL, grupoAdmin: TAR_GRUPO_ADMIN,
     asignacion: (vendedor, usuario) => conAsignacion({}, vendedor, usuario),
-    enviarWhatsApp: async (evento, mensajes) => { // flujo n8n/referidos.json
-        const r = await fetch(process.env.REFERIDOS_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/referidos', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ evento, mensajes }), signal: AbortSignal.timeout(20000),
-        });
-        if (!r.ok) console.error(`[REFERIDOS] n8n respondió ${r.status} (${evento})`);
-        return r.ok;
-    },
+    enviarWhatsApp: enviarPorReferidos,
 });
 
 app.listen(port, '0.0.0.0', () => {

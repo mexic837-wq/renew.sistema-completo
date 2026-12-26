@@ -10280,7 +10280,7 @@ document.addEventListener('change', async (e) => {
 
         try {
             if (lbl) lbl.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Subiendo...`;
-            const url = await uploadFile(file, 'evidences');
+            const url = await uploadFile(file, handler.stateKey === 'currentDetOfiApp' ? 'creditos' : 'evidences'); // la hoja de crédito es privada
             state[handler.stateKey] = url;
             
             if (drop) drop.classList.add('border-tealAccent', 'bg-tealAccent/5');
