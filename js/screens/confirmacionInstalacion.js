@@ -5,7 +5,7 @@
 import { getCurrentUser, getDB } from '../api.js';
 import { showToast } from '../components/toast.js';
 import { comprimirFoto } from '../foto-evidencia.js?v=1';
-import '../camara-firma.js?v=1';
+import '../camara-firma.js?v=2';
 
 let sigCanvas, sigCtx, sigDrawing = false, sigConTrazo = false, fotoEvidencia = '';
 

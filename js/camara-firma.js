@@ -60,7 +60,7 @@
     };
     const inicio = () => {
       turno++; apagar(); img.removeAttribute('src');
-      if (soportada()) poner('inicio', 'Al firmar se tomará una foto tuya con la cámara frontal, como evidencia de tu firma.');
+      if (soportada()) poner('inicio', 'Al firmar se tomará una foto tuya con la cámara frontal.');
       else aMano();
     };
     const aMano = () => { turno++; apagar(); poner('manual', 'No se pudo usar la cámara automática. Firma aquí y toma la foto con el botón de abajo.'); };
