@@ -202,9 +202,11 @@ function compressImage(file, maxWidth = 1000, maxHeight = 1000, quality = 0.7) {
  * Si el cliente firmó y falta su foto de evidencia, la señala y devuelve true.
  */
 function faltaEvidencia(previewId, firmas) {
+  if (window.camaraFirma) camaraFirma.terminarTodas();
   const preview = document.getElementById(previewId);
   if (!preview || preview.dataset.base64 || !firmas.some(id => checkSignatureDrawn(id))) return false;
   const caja = preview.closest('.field-group');
+  caja.style.display = '';
   caja.style.outline = '2px solid #ef4444';
   caja.style.outlineOffset = '8px';
   caja.style.borderRadius = '12px';
@@ -220,7 +222,25 @@ function limpiarEvidencia(previewId) {
   if (!preview) return;
   preview.innerHTML = '';
   delete preview.dataset.base64;
+  camarasFirma[previewId]?.reiniciar();
 }
+
+/** Cámara frontal que toma la foto sola mientras el cliente firma */
+const camarasFirma = {};
+document.addEventListener('DOMContentLoaded', () => {
+  if (!window.camaraFirma) return; // sin ella queda la foto a mano
+  [['ca_evidencia_preview', 'firma-aplicante'], ['wo_evidencia_preview', 'wo-firma-comprador']].forEach(([previewId, firma]) => {
+    const preview = document.getElementById(previewId);
+    if (!preview) return;
+    camarasFirma[previewId] = camaraFirma({
+      lienzo: document.getElementById(firma),
+      limpiar: document.getElementById('btn-limpiar-' + firma),
+      manual: preview.closest('.field-group'),
+      alTomar: (foto) => { preview.dataset.base64 = foto; },
+      alBorrar: () => { delete preview.dataset.base64; },
+    });
+  });
+});
 
 /** 
  * Maneja la selección de archivo para mostrar preview y comprimir.

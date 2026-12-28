@@ -5,6 +5,7 @@
 import { getCurrentUser, getDB } from '../api.js';
 import { showToast } from '../components/toast.js';
 import { comprimirFoto } from '../foto-evidencia.js?v=1';
+import '../camara-firma.js?v=1';
 
 let sigCanvas, sigCtx, sigDrawing = false, sigConTrazo = false, fotoEvidencia = '';
 
@@ -265,7 +266,7 @@ export function renderConfirmacionInstalacion(param = null) {
     </div>
 
     <!-- Foto de evidencia -->
-    <div class="ci-section ci-presencial" id="ci-evidencia">
+    <div class="ci-presencial"><div class="ci-section" id="ci-evidencia">
       <div class="ci-section-hdr">
         <div class="ci-section-icon" style="background:rgba(236,72,153,.1);color:#ec4899;"><i class="fa-solid fa-camera"></i></div>
         <div>
@@ -282,7 +283,7 @@ export function renderConfirmacionInstalacion(param = null) {
         </div>
         <img id="ci-evi-img" alt="Foto de evidencia" style="display:none;width:100%;max-width:420px;border-radius:14px;border:1px solid var(--border);margin:12px auto 0;">
       </div>
-    </div>
+    </div></div>
 
   </div><!-- /ci-body paso 1 -->
 
@@ -357,6 +358,13 @@ export function renderConfirmacionInstalacion(param = null) {
   document.getElementById('ci-ex-total').addEventListener('input', (e) => { window._ci_totalTocado = e.target.value.trim() !== ''; });
 
   _initSig();
+  window.camaraFirma({
+    lienzo: document.getElementById('ci-sig-canvas'),
+    limpiar: screen.querySelector('.sig-clear'),
+    manual: document.getElementById('ci-evidencia'),
+    alTomar: (foto) => { fotoEvidencia = foto; },
+    alBorrar: () => { fotoEvidencia = ''; },
+  });
   _initDate();
   _initAutocomplete();
   _autofillFromParams(param);
@@ -590,6 +598,7 @@ window.ciSubmit = async () => {
   if (!fechaInst) { showToast('La fecha de instalación es obligatoria', 'error'); return; }
   if (!instalador){ showToast('El nombre del instalador es obligatorio', 'error'); return; }
 
+  window.camaraFirma.terminarTodas();
   // Paso 1 completo: pasar a los extras (solo técnico)
   if (window._ci_paso !== 2) {
     if (window._ci_enviar) {

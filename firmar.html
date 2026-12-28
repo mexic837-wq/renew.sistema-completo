@@ -125,11 +125,13 @@
             <button type="button" class="clear" id="limpiar2">Limpiar</button>
           </div>
         </div>
+        <div id="foto-manual">
         <label class="label">Foto de evidencia (obligatoria)</label>
         <p class="nota">Tómate una foto donde se vea tu cara. Confirma que eres tú quien firma.</p>
         <img id="foto-img" class="foto-img hidden" alt="Tu foto">
         <input type="file" id="foto" accept="image/*" capture="user" hidden>
         <button type="button" class="foto" id="foto-btn">Tomar foto</button>
+        </div>
         <label class="check"><input type="checkbox" id="acepto"> <span>Leí el documento completo y estoy de acuerdo con su contenido.</span></label>
         <button type="submit" class="submit" id="enviar" disabled>Firmar documento</button>
         <p class="err" id="err"></p>
@@ -138,6 +140,7 @@
     </form>
   </main>
 
+  <script src="/js/camara-firma.js?v=1"></script>
   <script>
     (function () {
       const token = new URLSearchParams(location.search).get('t') || '';
@@ -181,6 +184,11 @@
       }
       firma1 = lienzo($('canvas'), $('hint'), $('limpiar'));
       firma2 = lienzo($('canvas2'), $('hint2'), $('limpiar2'));
+
+      if (window.camaraFirma) camaraFirma({
+        lienzo: $('canvas'), limpiar: $('limpiar'), manual: $('foto-manual'),
+        alTomar: f => { foto = f; validar(); }, alBorrar: () => { foto = ''; validar(); }
+      });
 
       function validar() {
         const listo = firma1.trazos() > 3 && foto && $('acepto').checked && $('nombre').value.trim().length >= 3 &&
