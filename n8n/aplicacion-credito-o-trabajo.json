@@ -1,0 +1,379 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b1f0c3a2-6d4e-4a8b-9c1d-2e3f4a5b6c70-c",
+              "leftValue": "={{ $json.body.cliente.whatsapp }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -256,
+        1280
+      ],
+      "id": "12dbbc42-ba3e-41e6-8339-647dce785959",
+      "name": "¿Cliente tiene WhatsApp?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b1f0c3a2-6d4e-4a8b-9c1d-2e3f4a5b6c71-c",
+              "leftValue": "={{ $json.body.evento }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "aplicacion_credito_generada"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        1280
+      ],
+      "id": "9451678f-e1d6-4bc4-8684-6a4fcdc41b68",
+      "name": "¿Es aplicación de crédito? (cliente)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendMedia/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.body.cliente.whatsapp }}"
+            },
+            {
+              "name": "mediatype",
+              "value": "document"
+            },
+            {
+              "name": "mimetype",
+              "value": "application/pdf"
+            },
+            {
+              "name": "media",
+              "value": "={{ $json.body.cliente.documento_url }}"
+            },
+            {
+              "name": "fileName",
+              "value": "Aplicacion_Credito_Renew.pdf"
+            },
+            {
+              "name": "caption",
+              "value": "=💧 *Renew Water*\n\nHola {{ $json.body.cliente.nombre }}, gracias por confiar en nosotros. 🙌\n\nAdjuntamos una copia de su *Aplicación de Crédito*. Su representante {{ $json.body.datos.nombre_dealer }} le dará seguimiento muy pronto."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        288,
+        1200
+      ],
+      "id": "de178d8b-cb23-4af3-866a-4a4eba5f86c5",
+      "name": "Enviar aplicación de crédito al cliente"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendMedia/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.body.cliente.whatsapp }}"
+            },
+            {
+              "name": "mediatype",
+              "value": "document"
+            },
+            {
+              "name": "mimetype",
+              "value": "application/pdf"
+            },
+            {
+              "name": "media",
+              "value": "={{ $json.body.cliente.documento_url }}"
+            },
+            {
+              "name": "fileName",
+              "value": "Orden_de_Trabajo_Renew.pdf"
+            },
+            {
+              "name": "caption",
+              "value": "=🛠️ *Renew Water*\n\nHola {{ $json.body.cliente.nombre }}, ¡bienvenido a la familia Renew! 💧\n\nAdjuntamos una copia de su *Orden de Trabajo*.\n📅 *Instalación estimada:* {{ $json.body.datos.instalacion.fechaEstimada }} {{ $json.body.datos.instalacion.horario }}\n🤝 *Representante:* {{ $json.body.datos.nombre_dealer }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        288,
+        1376
+      ],
+      "id": "cc1e65c6-af36-4c40-a4e9-4a2089e66742",
+      "name": "Enviar orden de trabajo al cliente"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aplicacion-credito-o-trabajo",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -528,
+        1088
+      ],
+      "id": "ff438767-dee8-4a5b-8ab0-2ce0be56c792",
+      "name": "Webhook1",
+      "webhookId": "70bfe97a-05de-49f8-b6e0-8114d06902e0"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "645f88af-1217-43cd-aeed-5811ef9ef908-c",
+              "leftValue": "={{ $json.body.evento }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "aplicacion_credito_generada"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -256,
+        928
+      ],
+      "id": "b0f39ed8-5928-4ae9-a9d2-26e0890e792a",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendMedia/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "120363414285849467@g.us"
+            },
+            {
+              "name": "mediatype",
+              "value": "image"
+            },
+            {
+              "name": "media",
+              "value": "={{ $json.body.id_photo_url || $json.body.evidencia_url }}"
+            },
+            {
+              "name": "caption",
+              "value": "=💧 *¡Nueva Aplicación de Crédito - Renew Water!* 💧  \n\nHola, se acaba de generar un nuevo contrato exitosamente. Aquí están los detalles:  \n\n👤 *Cliente:* {{ $json.body.datos.aplicante.nombreCompleto }}\n🤝 *Representante:* {{ $json.body.datos.nombre_dealer }}\n💰 *Monto Solicitado:* {{ $json.body.datos.aplicante.monto }}\n🤔 *Procedencia:* {{ $json.body.datos.negocio_procedencia }}\n\n📄 *Documento PDF:* {{ $json.body.pdf_url }}\n\nAbre el enlace para revisar el PDF oficial y enviarlo al banco. 🚀"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        48,
+        816
+      ],
+      "id": "35b2cc78-fc14-41cd-aff1-e76cbe52c2dd",
+      "name": "Enviar imagen de Alerta  - WhatsApp",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "120363414285849467@g.us"
+            },
+            {
+              "name": "text",
+              "value": "=🛠️ *¡Nueva Orden de Trabajo - Renew Water!* 🛠️\n\nHola, se acaba de generar una nueva orden de instalación exitosamente. Aquí están los detalles rápidos:\n\n👤 *Cliente:* {{ $json.body.datos.comprador.nombre }}\n🤝 *Representante:* {{ $json.body.datos.nombre_dealer }}\n🤔 *Procedencia:* {{ $json.body.datos.negocio_procedencia }}\n\n📄 *Documento PDF:* {{ $json.body.orden_url }}\n\nAbre el enlace para ver la Orden de Trabajo y programar la instalación. 💧🚀"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        48,
+        1024
+      ],
+      "id": "1f349a9e-6d4e-45f8-8634-78213e7cd3e9",
+      "name": "Enviar imagen de Alerta  - WhatsApp4",
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "¿Cliente tiene WhatsApp?": {
+      "main": [
+        [
+          {
+            "node": "¿Es aplicación de crédito? (cliente)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es aplicación de crédito? (cliente)": {
+      "main": [
+        [
+          {
+            "node": "Enviar aplicación de crédito al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar orden de trabajo al cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "¿Cliente tiene WhatsApp?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Enviar imagen de Alerta  - WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar imagen de Alerta  - WhatsApp4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "name": "Renew - Aplicación de crédito y orden de trabajo (plataforma)",
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
