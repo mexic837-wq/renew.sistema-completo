@@ -641,7 +641,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
           const esFaseTec = f === pdFaseTec;
           const isPend = esFaseTec ? isClickable && !pdTecnico : btnText === 'Pending';
-          const etiquetaPaso = isPend ? (esperaFirma ? 'Esperando firma' : 'Pendiente') : esFaseTec ? pdEsc(pdTecnico) : isActive ? 'Actual' : 'Ver';
+          const etiquetaPaso = isPend && !(isActive && deal.estado === 'Declinado') ? (esperaFirma ? 'Esperando firma' : 'Pendiente') : esFaseTec ? pdEsc(pdTecnico) : isActive ? (deal.estado === 'Declinado' ? 'Declinado' : 'Actual') : 'Ver';
           return `
           <div class="progress-step pd-step ${isDone ? 'done' : isActive ? 'active' : ''} ${isPend ? 'pending' : ''} ${isClickable ? 'clickable' : ''}"
                data-fase-id="${f.id}" data-fase-nombre="${f.nombre}" data-fase-idx="${i}"
@@ -649,7 +649,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                ${isClickable ? `onclick="window._previewFase('${f.id}','${encodeURIComponent(f.nombre)}','${deal.id}')"` : ''}>
             <div class="pd-step-dot">${isDone ? '<i class="fa-solid fa-check"></i>' : (i + 1)}${isPend ? '<span class="pd-step-alert"></span>' : ''}</div>
             <div class="pd-step-label">${f.nombre}</div>
-            ${isClickable ? `<div class="pd-step-tag${esFaseTec && !isPend ? ' is-nombre' : ''}">${etiquetaPaso}</div>` : ''}
+            ${isClickable ? `<div class="pd-step-tag${esFaseTec && !isPend ? ' is-nombre' : ''}"${isActive && deal.estado === 'Declinado' ? ' style="background:rgba(239,68,68,.12);color:#ef4444"' : ''}>${etiquetaPaso}</div>` : ''}
           </div>`;
         }).join('')}
       </div>
@@ -869,7 +869,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       });
   }));
   document.getElementById('btn-cambiar-rep')?.addEventListener('click', async () => {
-      const { _abrirAsignarVendedor } = await import('./clients.js?v=39'); // misma versión que en app.js
+      const { _abrirAsignarVendedor } = await import('./clients.js?v=40'); // misma versión que en app.js
       _abrirAsignarVendedor(linkedCliente, () => renderDetail(deal.id));
   });
   screen.querySelectorAll('[data-quitar-colab]').forEach(b => b.addEventListener('click', async () => {
@@ -1580,6 +1580,26 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
         </div>
       </div>
     `;
+    return;
+  }
+
+  // Aplicación declinada: se muestra el motivo en vez del formulario (se sigue con "Reactivar aplicación")
+  if (deal.estado === 'Declinado') {
+    const cli = (getDB().Clientes_Maestro || []).find(c => String(c.id) === String(deal.cliente_id));
+    container.innerHTML = `
+      <div class="pd-card slide-in-bottom">
+        <div class="pd-card-head">
+          <div class="pd-card-title"><span class="pd-ico" style="background:rgba(239,68,68,.12);color:#ef4444;"><i class="fa-solid fa-ban"></i></span><div><h3>Aplicación declinada</h3><p>El proyecto está detenido. Para continuar, usa "Reactivar aplicación".</p></div></div>
+        </div>
+        <div class="pd-card-body">
+          <div style="background:rgba(239,68,68,.1);border-left:3px solid #ef4444;padding:12px;border-radius:8px;">
+            <p style="font-size:.75rem;color:#ef4444;font-weight:800;margin:0 0 4px;text-transform:uppercase;">Motivo de declinación</p>
+            <p id="pd-motivo-declinado" style="font-size:.9rem;margin:0;overflow-wrap:anywhere;"></p>
+          </div>
+        </div>
+      </div>
+    `;
+    container.querySelector('#pd-motivo-declinado').textContent = cli?.motivo_declinado || 'Sin motivo especificado';
     return;
   }
 

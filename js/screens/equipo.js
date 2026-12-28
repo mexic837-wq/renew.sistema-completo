@@ -7,7 +7,7 @@ import { computeUserRank } from './dashboard.js?v=24';
 import { getCurrentUser, navigate } from '../app.js';
 import { t } from '../i18n.js';
 import { encabezado } from '../components/encabezado.js';
-import { clientesPorRepresentante, abrirClientesDe } from '../components/clientes-vendedor.js?v=4';
+import { clientesPorRepresentante, abrirClientesDe } from '../components/clientes-vendedor.js?v=5';
 
 let activeTeamDept = 'Todos';
 let activeTeamSede = null; // clave de sede, 'todas' (admin/CEO) o 'general'

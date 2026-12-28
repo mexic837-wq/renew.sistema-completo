@@ -720,8 +720,11 @@ async function _renderListaTurno(user, container, vigente) {
     let progress = 5;
     let rolEncargado = null;
     let enManosDeHtml = '';
+    const declinada = _esDeclinada(c, proy);
 
-    if (proy) {
+    if (declinada) {
+      etapaLabel = 'DECLINADO';
+    } else if (proy) {
       const fase = allFases.find(f => f.id === proy.fase_id);
 
       if (fase) {
@@ -853,16 +856,20 @@ async function _renderListaTurno(user, container, vigente) {
       const notesHtml = String(c.notas || '').trim() ? `<span class="deal-icon-btn" title="${String(c.notas).trim().slice(0, 300).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" style="background:rgba(245,158,11,0.12); color:#f59e0b;"><i class="fa-solid fa-note-sticky"></i></span>` : '';
 
       return `
-        <div class="deal-card client-card" style="--card-accent:var(--primary); cursor:pointer;" data-id="${targetId}" data-client-id="${c.id}">
+        <div class="deal-card client-card" style="--card-accent:${declinada ? '#ef4444' : 'var(--primary)'}; cursor:pointer;" data-id="${targetId}" data-client-id="${c.id}">
           <div class="deal-card-top client-card-top">
             <div class="client-card-head">
               <div class="deal-client-name client-card-name">${c.nombre} ${deptBadgeHtml}</div>
               ${(notesHtml || deleteBtnHtml) ? `<div class="client-card-actions">${notesHtml}${deleteBtnHtml}</div>` : ''}
             </div>
-            <div class="client-card-stage"><span class="badge ${progress === 100 ? 'badge-green' : 'badge-gray'}">${etapaLabel}</span></div>
+            <div class="client-card-stage"><span class="badge ${declinada ? 'badge-red' : progress === 100 ? 'badge-green' : 'badge-gray'}">${etapaLabel}</span></div>
             ${repHtml}
           </div>
 
+        ${declinada ? `
+        <div style="margin-top:8px; padding:8px 12px; background:rgba(239,68,68,0.08); border-left:3px solid #ef4444; border-radius:8px; font-size:0.8rem; color:var(--text-secondary); overflow-wrap:anywhere;">
+          <strong style="color:#ef4444;">Motivo:</strong> ${_escRep(String(c.motivo_declinado || '').trim() || 'Sin motivo especificado')}
+        </div>` : `
         <div class="deal-progress-wrap">
           <div class="deal-progress-info">
             <span>Avance de Proyecto</span>
@@ -871,7 +878,7 @@ async function _renderListaTurno(user, container, vigente) {
           <div class="deal-progress-bg">
             <div class="deal-progress-bar" style="width:${progress}%;"></div>
           </div>
-        </div>
+        </div>`}
 
         ${enManosDeHtml}
 
@@ -896,6 +903,12 @@ async function _renderListaTurno(user, container, vigente) {
       const client = misClientes.find(c => c.id === clientId);
 
       if (!client) return;
+
+      // Declinado → su ficha con el motivo (no el proyecto, que quedó en Aprobación)
+      if (_esDeclinada(client, allProys.find(p => String(p.id) === String(projectId)))) {
+        _showProspectoModal(client, user, db);
+        return;
+      }
 
       // If has project → go to project detail
       if (projectId && projectId !== 'null') {
@@ -1184,6 +1197,10 @@ function _plantillasClienteHtml(client) {
 const _proyectosDe = (id, db) => (db.Proyectos_Dinamicos || []).filter(p => String(p.cliente_id) === String(id))
   .sort((a, b) => isProjectFinished(a) - isProjectFinished(b) || new Date(b.created_at || b.fecha || 0) - new Date(a.created_at || a.fecha || 0));
 
+// Cliente declinado: sin proyecto, o con la aplicación declinada (su proyecto conserva la fase
+// donde quedó, pero se muestra y se abre como Declinado)
+const _esDeclinada = (cliente, proy) => cliente?.macro_estado === 'Declinado' && (!proy || proy.estado === 'Declinado');
+
 // Enlace de WhatsApp (?deepCliente=ID): abre su proyecto o, si no tiene, su ficha
 export function abrirClienteDesdeEnlace(id) {
   const db = getDB();
@@ -1193,7 +1210,7 @@ export function abrirClienteDesdeEnlace(id) {
   // Con una asignación por responder (o rechazada) se abre la ficha: ahí se contesta o se reasigna
   const [ult] = _asignaciones(client);
   const enFicha = ult?.pide && !ult.respuesta?.acepta;
-  if (suyos.length && !enFicha) window.appNavigate('detail', suyos[0].id);
+  if (suyos.length && !enFicha && !_esDeclinada(client, suyos[0])) window.appNavigate('detail', suyos[0].id);
   else _showProspectoModal(client, getCurrentUser(), db);
 }
 
@@ -1282,7 +1299,7 @@ function _showProspectoModal(client, user, db) {
           ? `
              <div style="background:rgba(239,68,68,0.1); border-left:3px solid #ef4444; padding:12px; border-radius:8px; margin-bottom:4px;">
                <p style="font-size:0.75rem; color:#ef4444; font-weight:800; margin:0 0 4px 0; text-transform:uppercase;">Motivo de declinación</p>
-               <p style="font-size:0.85rem; color:var(--text-secondary); margin:0;">${client.motivo_declinado || 'Sin motivo especificado'}</p>
+               <p style="font-size:0.85rem; color:var(--text-secondary); margin:0;">${_escRep(client.motivo_declinado || 'Sin motivo especificado')}</p>
              </div>
              ${client.adjuntos_oficina?.aplicacion_declinada ? `
              <button id="btn-reactivar-aplicacion" style="width:100%;background:var(--primary);color:#0f172a;border:none;border-radius:12px;padding:16px;font-size:1rem;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all 0.2s;">
@@ -2749,19 +2766,16 @@ function _renderKanban(user, container, filteredClients, db) {
             card.addEventListener('click', () => {
                 const projectId = card.dataset.projectId;
                 const clientId = card.dataset.clientId;
-                if (projectId && projectId !== 'null') {
+                const cliente = filteredClients.find(c => String(c.id) === String(clientId));
+                if (_esDeclinada(cliente, (db.Proyectos_Dinamicos || []).find(p => String(p.id) === String(projectId)))) {
+                    _showProspectoModal(cliente, user, db);
+                } else if (projectId && projectId !== 'null') {
                     if (window.appNavigate) window.appNavigate('detail', projectId);
                     else window.location.hash = '#detail/' + projectId;
                 } else {
                     // No project yet — check status
                     const client = filteredClients.find(c => c.id === clientId);
-                    if (client) {
-                        if (client.macro_estado === 'Declinado') {
-                            if (typeof _showClientDetails === 'function') _showClientDetails(client, user);
-                        } else if (typeof _showPipelineSelector === 'function') {
-                            _showPipelineSelector(client, user);
-                        }
-                    }
+                    if (client && typeof _showPipelineSelector === 'function') _showPipelineSelector(client, user);
                 }
             });
         });
@@ -2774,6 +2788,11 @@ window.openClientOrProspectModal = async (clientId, projectId) => {
     const { getDB, getCurrentUser } = await import('../api.js');
     const db = getDB();
     const user = getCurrentUser();
+    const declinado = (db.Clientes_Maestro || []).find(c => String(c.id) === String(clientId));
+    if (_esDeclinada(declinado, (db.Proyectos_Dinamicos || []).find(p => String(p.id) === String(projectId)))) {
+        _showProspectoModal(declinado, user, db);
+        return;
+    }
     if (projectId && projectId !== 'null' && !projectId.startsWith('VIRTUAL_')) {
         if (window.appNavigate) window.appNavigate('detail', projectId);
         else window.location.hash = '#detail/' + projectId;
