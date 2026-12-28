@@ -3235,6 +3235,7 @@ app.post('/api/generar-confirmacion-instalacion', sesionOInterno, async (req, re
         // página(s) adicional(es) dentro del mismo PDF de la confirmación.
         const ex = d.extras;
         const conExtras = !!(ex && ex.hubo === 'si');
+        const pdfSinExtras = pdfBytes;
         if (conExtras) {
             const moldeExtras = path.join(__dirname, 'extras_instalacion_molde.pdf');
             if (!fs.existsSync(moldeExtras)) throw new Error('No se encontró el PDF molde de Extras de Instalación');
@@ -3257,9 +3258,9 @@ app.post('/api/generar-confirmacion-instalacion', sesionOInterno, async (req, re
         const esBorrador = !!d._borrador;
         const finalUrl = await guardarPdfSeguro(esBorrador ? 'confirmaciones/borradores' : 'confirmaciones', 'confirmacion_instalacion', pdfBytes);
         if (!finalUrl) throw new Error('No se pudo guardar el PDF');
+        let targetClienteId = d.clienteId || null;
         {
             // Guardar en clientes_maestro si hay proyectoId o clienteId
-            let targetClienteId = d.clienteId || null;
             if (!targetClienteId && d.proyectoId) {
                 const { data: proy } = await supabase.from('proyectos_dinamicos')
                     .select('cliente_id').eq('id', d.proyectoId).single();
@@ -3284,6 +3285,12 @@ app.post('/api/generar-confirmacion-instalacion', sesionOInterno, async (req, re
                 else console.log(`[CONFIRMACION] Cliente ${targetClienteId} actualizado.`);
             }
         }
+
+        // Firmada en persona: su copia sale de aquí (la firmada por enlace la manda /api/firmas/:token)
+        if (!esBorrador && d.firma_comprador && req.headers['x-interno'] !== CLAVE_INTERNA) (async () => enviarConfirmacionCliente({
+            nombre: d.comprador, telefono: d.telefono, clienteId: targetClienteId, evidencia: evidencia.url,
+            pdfUrl: conExtras ? await guardarPdfSeguro('confirmaciones/copias', 'confirmacion_instalacion', pdfSinExtras) : finalUrl,
+        }))().catch(e => console.error('[EVIDENCIA] Copia de la confirmación:', e.message));
 
         res.json({ success: true, url: finalUrl, evidencia_url: evidencia.url, evidencia: evidencia.estado });
     } catch (err) {
@@ -3815,6 +3822,8 @@ app.post('/api/firmas/:token', async (req, res) => {
                 extras: datos.extras?.hubo === 'si' ? `$${_txt(datos.extras.total)}` : '',
                 proyecto_url: s.proyecto_id ? `${PUBLIC_BASE_URL}/index.html#detail/${s.proyecto_id}` : '',
             });
+            enviarConfirmacionCliente({ nombre: s.cliente_nombre || datos.comprador, telefono: datos.telefono, clienteId: s.cliente_id, pdfUrl: pdf_url, evidencia: datos.foto_evidencia_url })
+                .catch(e => console.error('[EVIDENCIA] Copia de la confirmación:', e.message));
         }
 
         if (deApp && s.tipo === 'orden_trabajo') avisarOrdenFirmada(s, datos, pdfOficial, firmado_en, firmante_nombre).catch(e => console.error('[FIRMA] Aviso de la orden:', e.message));
@@ -4722,6 +4731,22 @@ async function enviarFotosCliente({ nombre, telefono, tipo, idFoto, coIdFoto, ev
     ].filter(Boolean);
     if (!fotos.length || whatsapp.length < 11) return false;
     return firmaN8n({ evento: 'fotos_cliente', documento: titulo, cliente: { nombre: _txt(nombre), whatsapp }, fotos }, FOTOS_CLIENTE_N8N);
+}
+// Confirmación firmada: PDF (sin los extras, que son internos) y fotos al cliente.
+// Entra por la segunda entrada del flujo n8n/firma-cliente.json
+const COPIA_CLIENTE_N8N = process.env.COPIA_CLIENTE_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/confirmacion-cliente';
+async function enviarConfirmacionCliente({ nombre, telefono, clienteId, pdfUrl, evidencia }) {
+    const whatsapp = _whatsappNumero(telefono);
+    if (!pdfUrl || whatsapp.length < 11) return false;
+    const abs = (u) => (u.startsWith('/') ? PUBLIC_BASE_URL + u : u);
+    const idFoto = await idGuardadoDe(clienteId, telefono);
+    return firmaN8n({
+        evento: 'copia_cliente', documento: EVIDENCIAS.confirmacion.titulo, pdf_url: abs(pdfUrl), cliente: { nombre: _txt(nombre), whatsapp },
+        fotos: [
+            idFoto && { url: abs(idFoto), titulo: 'Foto de tu identificación' },
+            evidencia && { url: abs(evidencia), titulo: `Foto de evidencia de tu firma - ${EVIDENCIAS.confirmacion.titulo}` },
+        ].filter(Boolean),
+    }, COPIA_CLIENTE_N8N);
 }
 // ID ya guardado en la ficha: solo si se le va a escribir al mismo teléfono que tiene registrado ese cliente
 async function idGuardadoDe(clienteId, telefono) {

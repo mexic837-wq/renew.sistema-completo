@@ -1,5 +1,4 @@
 {
-  "name": "Renew - Firma del cliente (WhatsApp + grupo de administración)",
   "nodes": [
     {
       "parameters": {
@@ -8,13 +7,13 @@
         "responseMode": "lastNode",
         "options": {}
       },
-      "id": "c3000000-0000-4000-8000-000000000001",
+      "id": "aacde6c3-cc8b-49dc-beb1-ee9ca55682ee",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        0,
-        0
+        -480,
+        128
       ],
       "webhookId": "firma-cliente"
     },
@@ -24,7 +23,8 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "loose"
+            "typeValidation": "loose",
+            "version": 1
           },
           "conditions": [
             {
@@ -41,13 +41,13 @@
         },
         "options": {}
       },
-      "id": "c3000000-0000-4000-8000-000000000002",
+      "id": "46b858c1-ec7e-4ed2-b033-eb07ab179a85",
       "name": "¿Enviar al cliente?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        220,
-        0
+        -256,
+        128
       ]
     },
     {
@@ -72,19 +72,19 @@
             },
             {
               "name": "text",
-              "value": "=Hola {{ ($('Webhook').item.json.body.cliente.nombre || '').split(' ')[0] }}, te escribimos de *Renew Water*.\n\nTu *{{ $('Webhook').item.json.body.documento }}* está lista. Revísala y fírmala desde tu teléfono aquí:\n{{ $('Webhook').item.json.body.url }}\n\nEl enlace es personal y vence en {{ $('Webhook').item.json.body.vigencia }}."
+              "value": "=Hola {{ ($('Webhook').item.json.body.cliente.nombre || '').split(' ')[0] }} 👋, te escribimos de *Renew Water*.\n\nTu *{{ $('Webhook').item.json.body.documento }}* está lista. Revísala y fírmala desde tu teléfono aquí:\n{{ $('Webhook').item.json.body.url }}\n\nEl enlace es personal y vence en {{ $('Webhook').item.json.body.vigencia }}."
             }
           ]
         },
         "options": {}
       },
-      "id": "c3000000-0000-4000-8000-000000000003",
+      "id": "94da7305-3da9-4f54-b982-2578e2e03b1a",
       "name": "Enlace al cliente - WhatsApp",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        480,
-        -120
+        0,
+        0
       ]
     },
     {
@@ -109,20 +109,21 @@
             },
             {
               "name": "text",
-              "value": "=*¡{{ $('Webhook').item.json.body.documento }} firmada!*\n\n*Cliente:* {{ $('Webhook').item.json.body.cliente.nombre || '-' }}\n*Teléfono:* {{ $('Webhook').item.json.body.cliente.telefono || '-' }}\n*Dirección:* {{ $('Webhook').item.json.body.cliente.direccion || '-' }}\n\n*Instalador:* {{ $('Webhook').item.json.body.instalacion.instalador || '-' }}\n*Fecha de instalación:* {{ $('Webhook').item.json.body.instalacion.fecha || '-' }}\n*Equipos:* {{ $('Webhook').item.json.body.instalacion.equipos || '-' }}\n*Representante:* {{ $('Webhook').item.json.body.representante || '-' }}{{ $('Webhook').item.json.body.extras ? '\\n*Extras:* ' + $('Webhook').item.json.body.extras : '' }}\n\n*Firmó:* {{ $('Webhook').item.json.body.firmante || '-' }} ({{ $('Webhook').item.json.body.firmado_en }})\n{{ $('Webhook').item.json.body.conforme === 'Sí' ? 'El cliente confirmó que está conforme.' : '*El cliente respondió NO en la confirmación. Hay que llamarlo.*' }}\n\n*PDF firmado:*\n{{ $('Webhook').item.json.body.pdf_url }}{{ $('Webhook').item.json.body.proyecto_url ? '\\n\\n*Proyecto:*\\n' + $('Webhook').item.json.body.proyecto_url : '' }}"
+              "value": "=✅ *¡{{ $('Webhook').item.json.body.documento }} firmada!* ✅\n\n👤 *Cliente:* {{ $('Webhook').item.json.body.cliente.nombre || '-' }}\n📞 *Teléfono:* {{ $('Webhook').item.json.body.cliente.telefono || '-' }}\n📍 *Dirección:* {{ $('Webhook').item.json.body.cliente.direccion || '-' }}\n\n🔧 *Instalador:* {{ $('Webhook').item.json.body.instalacion.instalador || '-' }}\n📅 *Fecha de instalación:* {{ $('Webhook').item.json.body.instalacion.fecha || '-' }}\n💧 *Equipos:* {{ $('Webhook').item.json.body.instalacion.equipos || '-' }}\n🤝 *Representante:* {{ $('Webhook').item.json.body.representante || '-' }}{{ $('Webhook').item.json.body.extras ? '\\n💵 *Extras:* ' + $('Webhook').item.json.body.extras : '' }}\n\n✍️ *Firmó:* {{ $('Webhook').item.json.body.firmante || '-' }} ({{ $('Webhook').item.json.body.firmado_en }})\n{{ $('Webhook').item.json.body.conforme === 'Sí' ? '👍 El cliente confirmó que está conforme.' : '⚠️ *El cliente respondió NO en la confirmación. Hay que llamarlo.*' }}\n\n📄 *PDF firmado:*\n{{ $('Webhook').item.json.body.pdf_url }}{{ $('Webhook').item.json.body.proyecto_url ? '\\n\\n🔗 *Proyecto:*\\n' + $('Webhook').item.json.body.proyecto_url : '' }}"
             }
           ]
         },
         "options": {}
       },
-      "id": "c3000000-0000-4000-8000-000000000004",
+      "id": "72018ca3-d965-4008-973a-92f3ffb9b577",
       "name": "Aviso al grupo de Administración",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        480,
-        120
-      ]
+        0,
+        240
+      ],
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -142,13 +143,77 @@
         "jsonBody": "={{ JSON.stringify({ number: '120363426665195754@g.us', mediatype: 'document', mimetype: 'application/pdf', media: $('Webhook').item.json.body.pdf_url, fileName: 'Confirmacion_Instalacion_' + ($('Webhook').item.json.body.cliente.nombre || 'cliente').replace(/\\s+/g, '_') + '.pdf', caption: 'Confirmación de Instalación - ' + ($('Webhook').item.json.body.cliente.nombre || '') }) }}",
         "options": {}
       },
-      "id": "c3000000-0000-4000-8000-000000000005",
+      "id": "162a89e8-caa0-4064-982c-4ad63df12afb",
       "name": "PDF firmado al grupo",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        740,
-        120
+        272,
+        240
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "confirmacion-cliente",
+        "options": {}
+      },
+      "id": "d8000000-0000-4000-8000-000000000001",
+      "name": "Confirmación firmada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        480
+      ],
+      "webhookId": "confirmacion-cliente"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Copia firmada para el cliente: primero el PDF y después sus fotos\nconst d = $('Confirmación firmada').first().json.body || {};\nconst c = d.cliente || {};\nif (!c.whatsapp || !d.pdf_url) return [];\nconst nombre = String(c.nombre || '').trim();\nconst corto = nombre.split(/\\s+/)[0];\nconst archivo = 'Confirmacion_Instalacion_' + (nombre || 'cliente').replace(/[^\\p{L}\\p{N}]+/gu, '_') + '.pdf';\nreturn [\n  { number: c.whatsapp, mediatype: 'document', mimetype: 'application/pdf', media: d.pdf_url, fileName: archivo,\n    caption: `Hola${corto ? ' ' + corto : ''}, gracias por confiar en *Renew Water*.\\n\\nTe enviamos una copia de tu *${d.documento}* firmada y las fotos que la acompañan, para tu registro.` },\n  ...(d.fotos || []).map(f => ({ number: c.whatsapp, mediatype: 'image', media: f.url, caption: f.titulo })),\n].map(json => ({ json }));"
+      },
+      "id": "d8000000-0000-4000-8000-000000000002",
+      "name": "Preparar copia del cliente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendMedia/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 3000
+            }
+          }
+        }
+      },
+      "id": "d8000000-0000-4000-8000-000000000003",
+      "name": "PDF y fotos al cliente - WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        480
       ],
       "onError": "continueRegularOutput"
     }
@@ -193,10 +258,33 @@
           }
         ]
       ]
+    },
+    "Confirmación firmada": {
+      "main": [
+        [
+          {
+            "node": "Preparar copia del cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar copia del cliente": {
+      "main": [
+        [
+          {
+            "node": "PDF y fotos al cliente - WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
+  "pinData": {},
+  "name": "Renew - Firma del cliente (WhatsApp + grupo de administración)",
   "settings": {
     "executionOrder": "v1"
-  },
-  "pinData": {}
+  }
 }
