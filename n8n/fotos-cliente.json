@@ -1,0 +1,141 @@
+{
+  "name": "Renew - Fotos al cliente (ID y evidencia de firma)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fotos-cliente",
+        "options": {}
+      },
+      "id": "d7000000-0000-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "fotos-cliente"
+    },
+    {
+      "parameters": {
+        "amount": 25,
+        "unit": "seconds"
+      },
+      "id": "d7000000-0000-4000-8000-000000000002",
+      "name": "Esperar a que llegue el PDF",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "webhookId": "fotos-cliente-espera"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Una foto por mensaje: identificación, co-aplicante (si hay) y evidencia de la firma\nconst d = $('Webhook').first().json.body || {};\nconst c = d.cliente || {};\nconst nombre = String(c.nombre || '').trim().split(/\\s+/)[0];\nreturn (d.fotos || []).filter(f => f && f.url && c.whatsapp).map((f, i) => ({ json: {\n  numero: c.whatsapp,\n  url: f.url,\n  texto: i === 0\n    ? `${nombre ? nombre + ', estas' : 'Estas'} son las fotos que acompañan tu *${d.documento}*, para tu registro.\\n\\n${f.titulo}`\n    : f.titulo,\n} }));"
+      },
+      "id": "d7000000-0000-4000-8000-000000000003",
+      "name": "Preparar fotos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendMedia/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.numero }}"
+            },
+            {
+              "name": "mediatype",
+              "value": "image"
+            },
+            {
+              "name": "media",
+              "value": "={{ $json.url }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.texto }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "d7000000-0000-4000-8000-000000000004",
+      "name": "Fotos al cliente - WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Esperar a que llegue el PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar a que llegue el PDF": {
+      "main": [
+        [
+          {
+            "node": "Preparar fotos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar fotos": {
+      "main": [
+        [
+          {
+            "node": "Fotos al cliente - WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

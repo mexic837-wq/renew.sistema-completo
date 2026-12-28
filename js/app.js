@@ -33,21 +33,21 @@ import { renderHub }       from './screens/hub.js';
 import { renderDashboard } from './screens/dashboard.js?v=24';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
-import { renderDetail }     from './screens/projectDetail.js?v=41';
+import { renderDetail }     from './screens/projectDetail.js?v=42';
 import { renderAcademy }    from './screens/academy.js?v=4';
 import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=10';
-import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=41';
+import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=42';
 import { renderCallCenter } from './screens/callCenter.js?v=4';
 import { renderMiCalendario } from './screens/calendar.js?v=17';
 import { renderMiMapa } from './screens/mapa.js?v=5';
-import { renderMiEquipo } from './screens/equipo.js?v=21';
+import { renderMiEquipo } from './screens/equipo.js?v=22';
 import { renderPartners } from './screens/partners.js';
 import { renderMisRecibos } from './screens/recibos.js?v=4';
 import { renderListaPrecios } from './screens/listadeprecios.js';
 import { renderCatalogo } from './screens/catalogo.js?v=10';
 import { renderPlantillas }  from './screens/plantillas.js?v=3';
-import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=11';
+import { renderConfirmacionInstalacion } from './screens/confirmacionInstalacion.js?v=12';
 import { renderPlantillaPozo } from './screens/plantillaPozo.js?v=2';
 import { renderExtrasInstalacion } from './screens/extrasInstalacion.js?v=1';
 import { renderMisAdelantos } from './screens/adelantos.js?v=2'; // RRHH Adelantos
@@ -84,7 +84,7 @@ window.addEventListener('message', async (e) => {
     if (window.__rsOrdenEnviada === e.data.url) return; // este módulo puede estar cargado dos veces
     window.__rsOrdenEnviada = e.data.url;
     if (e.data.enviado) showToast('Enviada al WhatsApp del cliente. Te aparecerá aquí cuando firme.', 'success');
-    else (await import('./firma-cliente.js?v=5')).mostrarEnlaceFirma(e.data.url);
+    else (await import('./firma-cliente.js?v=6')).mostrarEnlaceFirma(e.data.url);
     navigate(e.data.proyectoId ? 'detail' : 'plantillas', e.data.proyectoId || undefined);
     return;
   }
@@ -92,7 +92,7 @@ window.addEventListener('message', async (e) => {
   if (e.data && (e.data.type === 'WORK_ORDER_SUBMITTED' || e.data.type === 'CREDIT_APP_SUBMITTED')) {
     console.log(`[APP] Received ${e.data.type} message:`, e.data);
     try {
-      let { proyectoId, clienteId, formData, isNewClient, pdfUrl } = e.data;
+      let { proyectoId, clienteId, formData, isNewClient, pdfUrl, evidenciaUrl } = e.data;
       const db = getDB();
       const isWorkOrder = (e.data.type === 'WORK_ORDER_SUBMITTED');
       let targetClientId = clienteId;
@@ -245,6 +245,7 @@ window.addEventListener('message', async (e) => {
                   client.adjuntos_oficina.ultima_credit_fecha = new Date().toISOString();
                   client.credit_app_url = pdfUrl;
               }
+              if (evidenciaUrl) client.adjuntos_oficina[isWorkOrder ? 'evidencia_orden_url' : 'evidencia_credito_url'] = evidenciaUrl;
               await sgLocal('clientes_maestro', [client]);
           }
           

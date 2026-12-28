@@ -277,6 +277,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       { keys: ['app_url', 'credit_app_url'], name: 'Hoja de Aplicación' },
       { keys: ['recibo_url', 'recibo_vendedor_url', 'recibo_tecnico_url'], name: 'Recibo de Pago' },
       { keys: ['id_photo_url'], name: 'Identificación', type: 'image' },
+      { keys: ['evidencia_credito_url'], name: 'Foto de evidencia - Aplicación de Crédito', type: 'image' },
+      { keys: ['evidencia_orden_url'], name: 'Foto de evidencia - Orden de Trabajo', type: 'image' },
+      { keys: ['evidencia_confirmacion_url'], name: 'Foto de evidencia - Confirmación de Instalación', type: 'image' },
   ];
   const isFileUrl = (v) => typeof v === 'string' && (v.startsWith('http') || v.startsWith('/api/') || v.startsWith('/uploads/'));
   const addSysFiles = (obj) => {
@@ -869,7 +872,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       });
   }));
   document.getElementById('btn-cambiar-rep')?.addEventListener('click', async () => {
-      const { _abrirAsignarVendedor } = await import('./clients.js?v=41'); // misma versión que en app.js
+      const { _abrirAsignarVendedor } = await import('./clients.js?v=42'); // misma versión que en app.js
       _abrirAsignarVendedor(linkedCliente, () => renderDetail(deal.id));
   });
   screen.querySelectorAll('[data-quitar-colab]').forEach(b => b.addEventListener('click', async () => {
@@ -2399,7 +2402,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
   `;
 
   const cajaFirma = document.getElementById('pd-firma-estado');
-  if (cajaFirma) import('../firma-cliente.js?v=5').then(m => m.pintarEstadoFirma(deal.id, cajaFirma, cajaFirma.dataset.tipo)).catch(e => console.warn('[FIRMA]', e));
+  if (cajaFirma) import('../firma-cliente.js?v=6').then(m => m.pintarEstadoFirma(deal.id, cajaFirma, cajaFirma.dataset.tipo)).catch(e => console.warn('[FIRMA]', e));
 
   if (!isLocked) {
     const user = getCurrentUser();
@@ -3202,5 +3205,5 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
 
     // Orden enviada y sin firmar: aquí también se puede reenviar o copiar el enlace
     const cajaOrden = drawer.querySelector('[data-firma-orden]');
-    if (cajaOrden) import('../firma-cliente.js?v=5').then(m => m.pintarEstadoFirma(dealId, cajaOrden, 'orden_trabajo')).catch(e => console.warn('[FIRMA]', e));
+    if (cajaOrden) import('../firma-cliente.js?v=6').then(m => m.pintarEstadoFirma(dealId, cajaOrden, 'orden_trabajo')).catch(e => console.warn('[FIRMA]', e));
 };

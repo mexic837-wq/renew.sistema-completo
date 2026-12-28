@@ -65,6 +65,8 @@ export async function pintarEstadoFirma(proyectoId, caja, tipo = 'confirmacion_i
       }
     } else if (cli && s.pdf_url) {
       if (!cli.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) cli.adjuntos_oficina = {};
+      const ev = s.adjuntos?.evidencia_confirmacion_url;
+      if (ev && cli.adjuntos_oficina.evidencia_confirmacion_url !== ev) { cli.adjuntos_oficina.evidencia_confirmacion_url = ev; cambio = true; }
       if (!cli.adjuntos_oficina.confirmacion_instalacion_url) { cli.adjuntos_oficina.confirmacion_instalacion_url = s.pdf_url; cambio = true; }
     }
     if (cambio) { document.getElementById('fase-preview-drawer')?.remove(); window.appNavigate('detail', proyectoId); return; }

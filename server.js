@@ -783,7 +783,7 @@ app.get('/api/search-clients', requiereSesion(), async (req, res) => {
 // POST: Guardar documentos de la aplicación de crédito en el perfil del cliente
 app.post('/api/save-credit-docs', async (req, res) => {
     try {
-        const { clienteId, fotoIdAplicante, fotoIdCoAplicante, pdfBase64 } = req.body;
+        const { clienteId, fotoIdAplicante, fotoIdCoAplicante, pdfBase64, evidenciaUrl } = req.body;
         
         if (!clienteId) {
             return res.status(400).json({ error: 'ID de cliente requerido' });
@@ -814,6 +814,9 @@ app.post('/api/save-credit-docs', async (req, res) => {
         }
 
         let adjuntos = cliente.adjuntos_oficina || {};
+        // La foto de evidencia ya la subió /api/generar-pdf: aquí solo se liga (y solo si es de esa carpeta)
+        const baseEvidencia = supabase.storage.from('archivos_renew').getPublicUrl('evidencias/evidencia_credito_').data.publicUrl;
+        if (typeof evidenciaUrl === 'string' && evidenciaUrl.startsWith(baseEvidencia)) adjuntos.evidencia_credito_url = evidenciaUrl;
 
         // 2. Subir Foto ID Aplicante
         if (fotoIdAplicante && fotoIdAplicante.startsWith('data:image')) {
@@ -3213,6 +3216,7 @@ app.post('/api/generar-confirmacion-instalacion', sesionOInterno, async (req, re
         if (!fs.existsSync(moldePath)) {
             return res.status(404).json({ error: 'No se encontró el PDF de confirmación molde' });
         }
+        const evidencia = await tomarEvidencia(req, d, 'confirmacion');
 
         // Mapeo de datos (radio buttons y booleanos -> 'X' o vacío porque son TextFields en el PDF)
         // Las 3 observaciones van en una sola confirmación Sí/No + iniciales
@@ -3269,6 +3273,7 @@ app.post('/api/generar-confirmacion-instalacion', sesionOInterno, async (req, re
                 let adj = (!cli?.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) ? {} : cli.adjuntos_oficina;
                 adj.confirmacion_instalacion_url = finalUrl;
                 if (conExtras) adj.extras_instalacion_url = finalUrl;
+                if (evidencia.url) adj.evidencia_confirmacion_url = evidencia.url;
                 // Solo adjuntos_oficina: la columna confirmacion_instalacion_url no existe en la tabla
                 // y hacía fallar todo el update (la confirmación nunca quedaba en el cliente).
                 adj.ultima_confirmacion_fecha = new Date().toISOString();
@@ -3280,7 +3285,7 @@ app.post('/api/generar-confirmacion-instalacion', sesionOInterno, async (req, re
             }
         }
 
-        res.json({ success: true, url: finalUrl });
+        res.json({ success: true, url: finalUrl, evidencia_url: evidencia.url, evidencia: evidencia.estado });
     } catch (err) {
         console.error('[/api/generar-confirmacion-instalacion] Error:', err);
         res.status(500).json({ error: err.message });
@@ -3451,6 +3456,7 @@ app.post('/api/firmas-cliente', requiereSesion(), async (req, res) => {
             return res.status(403).json({ error: 'Esta confirmación ya está firmada. Solo administración puede enviar otra.' });
         }
         Object.assign(datos, { clienteId, firma_comprador: '', confirmacion_cliente: '', iniciales: '', _origen: 'app' });
+        delete datos.foto_evidencia; // la toma el cliente al firmar
 
         // El cliente no ve los extras: son internos (técnico y administración)
         const preview_url = await generarPdfInterno('confirmacion_instalacion', { ...datos, extras: null, _borrador: true });
@@ -3497,6 +3503,7 @@ app.post('/api/firmas-cliente/orden', requiereSesion(), async (req, res) => {
             firmas: { representante: datos.firmas.representante, comprador_1: '', comprador_2: '' },
             fecha_rep: new Date().toLocaleDateString('en-US', { timeZone: SERV_ZONA, month: '2-digit', day: '2-digit', year: 'numeric' }),
         });
+        delete datos.foto_evidencia; // la toma el cliente al firmar
         const preview_url = await generarPdfInterno('orden_trabajo', { ...datos, _borrador: true });
         if (!preview_url) throw new Error('No se pudo guardar la vista previa');
         if (proyecto) await anularEnlacesFirma(proyecto.id, 'orden_trabajo');
@@ -3515,12 +3522,12 @@ app.post('/api/firmas-cliente/orden', requiereSesion(), async (req, res) => {
     }
 });
 
-async function guardarOrdenEnCliente(clienteId, datos, url, idFoto) {
+async function guardarOrdenEnCliente(clienteId, datos, url, idFoto, evidencia) {
     const { data: cli } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', clienteId).maybeSingle();
     if (!cli) return console.error('[FIRMA] Orden firmada sin cliente:', clienteId);
     const adj = cli.adjuntos_oficina && !Array.isArray(cli.adjuntos_oficina) ? cli.adjuntos_oficina : {};
     Object.assign(adj, {
-        orden_trabajo_url: url, ultima_orden_fecha: new Date().toISOString(), ...(idFoto && { id_photo_url: idFoto }),
+        orden_trabajo_url: url, ultima_orden_fecha: new Date().toISOString(), ...(idFoto && { id_photo_url: idFoto }), ...(evidencia && { evidencia_orden_url: evidencia }),
         orden_trabajo_datos: {
             comprador: { ciudad: datos.comprador?.ciudad || '', estado: datos.comprador?.estado || '', zipCode: datos.comprador?.zipCode || '' },
             equipos: datos.equipos || {}, instalacion: datos.instalacion || {}, representante: datos.nombre_dealer || '',
@@ -3592,7 +3599,7 @@ async function avisarOrdenFirmada(s, datos, pdfUrl, firmadoEn, firmante) {
     const eq = _equipoDesdeOrden(datos);
     const representantes = await representantesFirma(s).catch(e => { console.error('[FIRMA] Representante:', e.message); return []; });
     return firmaN8n({
-        evento: 'firmada', documento: FIRMA_TIPOS.orden_trabajo.titulo, pdf_url: pdfUrl, firmado_en: servFechaLegible(firmadoEn), firmante: _txt(firmante),
+        evento: 'firmada', documento: FIRMA_TIPOS.orden_trabajo.titulo, pdf_url: pdfUrl, evidencia_url: datos.foto_evidencia_url, firmado_en: servFechaLegible(firmadoEn), firmante: _txt(firmante),
         cliente: { nombre: s.cliente_nombre || _txt(c.nombre), telefono: _txt(c.telefono), direccion: [c.direccion, c.ciudad, c.estado, c.zipCode].map(_txt).filter(Boolean).join(', ') },
         instalacion: {
             fecha: _fechaLegible(datos.instalacion?.fechaEstimada), horario: _txt(datos.instalacion?.horario),
@@ -3637,10 +3644,10 @@ app.get('/api/firmas-cliente/proyecto/:id', requiereSesion(), async (req, res) =
         const enEspera = esOrden && s.estado === 'pendiente'
             ? await marcarEsperandoFirma(req.params.id).catch(e => { console.error('[FIRMA] Fase en espera:', e.message); return []; }) : [];
         let adjuntos;
-        if (esOrden && firmado) {
+        if (firmado) {
             const { data: cli } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', s.cliente_id).maybeSingle();
-            const { orden_trabajo_url, ultima_orden_fecha, orden_trabajo_datos } = cli?.adjuntos_oficina || {};
-            adjuntos = { orden_trabajo_url, ultima_orden_fecha, orden_trabajo_datos };
+            const { orden_trabajo_url, ultima_orden_fecha, orden_trabajo_datos, evidencia_orden_url, evidencia_confirmacion_url } = cli?.adjuntos_oficina || {};
+            adjuntos = esOrden ? { orden_trabajo_url, ultima_orden_fecha, orden_trabajo_datos, evidencia_orden_url } : { evidencia_confirmacion_url };
         }
         res.json({ ya_firmada, puede_enviar, solicitud: {
             token: s.token, estado: vencida ? 'vencida' : s.estado, enviado_en: s.created_at, firmado_en: s.firmado_en,
@@ -3741,10 +3748,13 @@ app.post('/api/firmas/:token', async (req, res) => {
         if (s.estado !== 'pendiente') return res.status(409).json({ error: 'Este documento ya fue firmado' });
         if (s.expira_en && new Date(s.expira_en) < new Date()) return res.status(410).json({ error: 'El enlace venció. Pide uno nuevo a tu representante.' });
 
-        const { firma, firma_2, firmante_nombre, confirmacion_cliente, iniciales } = req.body || {};
+        const { firma, firma_2, firmante_nombre, confirmacion_cliente, iniciales, foto_evidencia } = req.body || {};
         const firmaValida = (f) => typeof f === 'string' && f.startsWith('data:image/png;base64,') && f.length <= 1.5e6;
         if (!firmaValida(firma) || (firma_2 && !firmaValida(firma_2))) {
             return res.status(400).json({ error: 'Firma no válida' });
+        }
+        if (!fotoEvidenciaValida(foto_evidencia)) {
+            return res.status(400).json({ error: 'Falta la foto de evidencia. Recarga la página, tómate la foto y vuelve a firmar.' });
         }
 
         // Marca la solicitud como en proceso para evitar dobles firmas
@@ -3766,6 +3776,8 @@ app.post('/api/firmas/:token', async (req, res) => {
 
         let pdf_url, pdfOficial;
         try {
+            datos.foto_evidencia_url = await subirEvidencia(foto_evidencia, s.tipo === 'orden_trabajo' ? 'orden' : 'confirmacion');
+            if (!datos.foto_evidencia_url) throw new Error('no se pudo guardar la foto de evidencia');
             // La copia del cliente va sin los extras; la oficial (ficha y administración) sí los lleva
             const conExtras = deApp && datos.extras?.hubo === 'si';
             if (conExtras) pdf_url = await generarPdfInterno(s.tipo, { ...datos, extras: null, _borrador: true });
@@ -3785,7 +3797,7 @@ app.post('/api/firmas/:token', async (req, res) => {
         await supabase.from('solicitudes_firma').update({
             estado: 'firmado', firmado_en, pdf_url,
             // La foto del ID ya quedó en la ficha: no se guarda otra copia aquí
-            ...(deApp ? { datos: { ...s.datos, ...(s.tipo === 'orden_trabajo' ? { comprador: { ...s.datos.comprador, fotoId: '' } } : {}), _pdf_oficial: pdfOficial, _respuestas: respuestas } } : {}),
+            ...(deApp ? { datos: { ...s.datos, ...(s.tipo === 'orden_trabajo' ? { comprador: { ...s.datos.comprador, fotoId: '' } } : {}), _pdf_oficial: pdfOficial, _evidencia_url: datos.foto_evidencia_url, _respuestas: respuestas } } : {}),
             firmante_nombre: firmante_nombre ? String(firmante_nombre).slice(0, 120) : null,
             firma_ip: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(),
         }).eq('token', s.token);
@@ -3795,7 +3807,7 @@ app.post('/api/firmas/:token', async (req, res) => {
             const equipos = [['water_treatment', 'Sistema para toda la casa'], ['reverse_osmosis', 'Ósmosis inversa'], ['well_water', 'Sistema de pozo']]
                 .filter(([k]) => datos[k]).map(([, n]) => n).join(', ');
             firmaN8n({
-                evento: 'firmada', documento: FIRMA_TIPOS[s.tipo].titulo, pdf_url: pdfOficial, firmado_en: servFechaLegible(firmado_en),
+                evento: 'firmada', documento: FIRMA_TIPOS[s.tipo].titulo, pdf_url: pdfOficial, evidencia_url: datos.foto_evidencia_url, firmado_en: servFechaLegible(firmado_en),
                 firmante: _txt(firmante_nombre), conforme: datos.confirmacion_cliente === 'si' ? 'Sí' : 'No',
                 cliente: { nombre: s.cliente_nombre || _txt(datos.comprador), telefono: _txt(datos.telefono), direccion: _txt(datos.direccion) },
                 instalacion: { fecha: _txt(datos.fecha_instalacion), instalador: _txt(datos.instalador), equipos },
@@ -4650,14 +4662,14 @@ async function guardarColumnaIdPhoto(clienteId, url) {
   if (error) console.warn(`[ID] No se pudo escribir id_photo del cliente ${clienteId}:`, error.message);
 }
 
-async function uploadBase64ToSupabase(base64Data, pathPrefix) {
+async function uploadBase64ToSupabase(base64Data, pathPrefix, nombre = 'id') {
   if (!base64Data || !base64Data.startsWith('data:image')) return null;
   
   try {
     const base64 = base64Data.split(',')[1];
     const buffer = Buffer.from(base64, 'base64');
     const extension = base64Data.split(';')[0].split('/')[1];
-    const fileName = `${pathPrefix}/id_${Date.now()}_${Math.round(Math.random() * 1E9)}.${extension}`;
+    const fileName = `${pathPrefix}/${nombre}_${Date.now()}_${Math.round(Math.random() * 1E9)}.${extension}`;
     
     const { error: uploadError } = await supabase.storage
         .from('archivos_renew')
@@ -4676,6 +4688,51 @@ async function uploadBase64ToSupabase(base64Data, pathPrefix) {
   }
 }
 
+// ── FOTO DE EVIDENCIA (el cliente firmando) ──
+// Cada plantilla guarda la suya en adjuntos_oficina, junto al documento que respalda.
+const EVIDENCIAS = {
+    credito: { campo: 'evidencia_credito_url', titulo: 'Aplicación de Crédito' },
+    orden: { campo: 'evidencia_orden_url', titulo: 'Orden de Trabajo' },
+    confirmacion: { campo: 'evidencia_confirmacion_url', titulo: 'Confirmación de Instalación' },
+};
+const fotoEvidenciaValida = (f) => typeof f === 'string' && f.length <= 8e6 && /^data:image\/(jpeg|png|webp);base64,/.test(f);
+const subirEvidencia = async (foto, tipo) => (fotoEvidenciaValida(foto) ? uploadBase64ToSupabase(foto, 'evidencias', `evidencia_${tipo}`) : null);
+
+// Saca la foto de los datos (no debe viajar al PDF ni a n8n) y devuelve { url, estado }.
+// Solo el propio servidor puede mandar el enlace de una foto ya subida (firma por WhatsApp).
+async function tomarEvidencia(req, datos, tipo) {
+    const foto = datos.foto_evidencia, enlace = datos.foto_evidencia_url;
+    delete datos.foto_evidencia;
+    delete datos.foto_evidencia_url;
+    if (datos._borrador) return { url: null, estado: 'sin-foto' };
+    const url = (enlace && req.headers['x-interno'] === CLAVE_INTERNA) ? enlace : await subirEvidencia(foto, tipo);
+    if (foto && !url) console.error(`[EVIDENCIA] Llegó la foto (${tipo}) pero no se pudo guardar.`);
+    return { url, estado: url ? 'ok' : (foto ? 'error' : 'sin-foto') };
+}
+
+// Fotos que acompañan al PDF en el WhatsApp del cliente (flujo n8n/fotos-cliente.json)
+const FOTOS_CLIENTE_N8N = process.env.FOTOS_CLIENTE_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/fotos-cliente';
+async function enviarFotosCliente({ nombre, telefono, tipo, idFoto, coIdFoto, evidencia }) {
+    const whatsapp = _whatsappNumero(telefono), titulo = EVIDENCIAS[tipo].titulo;
+    const abs = (u) => (u.startsWith('/') ? PUBLIC_BASE_URL + u : u);
+    const fotos = [
+        idFoto && { url: abs(idFoto), titulo: 'Foto de tu identificación' },
+        coIdFoto && { url: abs(coIdFoto), titulo: 'Foto de identificación del co-aplicante' },
+        evidencia && { url: abs(evidencia), titulo: `Foto de evidencia de tu firma - ${titulo}` },
+    ].filter(Boolean);
+    if (!fotos.length || whatsapp.length < 11) return false;
+    return firmaN8n({ evento: 'fotos_cliente', documento: titulo, cliente: { nombre: _txt(nombre), whatsapp }, fotos }, FOTOS_CLIENTE_N8N);
+}
+// ID ya guardado en la ficha: solo si se le va a escribir al mismo teléfono que tiene registrado ese cliente
+async function idGuardadoDe(clienteId, telefono) {
+    if (!clienteId) return null;
+    const { data: c } = await supabase.from('clientes_maestro').select('*').eq('id', clienteId).maybeSingle();
+    const tel = _whatsappNumero(telefono);
+    if (!c || tel.length < 11 || _whatsappNumero(c.telefono) !== tel) return null;
+    const adj = c.adjuntos_oficina && !Array.isArray(c.adjuntos_oficina) ? c.adjuntos_oficina : {};
+    return [adj.id_photo_url, c.adjunto_id_url, c.id_photo].find(u => /^(https?:\/\/|\/api\/|\/uploads\/)/.test(_txt(u))) || null;
+}
+
 // ── APLICACIÓN DE CRÉDITO PDF ENDPOINT ──
 app.post('/api/generar-pdf', async (req, res) => {
   const rawData = req.body.datos || req.body;
@@ -4687,6 +4744,8 @@ app.post('/api/generar-pdf', async (req, res) => {
         console.error('[PDF ERROR] Molde no encontrado en:', moldePath);
         return res.status(404).json({ error: 'No se encontró el molde de crédito' });
     }
+
+    const evidencia = await tomarEvidencia(req, rawData, 'credito');
 
     // ── MAPEO EXACTO SEGÚN REQUERIMIENTO DEL USUARIO ──
     const a = rawData.aplicante || {};
@@ -4880,6 +4939,7 @@ app.post('/api/generar-pdf', async (req, res) => {
                         cambiosCli.adjunto_id_url = idPhotoUrl;
                     }
                     if (coIdPhotoUrl) adjuntos.co_applicant_id_url = coIdPhotoUrl;
+                    if (evidencia.url) adjuntos.evidencia_credito_url = evidencia.url;
                     if (rawData.aplicante?.licencia) cambiosCli.licencia = rawData.aplicante.licencia;
                     cambiosCli.adjuntos_oficina = adjuntos;
 
@@ -4924,6 +4984,7 @@ app.post('/api/generar-pdf', async (req, res) => {
         },
         id_photo_url: idPhotoUrl,
         co_id_photo_url: coIdPhotoUrl,
+        evidencia_url: evidencia.url,
         // fotoId: en vez de la imagen completa (pesa varios MB) va el enlace de la foto, o vacío si no se subió
         datos: {
           ...rawData,
@@ -4932,11 +4993,15 @@ app.post('/api/generar-pdf', async (req, res) => {
         } 
       })
     }).catch(err => console.error("Error al disparar webhook crédito:", err));
+    enviarFotosCliente({ tipo: 'credito', nombre: a.nombreCompleto, telefono: a.telefono, idFoto: idPhotoUrl, coIdFoto: coIdPhotoUrl, evidencia: evidencia.url })
+      .catch(err => console.error('[EVIDENCIA] Fotos al cliente:', err.message));
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'attachment; filename="aplicacion_credito.pdf"');
     res.setHeader('X-Foto-Id', fotoIdEstado);
-    res.setHeader('Access-Control-Expose-Headers', 'X-Document-Url, X-Foto-Id');
+    res.setHeader('X-Evidencia', evidencia.estado);
+    if (evidencia.url) res.setHeader('X-Evidencia-Url', evidencia.url);
+    res.setHeader('Access-Control-Expose-Headers', 'X-Document-Url, X-Foto-Id, X-Evidencia, X-Evidencia-Url');
     if (finalUrl) {
       res.setHeader('X-Document-Url', finalUrl);
     }
@@ -4960,6 +5025,8 @@ app.post('/api/generar-orden', async (req, res) => {
             return res.status(404).json({ error: 'No se encontró el molde de la orden de trabajo' });
         }
 
+        const evidencia = await tomarEvidencia(req, rawData, 'orden');
+        let clienteDeLaOrden = rawData.clienteId || null;
         const datos = buildWorkOrderPdfData(rawData, rawData.nombre_dealer || '');
         datos.proyectoId = rawData.proyectoId;
 
@@ -4999,7 +5066,7 @@ app.post('/api/generar-orden', async (req, res) => {
             const proyId = rawData.proyectoId;
             // Firma por enlace: el servidor ya comprobó a qué cliente pertenece, aunque no tenga proyecto
             const porEnlace = req.headers['x-interno'] === CLAVE_INTERNA && rawData._origen === 'app';
-            if (porEnlace && !proyId && !esBorrador) await guardarOrdenEnCliente(rawData.clienteId, rawData, finalUrl, idDelCliente);
+            if (porEnlace && !proyId && !esBorrador) await guardarOrdenEnCliente(rawData.clienteId, rawData, finalUrl, idDelCliente, evidencia.url);
             // Orden hecha en persona: un enlace anterior sin firmar ya no debe reemplazarla
             if (proyId && !esBorrador && !porEnlace) await anularEnlacesFirma(proyId, 'orden_trabajo');
             if (proyId && !esBorrador) {
@@ -5047,6 +5114,8 @@ app.post('/api/generar-orden', async (req, res) => {
                         }
                         
                         if (idDelCliente) adjuntos.id_photo_url = idDelCliente;
+                        if (evidencia.url) adjuntos.evidencia_orden_url = evidencia.url;
+                        clienteDeLaOrden = cliId;
                         adjuntos.orden_trabajo_url = finalUrl;
                         adjuntos.ultima_orden_fecha = new Date().toISOString();
                         // Datos (sin firmas ni fotos) para la Orden de Instalación del técnico
@@ -5104,14 +5173,21 @@ app.post('/api/generar-orden', async (req, res) => {
               tipo_documento: 'orden_trabajo'
             },
             id_photo_url: idPhotoUrl,
+            evidencia_url: evidencia.url,
             datos: { ...rawData, comprador: { ...rawData.comprador, fotoId: idPhotoUrl || "" } } 
           })
         }).catch(err => console.error("Error al disparar webhook:", err));
+        if (!esBorrador) (async () => enviarFotosCliente({
+            tipo: 'orden', nombre: rawData.comprador?.nombre, telefono: rawData.comprador?.telefono, evidencia: evidencia.url,
+            idFoto: idDelCliente || await idGuardadoDe(clienteDeLaOrden, rawData.comprador?.telefono),
+        }))().catch(err => console.error('[EVIDENCIA] Fotos al cliente:', err.message));
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', 'attachment; filename="orden_trabajo.pdf"');
         res.setHeader('X-Foto-Id', fotoIdEstado);
-        res.setHeader('Access-Control-Expose-Headers', 'X-Document-Url, X-Foto-Id');
+        res.setHeader('X-Evidencia', evidencia.estado);
+        if (evidencia.url) res.setHeader('X-Evidencia-Url', evidencia.url);
+        res.setHeader('Access-Control-Expose-Headers', 'X-Document-Url, X-Foto-Id, X-Evidencia, X-Evidencia-Url');
         if (finalUrl) {
           res.setHeader('X-Document-Url', finalUrl);
         }
@@ -5207,7 +5283,8 @@ const handlerFormularioExterno = async (req, res) => {
             }
         }
 
-        const tipo = (payload.tipo_formulario || payload.evento || '').toLowerCase();
+        // El enlace independiente marca la orden de trabajo en "_tipo"
+        const tipo = String(payload.tipo_formulario || payload.evento || payload._tipo || '').toLowerCase();
         const isCredit = tipo.includes('credito') || tipo.includes('credit');
         const isWorkOrder = tipo.includes('orden') || tipo.includes('trabajo') || tipo.includes('workorder');
 
@@ -5293,6 +5370,9 @@ const handlerFormularioExterno = async (req, res) => {
         if (coApp.fotoId && typeof coApp.fotoId === 'string' && coApp.fotoId.startsWith('data:image')) {
             coIdPhotoUrl = await uploadBase64ToSupabase(coApp.fotoId, 'creditos_ids');
         }
+
+        // La foto llega completa solo desde el enlace independiente; lo generado por la plataforma ya la guardó
+        const evidenciaUrl = await subirEvidencia(payload.foto_evidencia, isWorkOrder ? 'orden' : 'credito');
 
         // 4. Obtener o Generar el PDF
         let pdfUrl = payload.pdf_url || payload.orden_url || payload.document_url || null;
@@ -5419,6 +5499,7 @@ const handlerFormularioExterno = async (req, res) => {
         if (coIdPhotoUrl) {
             adjuntos.co_applicant_id_url = coIdPhotoUrl;
         }
+        if (evidenciaUrl) adjuntos[EVIDENCIAS[isWorkOrder ? 'orden' : 'credito'].campo] = evidenciaUrl;
 
         const resolvedDept = procedencia.toLowerCase().includes('home') ? 'Renew Home' : 'Renew Water';
         const nowIso = new Date().toISOString();
@@ -5615,6 +5696,11 @@ const handlerFormularioExterno = async (req, res) => {
 
         console.log(`[WEBHOOK-SYNC] Sincronización exitosa | Cliente: ${clienteId} | Proyecto: ${proyectoId}`);
 
+        if (evidenciaUrl) (async () => enviarFotosCliente({
+            tipo: isWorkOrder ? 'orden' : 'credito', nombre: nombreCliente, telefono, coIdFoto: coIdPhotoUrl, evidencia: evidenciaUrl,
+            idFoto: idPhotoUrl || await idGuardadoDe(clienteId, telefono),
+        }))().catch(e => console.error('[EVIDENCIA] Fotos al cliente:', e.message));
+
         return res.status(200).json({
             success: true,
             cliente_id: clienteId,
@@ -5625,6 +5711,7 @@ const handlerFormularioExterno = async (req, res) => {
             responsable_nombre: responsableNombre,
             pdf_url: pdfUrl,
             id_photo_url: idPhotoUrl,
+            evidencia_url: evidenciaUrl,
             tipo_formulario: isWorkOrder ? 'orden_trabajo' : 'aplicacion_credito',
             mensaje: 'Prospecto y Proyecto sincronizados exitosamente en Renew OS'
         });

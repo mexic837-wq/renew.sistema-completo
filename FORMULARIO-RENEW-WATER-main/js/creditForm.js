@@ -99,6 +99,9 @@ function collectCreditFormData(formEl) {
     data.firma_co_aplicante = ""; 
   }
 
+  // ── Foto de evidencia (el cliente firmando) ──
+  data.foto_evidencia = document.getElementById('ca_evidencia_preview')?.dataset.base64 || "";
+
   // ── Representante de Ventas ──
   data.nombre_dealer = _val('rep_name');
   data.negocio_procedencia = _radio(formEl, 'ca_business_section');
@@ -183,6 +186,8 @@ function resetCreditForm(formEl) {
     delete previewB.dataset.base64;
   }
   
+  limpiarEvidencia('ca_evidencia_preview');
+
   resetCreditClientSelection();
 }
 
@@ -231,6 +236,7 @@ async function handleCreditFormSubmit(e) {
     showToast('Falta la foto del ID del aplicante. Tómala o súbela antes de enviar.', 'error');
     return;
   }
+  if (faltaEvidencia('ca_evidencia_preview', ['firma-aplicante', 'firma-co-aplicante'])) return;
 
 
   // Validación de cliente seleccionado
@@ -293,6 +299,7 @@ async function handleCreditFormSubmit(e) {
               clienteId: payload.clienteId || clienteId || "", 
               fotoIdAplicante,
               fotoIdCoAplicante,
+              evidenciaUrl: response.headers.get('X-Evidencia-Url') || undefined,
               pdfBase64
             })
           });
@@ -305,6 +312,8 @@ async function handleCreditFormSubmit(e) {
         
         if (response.headers.get('X-Foto-Id') === 'error') {
           showToast('La aplicación se guardó, pero la foto del ID NO se pudo guardar. Súbela en la ficha del cliente.', 'error', 10000);
+        } else if (response.headers.get('X-Evidencia') === 'error') {
+          showToast('La aplicación se guardó, pero la foto de evidencia NO se pudo guardar. Guárdala y avisa a administración.', 'error', 10000);
         } else {
           showToast('¡Aplicación de Crédito enviada y generada exitosamente!', 'success');
         }
@@ -317,7 +326,8 @@ async function handleCreditFormSubmit(e) {
           proyectoId: isNewClient ? null : proyectoId,
           clienteId: isNewClient ? null : clienteId,
           isNewClient: isNewClient,
-          formData: payload,
+          formData: { ...payload, foto_evidencia: undefined },
+          evidenciaUrl: response.headers.get('X-Evidencia-Url'),
           pdfUrl: pdfUrl
         }, '*');
       };

@@ -4,8 +4,9 @@
    ============================================================ */
 import { getCurrentUser, getDB } from '../api.js';
 import { showToast } from '../components/toast.js';
+import { comprimirFoto } from '../foto-evidencia.js?v=1';
 
-let sigCanvas, sigCtx, sigDrawing = false, sigConTrazo = false;
+let sigCanvas, sigCtx, sigDrawing = false, sigConTrazo = false, fotoEvidencia = '';
 
 // Fase "Extras de Instalación" del pipeline Water (ahora se llena dentro de esta plantilla)
 const CAMPO_EXTRAS_HUBO = 'campo_extras_hubo';
@@ -263,6 +264,26 @@ export function renderConfirmacionInstalacion(param = null) {
       </div>
     </div>
 
+    <!-- Foto de evidencia -->
+    <div class="ci-section ci-presencial" id="ci-evidencia">
+      <div class="ci-section-hdr">
+        <div class="ci-section-icon" style="background:rgba(236,72,153,.1);color:#ec4899;"><i class="fa-solid fa-camera"></i></div>
+        <div>
+          <div style="font-size:.95rem;font-weight:900;color:var(--text-primary);">Foto de evidencia <span style="color:#ef4444">*</span></div>
+          <div style="font-size:.72rem;color:var(--text-muted);font-weight:600;">Toma la foto mientras firma: se debe ver la cara del cliente</div>
+        </div>
+      </div>
+      <div class="ci-section-body">
+        <input type="file" id="ci-evi-cam" accept="image/*" capture="environment" hidden onchange="window.ciFotoEvidencia(this)">
+        <input type="file" id="ci-evi-file" accept="image/*" hidden onchange="window.ciFotoEvidencia(this)">
+        <div class="ci-radios">
+          <div class="ci-radio-btn" onclick="document.getElementById('ci-evi-cam').click()"><i class="fa-solid fa-camera"></i> Tomar foto</div>
+          <div class="ci-radio-btn" onclick="document.getElementById('ci-evi-file').click()"><i class="fa-solid fa-folder-open"></i> Subir archivo</div>
+        </div>
+        <img id="ci-evi-img" alt="Foto de evidencia" style="display:none;width:100%;max-width:420px;border-radius:14px;border:1px solid var(--border);margin:12px auto 0;">
+      </div>
+    </div>
+
   </div><!-- /ci-body paso 1 -->
 
   <!-- Paso 2: Extras de Instalación (solo el técnico, después de la firma) -->
@@ -325,6 +346,7 @@ export function renderConfirmacionInstalacion(param = null) {
   `;
 
   window._ci_paso = 1;
+  fotoEvidencia = '';
   window._ci_totalTocado = false;
   const recalcular = () => {
     if (window._ci_totalTocado) return;
@@ -505,6 +527,18 @@ function _initSig() {
 // Globals
 window.ciClearSig = () => { if (sigCtx && sigCanvas) sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height); sigConTrazo = false; };
 
+window.ciFotoEvidencia = async (input) => {
+  const archivo = input.files[0];
+  input.value = '';
+  if (!archivo) return;
+  try {
+    fotoEvidencia = await comprimirFoto(archivo);
+    const img = document.getElementById('ci-evi-img');
+    img.src = fotoEvidencia;
+    img.style.display = 'block';
+  } catch (e) { showToast(e.message, 'error'); }
+};
+
 // Firma aquí mismo (false) o por WhatsApp con enlace (true)
 window.ciModo = (enviar) => {
   window._ci_enviar = enviar;
@@ -563,6 +597,11 @@ window.ciSubmit = async () => {
       if (!window._ci_clienteId && !window._ci_proyectoId) { showToast('Elige al cliente de la lista para poder guardar su firma', 'error'); return; }
       if (!['water_treatment', 'reverse_osmosis', 'well_water'].some(_isChecked)) { showToast('Marca los equipos instalados', 'error'); return; }
     } else if (!sigConTrazo) { showToast('Falta la firma del cliente', 'error'); return; }
+    else if (!fotoEvidencia) {
+      showToast('Falta la foto de evidencia del cliente firmando', 'error');
+      document.getElementById('ci-evidencia').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     window.ciIrPaso(2);
     return;
   }
@@ -601,6 +640,7 @@ window.ciSubmit = async () => {
     reverse_osmosis:    _isChecked('reverse_osmosis'),
     well_water:         _isChecked('well_water'),
     firma_comprador:    firmaData,
+    foto_evidencia:     window._ci_enviar ? '' : fotoEvidencia,
     fecha_firma:        fecha,
     extras,
   };
@@ -615,7 +655,7 @@ window.ciSubmit = async () => {
       if (out.enviado) showToast('Enviada al WhatsApp del cliente. Te aparecerá aquí cuando firme.', 'success');
       else {
         // El enlace sí quedó creado: se le puede mandar a mano
-        const { mostrarEnlaceFirma } = await import('../firma-cliente.js?v=5');
+        const { mostrarEnlaceFirma } = await import('../firma-cliente.js?v=6');
         await mostrarEnlaceFirma(out.url);
       }
       const pid = window._ci_proyectoId;
@@ -644,6 +684,7 @@ window.ciSubmit = async () => {
     if (!resp.ok || !result.success) throw new Error(result.error || 'Error del servidor');
 
     showToast('¡Confirmación generada y guardada! <i class="fa-solid fa-check text-green-500"></i>', 'success');
+    if (result.evidencia === 'error') showToast('La confirmación se guardó, pero la foto de evidencia NO. Guárdala y avisa a administración.', 'error');
     if (result.url) {
       setTimeout(() => { window.open(result.url, '_blank'); }, 500);
     }
@@ -659,6 +700,7 @@ window.ciSubmit = async () => {
           if (cli) {
             if (!cli.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) cli.adjuntos_oficina = {};
             cli.adjuntos_oficina.confirmacion_instalacion_url = result.url;
+            if (result.evidencia_url) cli.adjuntos_oficina.evidencia_confirmacion_url = result.evidencia_url;
           }
           const faseCert = (db.Admin_Fases || []).find(f => f.pipeline_id === proy.pipeline_id && /certificado de instalaci/i.test(f.nombre || ''));
           const campoCert = faseCert && (db.Admin_Campos_Formulario || []).find(c => String(c.fase_id) === String(faseCert.id) && c.tipo === 'Archivo');

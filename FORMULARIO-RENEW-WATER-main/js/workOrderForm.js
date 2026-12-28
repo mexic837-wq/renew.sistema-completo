@@ -78,6 +78,9 @@ function collectWorkOrderData(formEl) {
   data.firmas.representante = (canvasRep && checkSignatureDrawn('wo-firma-rep')) 
     ? canvasRep.toDataURL('image/png') : "";
 
+  // Foto de evidencia (el cliente firmando)
+  data.foto_evidencia = document.getElementById('wo_evidencia_preview')?.dataset.base64 || "";
+
   // Metadatos internos
   data._tipo      = 'orden_trabajo';
   data._timestamp = new Date().toISOString();
@@ -160,6 +163,8 @@ function resetWorkOrderForm(formEl) {
     delete preview.dataset.base64;
   }
 
+  limpiarEvidencia('wo_evidencia_preview');
+
   // Re-establecer fecha de hoy
   const woDate = document.getElementById('wo_date');
   if (woDate) {
@@ -194,6 +199,8 @@ async function handleWorkOrderSubmit(e) {
     form.querySelector('.error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
+
+  if (faltaEvidencia('wo_evidencia_preview', ['wo-firma-comprador', 'wo-firma-comprador-2'])) return;
 
   // Estado de carga
   btn.classList.add('loading');
@@ -230,6 +237,8 @@ async function handleWorkOrderSubmit(e) {
 
       if (response.headers.get('X-Foto-Id') === 'error') {
         showToast('La orden se guardó, pero la foto del ID NO se pudo guardar. Súbela en la ficha del cliente.', 'error', 10000);
+      } else if (response.headers.get('X-Evidencia') === 'error') {
+        showToast('La orden se guardó, pero la foto de evidencia NO se pudo guardar. Guárdala y avisa a administración.', 'error', 10000);
       } else {
         showToast('¡Orden de Trabajo enviada y generada exitosamente! <i class="fa-solid fa-check text-green-500"></i>', 'success');
       }
@@ -243,7 +252,7 @@ async function handleWorkOrderSubmit(e) {
       const proyectoId = proyectoIdFromSelector || proyectoIdFromUrl;
       const clienteId = window._currentWOClienteId || null;
       if (proyectoId || clienteId) {
-        window.parent.postMessage({ type: 'WORK_ORDER_SUBMITTED', proyectoId, clienteId, formData: payload, pdfUrl: pdfUrl }, '*');
+        window.parent.postMessage({ type: 'WORK_ORDER_SUBMITTED', proyectoId, clienteId, formData: { ...payload, foto_evidencia: undefined }, evidenciaUrl: response.headers.get('X-Evidencia-Url'), pdfUrl: pdfUrl }, '*');
       }
     } else {
       let errorMsg = `HTTP ${response.status}`;
@@ -291,7 +300,7 @@ async function enviarOrdenAlCliente() {
     document.getElementById('wo-firma-rep')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
-  datos.firmas.comprador_1 = datos.firmas.comprador_2 = '';
+  datos.firmas.comprador_1 = datos.firmas.comprador_2 = datos.foto_evidencia = '';
 
   const texto = span.textContent;
   btn.classList.add('loading');

@@ -8143,6 +8143,9 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
       if (cli.adjuntos_oficina.orden_instalacion_url) combinedFiles.push({ url: cli.adjuntos_oficina.orden_instalacion_url, etiqueta: 'Orden de Instalación', id: 'sys-orden-inst' });
       if (cli.adjuntos_oficina.contrato_url) combinedFiles.push({ url: cli.adjuntos_oficina.contrato_url, etiqueta: 'Contrato Firmado', id: 'sys-contrato' });
       if (cli.adjuntos_oficina.app_url) combinedFiles.push({ url: cli.adjuntos_oficina.app_url, etiqueta: 'Hoja de Aplicación', id: 'sys-app' });
+      if (cli.adjuntos_oficina.evidencia_credito_url) combinedFiles.push({ url: cli.adjuntos_oficina.evidencia_credito_url, etiqueta: 'Foto de evidencia - Aplicación de Crédito', id: 'sys-evidencia-credito' });
+      if (cli.adjuntos_oficina.evidencia_orden_url) combinedFiles.push({ url: cli.adjuntos_oficina.evidencia_orden_url, etiqueta: 'Foto de evidencia - Orden de Trabajo', id: 'sys-evidencia-orden' });
+      if (cli.adjuntos_oficina.evidencia_confirmacion_url) combinedFiles.push({ url: cli.adjuntos_oficina.evidencia_confirmacion_url, etiqueta: 'Foto de evidencia - Confirmación de Instalación', id: 'sys-evidencia-confirmacion' });
       recibosDeFicha(cli.adjuntos_oficina).filter(u => !combinedFiles.some(f => f.url === u))
           .forEach((url, i) => combinedFiles.push({ url, etiqueta: 'Recibo de Pago', id: `sys-recibo-${i}`, recibo: true }));
   }
@@ -9762,6 +9765,9 @@ async function showClientDetail(id) {
                 if (adj.orden_trabajo_url) pFiles.push({ src: adj.orden_trabajo_url, label: 'Orden de Trabajo' });
                 if (pNameLower.includes('water') && adj.plantilla_pozo_url) pFiles.push({ src: adj.plantilla_pozo_url, label: 'Especificaciones de Pozo' });
                 if (pNameLower.includes('water') && adj.orden_instalacion_url) pFiles.push({ src: adj.orden_instalacion_url, label: 'Orden de Instalación' });
+                if (adj.evidencia_credito_url) pFiles.push({ src: adj.evidencia_credito_url, label: 'Foto de evidencia - Aplicación de Crédito' });
+                if (adj.evidencia_orden_url) pFiles.push({ src: adj.evidencia_orden_url, label: 'Foto de evidencia - Orden de Trabajo' });
+                if (pNameLower.includes('water') && adj.evidencia_confirmacion_url) pFiles.push({ src: adj.evidencia_confirmacion_url, label: 'Foto de evidencia - Confirmación de Instalación' });
                 recibosDeFicha(adj).forEach(src => pFiles.push({ src, label: 'Recibo de Pago' }));
 
                 const filesGrid = pFiles.length > 0 ? pFiles.map((f, i) => {
@@ -10448,6 +10454,7 @@ window.addEventListener('message', async (e) => {
             cli.adjuntos_oficina.app_url = pdfUrl;
             cli.adjuntos_oficina.ultima_credit_fecha = new Date().toISOString();
         }
+        if (e.data.evidenciaUrl) cli.adjuntos_oficina[isWorkOrder ? 'evidencia_orden_url' : 'evidencia_credito_url'] = e.data.evidenciaUrl;
 
         await updateClientMaestro(clientId, { adjuntos_oficina: cli.adjuntos_oficina });
         console.log(`[ADMIN] Client "${clientId}" updated with ${isWorkOrder ? 'Work Order' : 'Credit App'} PDF URL.`);

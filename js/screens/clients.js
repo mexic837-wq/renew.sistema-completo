@@ -1149,12 +1149,15 @@ function _showCallCenterLeadModal(client, allProys, db) {
 // Cada plantilla guarda su PDF en adjuntos_oficina o en el nivel superior del cliente.
 const DOCS_CLIENTE = [
   { keys: ['app_url', 'credit_app_url'], name: 'Aplicación de Crédito', icon: 'fa-credit-card', color: '#3b82f6' },
+  { keys: ['evidencia_credito_url'], name: 'Foto de evidencia - Aplicación de Crédito', icon: 'fa-camera', color: '#ec4899', image: true },
   { keys: ['adjunto_id_url', 'id_photo', 'id_photo_url'], name: 'Identificación (Aplicante)', icon: 'fa-id-card', color: '#8b5cf6', image: true },
   { keys: ['co_applicant_id_url'], name: 'Identificación (Co-aplicante)', icon: 'fa-id-card', color: '#8b5cf6', image: true },
   { keys: ['orden_trabajo_url'], name: 'Orden de Trabajo', icon: 'fa-wrench', color: '#14b8a6' },
+  { keys: ['evidencia_orden_url'], name: 'Foto de evidencia - Orden de Trabajo', icon: 'fa-camera', color: '#ec4899', image: true },
   { keys: ['contrato_water_url', 'contrato_solar_url', 'contrato_home_url', 'contrato_url'], name: 'Contrato', icon: 'fa-file-signature', color: '#f59e0b' },
   { keys: ['plantilla_pozo_url'], name: 'Especificaciones de Pozo', icon: 'fa-water', color: '#0ea5e9' },
   { keys: ['confirmacion_instalacion_url'], name: 'Confirmación de Instalación', icon: 'fa-check', color: '#22c55e' },
+  { keys: ['evidencia_confirmacion_url'], name: 'Foto de evidencia - Confirmación de Instalación', icon: 'fa-camera', color: '#ec4899', image: true },
   { keys: ['extras_instalacion_url'], name: 'Extras de Instalación', icon: 'fa-sack-dollar', color: '#f59e0b' },
   { keys: ['orden_instalacion_url'], name: 'Orden de Instalación', icon: 'fa-screwdriver-wrench', color: '#14b8a6' },
   { keys: ['recibo_url', 'recibo_vendedor_url', 'recibo_tecnico_url'], name: 'Recibo de Pago', icon: 'fa-receipt', color: '#64748b' },

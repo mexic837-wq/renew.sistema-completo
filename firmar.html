@@ -48,6 +48,9 @@
     .sig canvas { display: block; width: 100%; height: 190px; touch-action: none; cursor: crosshair; }
     .sig .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: .9rem; pointer-events: none; }
     .sig .clear { position: absolute; top: 8px; right: 8px; padding: 6px 12px; border: none; border-radius: 8px; background: rgba(239,68,68,.1); color: var(--danger); font: inherit; font-size: .75rem; font-weight: 800; cursor: pointer; }
+    .foto { width: 100%; padding: 14px; border: 2px dashed var(--border); border-radius: 16px; background: var(--surface-alt); color: var(--text); font: inherit; font-weight: 800; cursor: pointer; }
+    .foto-img { display: block; width: 100%; max-height: 340px; object-fit: contain; border-radius: 14px; margin-bottom: 10px; background: var(--surface-alt); }
+    .nota { margin: 0 0 10px; font-size: .85rem; line-height: 1.5; color: var(--text-2); }
     .check { display: flex; gap: 12px; align-items: flex-start; margin-top: 18px; font-size: .88rem; line-height: 1.5; color: var(--text-2); cursor: pointer; }
     .check input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary-dark); flex-shrink: 0; }
     .submit { width: 100%; margin-top: 20px; height: 54px; border: none; border-radius: 14px; background: linear-gradient(135deg, var(--primary), var(--accent)); color: #04342c; font: inherit; font-size: 1rem; font-weight: 800; cursor: pointer; box-shadow: 0 10px 24px rgba(0,191,163,.3); }
@@ -122,11 +125,16 @@
             <button type="button" class="clear" id="limpiar2">Limpiar</button>
           </div>
         </div>
+        <label class="label">Foto de evidencia (obligatoria)</label>
+        <p class="nota">Tómate una foto donde se vea tu cara. Confirma que eres tú quien firma.</p>
+        <img id="foto-img" class="foto-img hidden" alt="Tu foto">
+        <input type="file" id="foto" accept="image/*" capture="user" hidden>
+        <button type="button" class="foto" id="foto-btn">Tomar foto</button>
         <label class="check"><input type="checkbox" id="acepto"> <span>Leí el documento completo y estoy de acuerdo con su contenido.</span></label>
         <button type="submit" class="submit" id="enviar" disabled>Firmar documento</button>
         <p class="err" id="err"></p>
       </div>
-      <p class="foot">Este enlace es personal. Tu firma queda registrada con fecha y hora.</p>
+      <p class="foot">Este enlace es personal. Tu firma y tu foto quedan registradas con fecha y hora.</p>
     </form>
   </main>
 
@@ -138,7 +146,7 @@
         orden_trabajo: 'Al firmar, confirmas que los datos, los equipos y las condiciones de pago de esta Orden de Trabajo son correctos.',
         confirmacion_instalacion: 'Con fecha de hoy certifico que han sido instalados y entregados satisfactoriamente en nuestra propiedad los artículos indicados.<small>I hereby certify that the items described above have been satisfactorily delivered and installed today in the above property address.</small>'
       };
-      let tipo = '', confirmacion = '', firma1, firma2;
+      let tipo = '', confirmacion = '', firma1, firma2, foto = '';
 
       function mostrarEstado(ok, titulo, texto, pdf) {
         $('loading').classList.add('hidden');
@@ -175,7 +183,7 @@
       firma2 = lienzo($('canvas2'), $('hint2'), $('limpiar2'));
 
       function validar() {
-        const listo = firma1.trazos() > 3 && $('acepto').checked && $('nombre').value.trim().length >= 3 &&
+        const listo = firma1.trazos() > 3 && foto && $('acepto').checked && $('nombre').value.trim().length >= 3 &&
           (tipo !== 'confirmacion_instalacion' || (confirmacion && $('iniciales').value.trim()));
         $('enviar').disabled = !listo;
       }
@@ -186,6 +194,22 @@
         document.querySelectorAll('.yesno button').forEach(x => x.className = x === b ? 'on-' + confirmacion : '');
         validar();
       }));
+
+      $('foto-btn').addEventListener('click', () => $('foto').click());
+      $('foto').addEventListener('change', async e => {
+        const archivo = e.target.files[0];
+        e.target.value = '';
+        if (!archivo) return;
+        $('err').textContent = '';
+        $('foto-btn').textContent = 'Preparando foto…';
+        try {
+          foto = await (await import('/js/foto-evidencia.js?v=1')).comprimirFoto(archivo);
+          $('foto-img').src = foto;
+          $('foto-img').classList.remove('hidden');
+        } catch (er) { $('err').textContent = 'No se pudo leer la foto. Intenta con otra.'; }
+        $('foto-btn').textContent = foto ? 'Cambiar foto' : 'Tomar foto';
+        validar();
+      });
 
       // Firma sobre fondo blanco (el PDF la dibuja tal cual)
       function firmaPng({ canvas }) {
@@ -214,7 +238,7 @@
         try {
           const r = await fetch('/api/firmas/' + encodeURIComponent(token), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ firma: firmaPng(firma1), firma_2: firma2.trazos() > 3 ? firmaPng(firma2) : undefined, firmante_nombre: $('nombre').value.trim(), confirmacion_cliente: confirmacion || undefined, iniciales: $('iniciales').value.trim() || undefined })
+            body: JSON.stringify({ foto_evidencia: foto, firma: firmaPng(firma1), firma_2: firma2.trazos() > 3 ? firmaPng(firma2) : undefined, firmante_nombre: $('nombre').value.trim(), confirmacion_cliente: confirmacion || undefined, iniciales: $('iniciales').value.trim() || undefined })
           });
           const j = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(j.error || 'No se pudo firmar');

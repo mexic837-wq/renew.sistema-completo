@@ -7,7 +7,7 @@
   <meta name="description" content="Portal digital de contratos y formularios para el equipo de ventas de Renew Water." />
 
   <!-- ── Stylesheet único ── -->
-  <link rel="stylesheet" href="./css/styles.css?v=4" />
+  <link rel="stylesheet" href="./css/styles.css?v=5" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <script src="/js/formularios-tema.js?v=1"></script>
   <link rel="stylesheet" href="/css/formularios.css?v=1" />
@@ -540,6 +540,19 @@
             </div>
             <button type="button" id="btn-limpiar-firma-co-aplicante" class="btn-secondary" style="margin-top: 10px; padding: 6px 12px; border-radius: 4px; border: 1px solid #ccc; background: #f0f0f0; cursor: pointer;">Limpiar Firma Co-Aplicante</button>
           </div>
+
+          <!-- Foto de evidencia -->
+          <div class="field-group evidencia-foto">
+            <h3 style="margin-bottom: 0.5rem; font-size: 1.1rem; color: #333;">Foto de evidencia <span class="required">*</span></h3>
+            <p class="evidencia-nota">Toma la foto mientras firma: se debe ver la cara del aplicante.</p>
+            <input type="file" id="ca_evidencia_cam" accept="image/*" capture="environment" style="display: none;" onchange="handleFileSelect(this, 'ca_evidencia_preview')" />
+            <input type="file" id="ca_evidencia_file" accept="image/*" style="display: none;" onchange="handleFileSelect(this, 'ca_evidencia_preview')" />
+            <div style="display: flex; gap: 10px;">
+              <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('ca_evidencia_cam').click()"><i class="fa-solid fa-camera"></i> Tomar Foto</button>
+              <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('ca_evidencia_file').click()"><i class="fa-solid fa-folder-open"></i> Subir Archivo</button>
+            </div>
+            <div id="ca_evidencia_preview" class="file-preview"></div>
+          </div>
         </div>
       </div>
 
@@ -874,6 +887,19 @@
             <button type="button" id="btn-limpiar-wo-firma-comprador-2" class="btn-secondary" style="margin-top: 10px; padding: 6px 12px; border-radius: 4px; border: 1px solid #ccc; background: #f0f0f0; cursor: pointer;">Limpiar Firma</button>
           </div>
 
+          <!-- Foto de evidencia -->
+          <div class="wo-firma-cliente field-group evidencia-foto">
+            <h3 style="margin-bottom: 0.5rem; font-size: 1.1rem; color: #333;">Foto de evidencia <span class="required">*</span></h3>
+            <p class="evidencia-nota">Toma la foto mientras firma: se debe ver la cara del comprador.</p>
+            <input type="file" id="wo_evidencia_cam" accept="image/*" capture="environment" style="display: none;" onchange="handleFileSelect(this, 'wo_evidencia_preview')" />
+            <input type="file" id="wo_evidencia_file" accept="image/*" style="display: none;" onchange="handleFileSelect(this, 'wo_evidencia_preview')" />
+            <div style="display: flex; gap: 10px;">
+              <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('wo_evidencia_cam').click()"><i class="fa-solid fa-camera"></i> Tomar Foto</button>
+              <button type="button" class="btn-secondary" style="flex: 1;" onclick="document.getElementById('wo_evidencia_file').click()"><i class="fa-solid fa-folder-open"></i> Subir Archivo</button>
+            </div>
+            <div id="wo_evidencia_preview" class="file-preview"></div>
+          </div>
+
           <!-- Firma Representante -->
           <div>
             <h3 style="margin-bottom: 0.5rem; font-size: 1.1rem; color: #333;">Firma del Representante (Dealer) <span class="required">*</span></h3>
@@ -919,9 +945,9 @@
 <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyC5aRGBdGb1n-WgW5OEXpKANMUAly4oHF8&libraries=places" defer></script>
 <script src="/js/places-autocomplete.js?v=1" defer></script>
 <script src="./js/direccionMapa.js?v=2" defer></script>
-<script src="./js/creditForm.js?v=5" defer></script>
-<script src="./js/workOrderForm.js?v=5" defer></script>
-<script src="./js/app.js?v=3" defer></script>
+<script src="./js/creditForm.js?v=6" defer></script>
+<script src="./js/workOrderForm.js?v=6" defer></script>
+<script src="./js/app.js?v=4" defer></script>
 
 </body>
 </html>
