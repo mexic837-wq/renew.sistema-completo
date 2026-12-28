@@ -3507,6 +3507,7 @@ app.post('/api/firmas-cliente/orden', requiereSesion(), async (req, res) => {
         };
         const { error } = await supabase.from('solicitudes_firma').insert(s);
         if (error) throw new Error(error.message);
+        if (proyecto) await marcarEsperandoFirma(proyecto.id).catch(e => console.error('[FIRMA] Fase en espera:', e.message));
         res.json({ success: true, proyectoId: s.proyecto_id, url: firmaUrl(s.token), enviado: await firmaEnviarCliente(s) });
     } catch (err) {
         console.error('[/api/firmas-cliente/orden] Error:', err);
@@ -3527,6 +3528,28 @@ async function guardarOrdenEnCliente(clienteId, datos, url, idFoto) {
     });
     const { error } = await supabase.from('clientes_maestro').update({ adjuntos_oficina: adj, ...(idFoto && { adjunto_id_url: idFoto }) }).eq('id', clienteId);
     if (error) console.error('[FIRMA] No se pudo guardar la orden en el cliente:', error.message);
+}
+
+// Mientras el cliente no firma, la fase "Orden de Trabajo" queda como ESPERANDO_FIRMA: deja avanzar, pero sigue pendiente.
+// Si ya hay una orden guardada no se toca. Devuelve la respuesta para que la pantalla la muestre.
+async function marcarEsperandoFirma(proyectoId) {
+    const { data: proy } = await supabase.from('proyectos_dinamicos').select('id, pipeline_id').eq('id', proyectoId).maybeSingle();
+    if (!proy) return [];
+    const { data: fases } = await supabase.from('admin_fases').select('id').eq('pipeline_id', proy.pipeline_id);
+    const { data: campos } = await supabase.from('admin_campos_formulario').select('id, fase_id, tipo').in('fase_id', (fases || []).map(f => f.id));
+    const campo = (campos || []).find(c => c.tipo === 'Orden de Trabajo');
+    if (!campo) return [];
+    const { data: previas, error } = await supabase.from('respuestas_dinamicas').select('id, valor').eq('proyecto_id', proy.id).eq('campo_id', campo.id);
+    if (error) throw new Error(error.message);
+    const previa = previas?.[0], valor = 'ESPERANDO_FIRMA';
+    if (/^(https?:|\/api\/)/.test(_txt(previa?.valor))) return [];
+    const fila = { id: previa?.id || `resp_resp_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`, proyecto_id: proy.id, campo_id: campo.id, valor };
+    if (previa?.valor === valor) return [fila];
+    const { error: e2 } = previa
+        ? await supabase.from('respuestas_dinamicas').update({ valor }).eq('id', previa.id).eq('valor', previa.valor)
+        : await supabase.from('respuestas_dinamicas').insert(fila);
+    if (e2) throw new Error(e2.message);
+    return [fila];
 }
 
 // Pone la orden firmada en la fase "Orden de Trabajo". No avanza la fase: eso lo hace el equipo.
@@ -3611,6 +3634,8 @@ app.get('/api/firmas-cliente/proyecto/:id', requiereSesion(), async (req, res) =
         if (!s || s.datos?._origen !== 'app') return res.json({ solicitud: null, ya_firmada, puede_enviar });
         const vencida = s.estado === 'pendiente' && s.expira_en && new Date(s.expira_en) < new Date();
         const firmado = s.estado === 'firmado';
+        const enEspera = esOrden && s.estado === 'pendiente'
+            ? await marcarEsperandoFirma(req.params.id).catch(e => { console.error('[FIRMA] Fase en espera:', e.message); return []; }) : [];
         let adjuntos;
         if (esOrden && firmado) {
             const { data: cli } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', s.cliente_id).maybeSingle();
@@ -3620,7 +3645,7 @@ app.get('/api/firmas-cliente/proyecto/:id', requiereSesion(), async (req, res) =
         res.json({ ya_firmada, puede_enviar, solicitud: {
             token: s.token, estado: vencida ? 'vencida' : s.estado, enviado_en: s.created_at, firmado_en: s.firmado_en,
             telefono: firmaTelefono(s), adjuntos, url: firmaUrl(s.token), pdf_url: firmado ? (s.datos._pdf_oficial || s.pdf_url) : null,
-            respuestas: firmado ? (s.datos._respuestas || []) : [],
+            respuestas: firmado ? (s.datos._respuestas || []) : enEspera,
         } });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -3927,7 +3952,11 @@ app.post('/api/generar-orden-instalacion', requiereSesion(), async (req, res) =>
         }
 
         const adj = (cli.adjuntos_oficina && typeof cli.adjuntos_oficina === 'object' && !Array.isArray(cli.adjuntos_oficina)) ? cli.adjuntos_oficina : {};
-        const ot = adj.orden_trabajo_datos || null;
+        let ot = adj.orden_trabajo_datos || null;
+        if (!ot) { // la orden se envió y el cliente aún no la firma: el técnico necesita igual los equipos
+            const { data: sol } = await supabase.from('solicitudes_firma').select('datos').eq('proyecto_id', proy.id).eq('tipo', 'orden_trabajo').order('created_at', { ascending: false }).limit(1);
+            ot = sol?.[0]?.datos || null;
+        }
         const pozoDatos = adj.pozo_datos || null;
         const eq = _equipoDesdeOrden(ot);
         // Sin datos de la orden: si hay plantilla de pozo se asume equipo de pozo

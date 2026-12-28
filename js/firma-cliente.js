@@ -31,6 +31,17 @@ export async function pintarEstadoFirma(proyectoId, caja, tipo = 'confirmacion_i
   } catch (e) { return; }
   if (!s || !caja.isConnected) return;
 
+  if (tipo === 'orden_trabajo' && s.estado !== 'firmado') {
+    // Enviada y sin firmar: la fase pasa a "Esperando firma" y deja avanzar
+    const db = getDB() || {}, n = (s.respuestas || [])[0];
+    db.Respuestas_Dinamicas = db.Respuestas_Dinamicas || [];
+    const l = n && db.Respuestas_Dinamicas.find((x) => String(x.proyecto_id) === String(proyectoId) && String(x.campo_id) === String(n.campo_id));
+    if (n && (!l || !l.valor || /^(no|si|si_sin_doc|no (subido|provisto))$/i.test(l.valor))) {
+      if (l) l.valor = n.valor; else db.Respuestas_Dinamicas.push({ ...n });
+      window.appNavigate('detail', proyectoId);
+      return;
+    }
+  }
   if (s.estado === 'firmado') {
     // Lo guardó el servidor: se refleja aquí sin tener que recargar la página
     const db = getDB() || {};
@@ -39,7 +50,7 @@ export async function pintarEstadoFirma(proyectoId, caja, tipo = 'confirmacion_i
     (s.respuestas || []).forEach((n) => {
       const l = db.Respuestas_Dinamicas.find((x) => String(x.proyecto_id) === String(proyectoId) && String(x.campo_id) === String(n.campo_id));
       if (!l) { db.Respuestas_Dinamicas.push({ ...n }); cambio = true; }
-      else if (!l.valor || /^(no|si|si_sin_doc|no (subido|provisto))$/i.test(l.valor)) { l.valor = n.valor; cambio = true; }
+      else if (!l.valor || /^(no|si|si_sin_doc|esperando_firma|no (subido|provisto))$/i.test(l.valor)) { l.valor = n.valor; cambio = true; }
     });
     const proy = (db.Proyectos_Dinamicos || []).find((p) => String(p.id) === String(proyectoId));
     const cli = proy && (db.Clientes_Maestro || []).find((c) => String(c.id) === String(proy.cliente_id));
@@ -56,7 +67,7 @@ export async function pintarEstadoFirma(proyectoId, caja, tipo = 'confirmacion_i
       if (!cli.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) cli.adjuntos_oficina = {};
       if (!cli.adjuntos_oficina.confirmacion_instalacion_url) { cli.adjuntos_oficina.confirmacion_instalacion_url = s.pdf_url; cambio = true; }
     }
-    if (cambio) { window.appNavigate('detail', proyectoId); return; }
+    if (cambio) { document.getElementById('fase-preview-drawer')?.remove(); window.appNavigate('detail', proyectoId); return; }
   }
 
   const INFO = {
@@ -66,6 +77,7 @@ export async function pintarEstadoFirma(proyectoId, caja, tipo = 'confirmacion_i
     firmado: ['#22c55e', 'fa-circle-check', 'Firmada por el cliente', fecha(s.firmado_en)],
   }[s.estado];
   if (!INFO) return;
+  if (tipo === 'orden_trabajo' && s.estado === 'pendiente') INFO[3] += '. Puedes avanzar de fase: la orden se guarda sola cuando firme.';
   const btn = 'border:1px solid var(--border);background:var(--surface);color:var(--text-primary);border-radius:10px;padding:8px 12px;font-size:.78rem;font-weight:700;cursor:pointer;';
   caja.innerHTML = `
     <div style="border:1px solid ${INFO[0]}55;background:${INFO[0]}12;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;">

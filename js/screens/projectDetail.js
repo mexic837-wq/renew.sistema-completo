@@ -527,6 +527,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
           const isActive = !isCompleted && i === curFidx;
           const isClickable = isDone || isActive;
           
+          let esperaFirma = false; // orden de trabajo enviada al cliente y sin firmar
           let btnText = isDone ? 'Completado (Ver)' : 'Ver';
           if (isClickable) {
               const rawPhaseCampos = (db.Admin_Campos_Formulario || []).filter(c => c.fase_id === f.id);
@@ -607,7 +608,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
                       const hasOrderDoc = (val && (val.startsWith('http') || val.startsWith('/api/')) && !val.toLowerCase().includes('pozo')) || cliMeta.orden_trabajo_url || dbClient?.orden_trabajo_url || deal.orden_trabajo_url;
                       const okWo = !!(hasOrderDoc && val !== 'NO' && val !== 'no');
                       if (okWo) numRequiredFilled++;
-                      filledFlags.push({ label: c.etiqueta, ok: okWo });
+                      const espera = !okWo && val === 'ESPERANDO_FIRMA';
+                      if (espera) esperaFirma = true;
+                      filledFlags.push({ label: c.etiqueta, ok: okWo, espera });
                   } else {
                       const okVal = !!(val && val !== 'No subido' && val !== 'No provisto');
                       if (okVal) numRequiredFilled++;
@@ -638,7 +641,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
 
           const esFaseTec = f === pdFaseTec;
           const isPend = esFaseTec ? isClickable && !pdTecnico : btnText === 'Pending';
-          const etiquetaPaso = isPend ? 'Pendiente' : esFaseTec ? pdEsc(pdTecnico) : isActive ? 'Actual' : 'Ver';
+          const etiquetaPaso = isPend ? (esperaFirma ? 'Esperando firma' : 'Pendiente') : esFaseTec ? pdEsc(pdTecnico) : isActive ? 'Actual' : 'Ver';
           return `
           <div class="progress-step pd-step ${isDone ? 'done' : isActive ? 'active' : ''} ${isPend ? 'pending' : ''} ${isClickable ? 'clickable' : ''}"
                data-fase-id="${f.id}" data-fase-nombre="${f.nombre}" data-fase-idx="${i}"
@@ -1805,6 +1808,8 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
             selectedChoice = 'NO';
         } else if (val === 'SI' || val === 'si') {
             selectedChoice = 'SI';
+        } else if (val === 'ESPERANDO_FIRMA') {
+            selectedChoice = 'ESPERANDO_FIRMA';
         }
 
         html = `
@@ -1842,10 +1847,11 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
                      if (detectedBox) detectedBox.style.display = 'none';
                      if (missingBox) missingBox.style.display = 'none';
                      if (noBox) noBox.style.display = 'none';
-                     if (hiddenInp) hiddenInp.value = '';
+                     if (hiddenInp) hiddenInp.value = selVal;
                  }
              ">
                  <option value="" disabled ${!selectedChoice ? 'selected' : ''}>Elegir...</option>
+                 ${selectedChoice === 'ESPERANDO_FIRMA' ? '<option value="ESPERANDO_FIRMA" selected>Esperando la firma del cliente</option>' : ''}
                  <option value="SI" ${selectedChoice === 'SI' ? 'selected' : ''}>SI</option>
                  <option value="NO" ${selectedChoice === 'NO' ? 'selected' : ''}>NO</option>
              </select>
@@ -1909,7 +1915,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
              </p>
            </div>
 
-           <input type="hidden" id="df_${c.id}" value="${hasRealOrder ? ordenTrabajoUrl : (selectedChoice === 'NO' ? 'NO' : '')}" />
+           <input type="hidden" id="df_${c.id}" value="${hasRealOrder ? ordenTrabajoUrl : (['NO', 'ESPERANDO_FIRMA'].includes(selectedChoice) ? selectedChoice : '')}" />
          </div>
         `;
     } else if (c.tipo === 'Contrato') {
@@ -2308,7 +2314,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
   }
 
   const pdChk = Array.isArray(_pdChecklistActual) ? _pdChecklistActual : [];
-  const pdFaltan = pdChk.filter(x => !x.ok).length;
+  const pdFaltan = pdChk.filter(x => !x.ok && !x.espera).length;
   const pdEscA = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   container.innerHTML = `
     <div class="form-card pd-next slide-in-bottom ${isLocked ? 'is-locked' : ''}" style="position:relative;">
@@ -2320,7 +2326,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
       ` : ''}
       
       <h3 class="pd-next-title">${isLocked ? 'Fase en proceso' : actFase.nombre}</h3>
-      ${(!isLocked && pdFaltan) ? `<div class="pd-falta"><i class="fa-solid fa-circle-exclamation"></i> <span>Falta: ${pdChk.filter(x => !x.ok).map(x => pdEscA(x.label)).join(', ')}</span></div>` : ''}
+      ${(!isLocked && pdFaltan) ? `<div class="pd-falta"><i class="fa-solid fa-circle-exclamation"></i> <span>Falta: ${pdChk.filter(x => !x.ok && !x.espera).map(x => pdEscA(x.label)).join(', ')}</span></div>` : ''}
       <p class="pd-next-desc" id="phase-status-desc"${isLocked ? '' : ' style="display:none"'}>
         ${isLocked ? `Esta etapa debe ser completada por <strong>${deal.rol_fase}</strong>. Puedes ver los avances aquí.` : ''}
       </p>
@@ -2373,7 +2379,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
   `;
 
   const cajaFirma = document.getElementById('pd-firma-estado');
-  if (cajaFirma) import('../firma-cliente.js?v=4').then(m => m.pintarEstadoFirma(deal.id, cajaFirma, cajaFirma.dataset.tipo)).catch(e => console.warn('[FIRMA]', e));
+  if (cajaFirma) import('../firma-cliente.js?v=5').then(m => m.pintarEstadoFirma(deal.id, cajaFirma, cajaFirma.dataset.tipo)).catch(e => console.warn('[FIRMA]', e));
 
   if (!isLocked) {
     const user = getCurrentUser();
@@ -2442,7 +2448,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
           resp[c.id] = val || "";
         }
         // La orden pudo generarse después de pintar el formulario: guardar su PDF, no "SI_SIN_DOC"
-        if (woField && ['SI', 'SI_SIN_DOC'].includes(resp[woField.id])) {
+        if (woField && ['SI', 'SI_SIN_DOC', 'ESPERANDO_FIRMA'].includes(resp[woField.id])) {
           const cliWo = (getDB().Clientes_Maestro || []).find(cl => String(cl.id) === String(deal.cliente_id));
           const woUrl = cliWo?.adjuntos_oficina?.orden_trabajo_url || cliWo?.orden_trabajo_url || deal.orden_trabajo_url;
           if (woUrl) resp[woField.id] = woUrl;
@@ -2981,8 +2987,9 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
             const cli = (db.Clientes_Maestro || []).find(c => String(c.id) === String(deal.cliente_id));
             const woUrl = cli?.adjuntos_oficina?.orden_trabajo_url || cli?.orden_trabajo_url || deal.orden_trabajo_url;
             if (val === 'NO' || val === 'no') return `<span style="font-size:0.9rem;font-weight:600;color:var(--text-primary);">No se realizó</span>`;
-            if (['', 'SI', 'si', 'SI_SIN_DOC'].includes(val)) {
+            if (['', 'SI', 'si', 'SI_SIN_DOC', 'ESPERANDO_FIRMA'].includes(val)) {
                 if (woUrl) val = woUrl;
+                else if (val === 'ESPERANDO_FIRMA') return `<div data-firma-orden><span style="font-size:0.9rem;font-weight:600;color:#b45309;">Esperando la firma del cliente</span></div>`;
                 else if (val) return `<span style="font-size:0.9rem;font-weight:600;color:#c2410c;">Falta el documento de la orden</span>`;
             }
         }
@@ -3172,4 +3179,8 @@ window._previewFase = async function(faseId, faseNombreEnc, dealId) {
     });
 
     document.body.appendChild(drawer);
+
+    // Orden enviada y sin firmar: aquí también se puede reenviar o copiar el enlace
+    const cajaOrden = drawer.querySelector('[data-firma-orden]');
+    if (cajaOrden) import('../firma-cliente.js?v=5').then(m => m.pintarEstadoFirma(dealId, cajaOrden, 'orden_trabajo')).catch(e => console.warn('[FIRMA]', e));
 };
