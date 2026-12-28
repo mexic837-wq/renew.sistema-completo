@@ -414,7 +414,7 @@ function initSignatureCanvas(canvasId, clearBtnId) {
     
     // Ocultar placeholder
     const placeholderId = 'placeholder-' + canvasId.replace('firma-', '');
-    const placeholder = document.getElementById(placeholderId);
+    const placeholder = document.getElementById(placeholderId) || document.getElementById('placeholder-' + canvasId);
     if (placeholder) placeholder.style.opacity = '0';
 
     const pos = getPos(e);
@@ -460,7 +460,7 @@ function clearSignature(canvasId) {
 
     // Mostrar placeholder
     const placeholderId = 'placeholder-' + canvasId.replace('firma-', '');
-    const placeholder = document.getElementById(placeholderId);
+    const placeholder = document.getElementById(placeholderId) || document.getElementById('placeholder-' + canvasId);
     if (placeholder) placeholder.style.opacity = '0.5';
   }
 }

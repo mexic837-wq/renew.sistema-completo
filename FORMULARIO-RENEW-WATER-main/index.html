@@ -7,7 +7,7 @@
   <meta name="description" content="Portal digital de contratos y formularios para el equipo de ventas de Renew Water." />
 
   <!-- ── Stylesheet único ── -->
-  <link rel="stylesheet" href="./css/styles.css?v=3" />
+  <link rel="stylesheet" href="./css/styles.css?v=4" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <script src="/js/formularios-tema.js?v=1"></script>
   <link rel="stylesheet" href="/css/formularios.css?v=1" />
@@ -855,7 +855,7 @@
         <div class="section-body text-center" style="display: flex; flex-direction: column; gap: 2rem; align-items: center; text-align: center;">
           
           <!-- Firma Comprador -->
-          <div>
+          <div class="wo-firma-cliente">
             <h3 style="margin-bottom: 0.5rem; font-size: 1.1rem; color: #333;">Firma del Comprador <span class="required">*</span></h3>
             <div class="signature-wrapper">
               <span class="signature-placeholder" id="placeholder-wo-firma-comprador">Firme aquí</span>
@@ -865,7 +865,7 @@
           </div>
 
           <!-- Firma Segundo Comprador -->
-          <div>
+          <div class="wo-firma-cliente">
             <h3 style="margin-bottom: 0.5rem; font-size: 1.1rem; color: #333;">Firma del Segundo Comprador <span class="optional-badge">Opcional</span></h3>
             <div class="signature-wrapper">
               <span class="signature-placeholder" id="placeholder-wo-firma-comprador-2">Firme aquí</span>
@@ -894,6 +894,11 @@
           </svg>
           <span>Enviar Orden de Trabajo</span>
         </button>
+        <button type="button" class="btn-submit btn-enviar-cliente" id="btn-wo-enviar-cliente">
+          <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+          <span>Enviar al cliente para firmar</span>
+        </button>
+        <p class="wo-enviar-nota">El cliente recibe un enlace por WhatsApp y firma desde su teléfono. Tú solo firmas como representante.</p>
       </div>
       </div><!-- /wo-form-container -->
 
@@ -914,8 +919,8 @@
 <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyC5aRGBdGb1n-WgW5OEXpKANMUAly4oHF8&libraries=places" defer></script>
 <script src="/js/places-autocomplete.js?v=1" defer></script>
 <script src="./js/direccionMapa.js?v=2" defer></script>
-<script src="./js/creditForm.js?v=4" defer></script>
-<script src="./js/workOrderForm.js?v=4" defer></script>
+<script src="./js/creditForm.js?v=5" defer></script>
+<script src="./js/workOrderForm.js?v=5" defer></script>
 <script src="./js/app.js?v=3" defer></script>
 
 </body>

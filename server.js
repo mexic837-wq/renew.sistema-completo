@@ -3023,7 +3023,7 @@ function buildWorkOrderPdfData(raw, dealerName) {
   const s = raw.firmas || {};
   const X = (v) => (v ? 'X' : '');
   const num = (v) => parseFloat(String(v || '').replace(/[^0-9.]/g, '')) || 0;
-  const todayStr = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+  const todayStr = new Date().toLocaleDateString('en-US', { timeZone: SERV_ZONA, month: '2-digit', day: '2-digit', year: 'numeric' });
 
   // Payloads antiguos (agente n8n) no traen formaPago: se deduce de los montos
   const formas = Array.isArray(f.formaPago) ? f.formaPago : [];
@@ -3069,7 +3069,7 @@ function buildWorkOrderPdfData(raw, dealerName) {
     firma_rep: s.representante || '',
     fecha_c1: todayStr,
     fecha_c2: (s.comprador_2 || c.segundoNombre) ? todayStr : '',
-    fecha_rep: todayStr,
+    fecha_rep: raw.fecha_rep || todayStr,
   };
 }
 
@@ -3393,9 +3393,9 @@ app.post('/api/firmas/solicitud', async (req, res) => {
 // El equipo la manda al WhatsApp del cliente (flujo n8n "firma-cliente"); al firmar se guarda en la
 // ficha y en la fase "Certificado de Instalación", y se avisa al grupo de administración.
 const FIRMA_N8N = process.env.FIRMA_CLIENTE_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/firma-cliente';
-async function firmaN8n(payload) {
+async function firmaN8n(payload, destino = FIRMA_N8N) {
     try {
-        const r = await fetch(FIRMA_N8N, {
+        const r = await fetch(destino, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload), signal: AbortSignal.timeout(30000),
         });
@@ -3406,12 +3406,21 @@ async function firmaN8n(payload) {
         return false;
     }
 }
+// La Orden de Trabajo tiene su propio flujo (n8n/firma-orden-trabajo.json): avisa al equipo y al representante
+const FIRMA_ORDEN_N8N = process.env.FIRMA_ORDEN_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/firma-orden-trabajo';
+const firmaTelefono = (s) => _txt(s.tipo === 'orden_trabajo' ? s.datos.comprador?.telefono : s.datos.telefono);
 const firmaUrl = (token) => `${PUBLIC_BASE_URL}/firmar.html?t=${token}`;
 const firmaEnviarCliente = (s) => firmaN8n({
     evento: 'enviar_cliente', documento: FIRMA_TIPOS[s.tipo].titulo, url: firmaUrl(s.token), 
     vigencia: `${FIRMA_HORAS_ENLACE} horas`, dias_vigencia: 'menos de 1',
-    cliente: { nombre: s.cliente_nombre || '', whatsapp: _whatsappNumero(s.datos.telefono) },
-});
+    cliente: { nombre: s.cliente_nombre || '', whatsapp: _whatsappNumero(firmaTelefono(s)) },
+}, s.tipo === 'orden_trabajo' ? FIRMA_ORDEN_N8N : FIRMA_N8N);
+
+// Los enlaces sin firmar de ese documento dejan de servir
+async function anularEnlacesFirma(proyectoId, tipo) {
+    await supabase.from('solicitudes_firma').update({ expira_en: new Date().toISOString() })
+        .eq('proyecto_id', proyectoId).eq('tipo', tipo).eq('estado', 'pendiente');
+}
 
 // ¿El proyecto ya tiene una confirmación firmada? (por enlace, o en persona con el formulario)
 async function confirmacionYaFirmada(proyectoId, clienteId) {
@@ -3446,10 +3455,7 @@ app.post('/api/firmas-cliente', requiereSesion(), async (req, res) => {
         // El cliente no ve los extras: son internos (técnico y administración)
         const preview_url = await generarPdfInterno('confirmacion_instalacion', { ...datos, extras: null, _borrador: true });
         // Un solo enlace vigente por proyecto: los anteriores sin firmar dejan de servir
-        if (datos.proyectoId) {
-            await supabase.from('solicitudes_firma').update({ expira_en: new Date().toISOString() })
-                .eq('proyecto_id', datos.proyectoId).eq('tipo', 'confirmacion_instalacion').eq('estado', 'pendiente');
-        }
+        if (datos.proyectoId) await anularEnlacesFirma(datos.proyectoId, 'confirmacion_instalacion');
         const s = {
             token: crypto.randomBytes(24).toString('hex'), tipo: 'confirmacion_instalacion',
             proyecto_id: datos.proyectoId || null, cliente_id: clienteId, cliente_nombre: _txt(datos.comprador),
@@ -3464,6 +3470,115 @@ app.post('/api/firmas-cliente', requiereSesion(), async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
+
+// ── Orden de Trabajo enviada al cliente para firmar ──
+// El representante la llena y firma; el cliente la firma desde su teléfono y ahí se genera la oficial.
+app.post('/api/firmas-cliente/orden', requiereSesion(), async (req, res) => {
+    try {
+        const datos = { ...(req.body?.datos || {}) };
+        const nombre = [datos.comprador?.nombre, datos.comprador?.segundoNombre].map(_txt).filter(Boolean).join(' / ');
+        if (!_txt(datos.comprador?.nombre)) return res.status(400).json({ error: 'Falta el nombre del cliente' });
+        if (_whatsappNumero(datos.comprador?.telefono).length < 11) return res.status(400).json({ error: 'El teléfono del cliente no es válido' });
+        if (!/^data:image\/png;base64,/.test(datos.firmas?.representante || '')) return res.status(400).json({ error: 'Falta la firma del representante' });
+
+        // El formulario manda el id del cliente en lugar del proyecto cuando el cliente aún no tiene uno
+        let proyecto = null, clienteId = _txt(datos.clienteId) || null;
+        if (datos.proyectoId) {
+            const { data } = await supabase.from('proyectos_dinamicos').select('id, cliente_id').eq('id', datos.proyectoId).maybeSingle();
+            proyecto = data || null;
+            if (!proyecto && String(datos.proyectoId) !== clienteId) return res.status(404).json({ error: 'No se encontró el proyecto' });
+        }
+        clienteId = proyecto?.cliente_id || clienteId;
+        const { data: cli } = clienteId ? await supabase.from('clientes_maestro').select('id').eq('id', clienteId).maybeSingle() : { data: null };
+        if (!cli) return res.status(400).json({ error: 'Elige al cliente de la lista para poder guardar su firma' });
+
+        Object.assign(datos, {
+            proyectoId: proyecto?.id || null, clienteId, _origen: 'app',
+            firmas: { representante: datos.firmas.representante, comprador_1: '', comprador_2: '' },
+            fecha_rep: new Date().toLocaleDateString('en-US', { timeZone: SERV_ZONA, month: '2-digit', day: '2-digit', year: 'numeric' }),
+        });
+        const preview_url = await generarPdfInterno('orden_trabajo', { ...datos, _borrador: true });
+        if (!preview_url) throw new Error('No se pudo guardar la vista previa');
+        if (proyecto) await anularEnlacesFirma(proyecto.id, 'orden_trabajo');
+        const s = {
+            token: crypto.randomBytes(24).toString('hex'), tipo: 'orden_trabajo',
+            proyecto_id: proyecto?.id || null, cliente_id: clienteId, cliente_nombre: nombre,
+            datos, preview_url, estado: 'pendiente', creado_por: String(req.usuario.id), expira_en: firmaVence(),
+        };
+        const { error } = await supabase.from('solicitudes_firma').insert(s);
+        if (error) throw new Error(error.message);
+        res.json({ success: true, proyectoId: s.proyecto_id, url: firmaUrl(s.token), enviado: await firmaEnviarCliente(s) });
+    } catch (err) {
+        console.error('[/api/firmas-cliente/orden] Error:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+async function guardarOrdenEnCliente(clienteId, datos, url, idFoto) {
+    const { data: cli } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', clienteId).maybeSingle();
+    if (!cli) return console.error('[FIRMA] Orden firmada sin cliente:', clienteId);
+    const adj = cli.adjuntos_oficina && !Array.isArray(cli.adjuntos_oficina) ? cli.adjuntos_oficina : {};
+    Object.assign(adj, {
+        orden_trabajo_url: url, ultima_orden_fecha: new Date().toISOString(), ...(idFoto && { id_photo_url: idFoto }),
+        orden_trabajo_datos: {
+            comprador: { ciudad: datos.comprador?.ciudad || '', estado: datos.comprador?.estado || '', zipCode: datos.comprador?.zipCode || '' },
+            equipos: datos.equipos || {}, instalacion: datos.instalacion || {}, representante: datos.nombre_dealer || '',
+        },
+    });
+    const { error } = await supabase.from('clientes_maestro').update({ adjuntos_oficina: adj, ...(idFoto && { adjunto_id_url: idFoto }) }).eq('id', clienteId);
+    if (error) console.error('[FIRMA] No se pudo guardar la orden en el cliente:', error.message);
+}
+
+// Pone la orden firmada en la fase "Orden de Trabajo". No avanza la fase: eso lo hace el equipo.
+async function registrarOrdenFirmada(proyectoId, pdfUrl, firmadoEn) {
+    const { data: proy } = await supabase.from('proyectos_dinamicos').select('id, pipeline_id, actividad').eq('id', proyectoId).maybeSingle();
+    if (!proy) throw new Error('proyecto no encontrado');
+    const { data: fases } = await supabase.from('admin_fases').select('id').eq('pipeline_id', proy.pipeline_id);
+    const { data: campos } = await supabase.from('admin_campos_formulario').select('id, fase_id, tipo').in('fase_id', (fases || []).map(f => f.id));
+    const campo = (campos || []).find(c => c.tipo === 'Orden de Trabajo');
+    let filas = [];
+    if (campo) {
+        const { data: previas } = await supabase.from('respuestas_dinamicas').select('id').eq('proyecto_id', proy.id).eq('campo_id', campo.id);
+        filas = [{ id: previas?.[0]?.id || `resp_resp_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`, proyecto_id: proy.id, campo_id: campo.id, valor: pdfUrl }];
+        const { error } = await supabase.from('respuestas_dinamicas').upsert(filas, { onConflict: 'id' });
+        if (error) throw new Error(error.message);
+    }
+    const label = 'Orden de Trabajo firmada por el cliente';
+    await supabase.from('proyectos_dinamicos').update({
+        actividad: [{ tipo: 'FORMULARIO_COMPLETADO', campo: 'Orden de Trabajo', label, archivo: pdfUrl, timestamp: firmadoEn, responsable_id: 'cliente' }, ...(Array.isArray(proy.actividad) ? proy.actividad : [])],
+        ultima_actividad: firmadoEn, ultima_actividad_label: label,
+    }).eq('id', proy.id);
+    return filas;
+}
+
+// Representantes a los que se avisa: los responsables del proyecto; si no hay, quien mandó la orden
+async function representantesFirma(s) {
+    const { data: proy } = s.proyecto_id ? await supabase.from('proyectos_dinamicos').select('responsable_id').eq('id', s.proyecto_id).maybeSingle() : { data: null };
+    let ids = _txt(proy?.responsable_id).split(',').map(x => x.trim()).filter(Boolean);
+    const buscar = async (l) => l.length ? ((await supabase.from('usuarios').select('id, nombre, apellido, telefono, is_suspended').in('id', l)).data || []) : [];
+    const validos = (l) => l.filter(u => !u.is_suspended && _whatsappNumero(u.telefono).length >= 11);
+    let us = validos(await buscar(ids));
+    if (!us.length) us = validos(await buscar([_txt(s.creado_por)].filter(Boolean)));
+    return us.map(u => ({ nombre: _nombreUsuario(u), whatsapp: _whatsappNumero(u.telefono) }));
+}
+
+async function avisarOrdenFirmada(s, datos, pdfUrl, firmadoEn, firmante) {
+    const c = datos.comprador || {}, f = datos.finanzas || {};
+    const pago = [...(Array.isArray(f.formaPago) ? f.formaPago : []).map(x => ({ Cash: 'Efectivo', Financed: 'Financiado', 'Credit Card': 'Tarjeta de crédito' }[x] || x)),
+        f.cuotaInicialMarcada && `Cuota inicial $${_txt(f.cuotaInicial).replace(/^\$\s*/, '')}`, f.otroMetodo && _txt(f.otroMetodoTexto)].filter(Boolean).join(', ');
+    const eq = _equipoDesdeOrden(datos);
+    const representantes = await representantesFirma(s).catch(e => { console.error('[FIRMA] Representante:', e.message); return []; });
+    return firmaN8n({
+        evento: 'firmada', documento: FIRMA_TIPOS.orden_trabajo.titulo, pdf_url: pdfUrl, firmado_en: servFechaLegible(firmadoEn), firmante: _txt(firmante),
+        cliente: { nombre: s.cliente_nombre || _txt(c.nombre), telefono: _txt(c.telefono), direccion: [c.direccion, c.ciudad, c.estado, c.zipCode].map(_txt).filter(Boolean).join(', ') },
+        instalacion: {
+            fecha: _fechaLegible(datos.instalacion?.fechaEstimada), horario: _txt(datos.instalacion?.horario),
+            equipos: [eq.ciudad && 'Agua de ciudad', eq.pozo && 'Agua de pozo', ...eq.detalle.split('\n')].filter(Boolean).join(', '),
+        },
+        pago, representante: _txt(datos.nombre_dealer) || representantes.map(r => r.nombre).join(', '), representantes,
+        proyecto_url: s.proyecto_id ? `${PUBLIC_BASE_URL}/index.html#detail/${s.proyecto_id}` : '',
+    }, FIRMA_ORDEN_N8N);
+}
 
 app.post('/api/firmas-cliente/:token/reenviar', requiereSesion(), async (req, res) => {
     const s = await leerSolicitud(req.params.token);
@@ -3485,18 +3600,26 @@ app.post('/api/firmas-cliente/:token/reenviar', requiereSesion(), async (req, re
 // Estado de la última solicitud del proyecto (para mostrarlo en la fase)
 app.get('/api/firmas-cliente/proyecto/:id', requiereSesion(), async (req, res) => {
     try {
-        const { data, error } = await supabase.from('solicitudes_firma').select('token, estado, created_at, expira_en, firmado_en, pdf_url, datos')
-            .eq('proyecto_id', req.params.id).eq('tipo', 'confirmacion_instalacion').order('created_at', { ascending: false }).limit(1);
+        const esOrden = req.query.tipo === 'orden_trabajo';
+        const { data, error } = await supabase.from('solicitudes_firma').select('token, tipo, estado, cliente_id, created_at, expira_en, firmado_en, pdf_url, datos')
+            .eq('proyecto_id', req.params.id).eq('tipo', esOrden ? 'orden_trabajo' : 'confirmacion_instalacion').order('created_at', { ascending: false }).limit(1);
         if (error) throw new Error(error.message);
-        const ya_firmada = await confirmacionYaFirmada(req.params.id);
+        // Una orden de trabajo sí se puede rehacer (cambios de equipo o de precio)
+        const ya_firmada = esOrden ? false : await confirmacionYaFirmada(req.params.id);
         const puede_enviar = !ya_firmada || esAdmin(req.usuario);
         const s = (data || [])[0];
         if (!s || s.datos?._origen !== 'app') return res.json({ solicitud: null, ya_firmada, puede_enviar });
         const vencida = s.estado === 'pendiente' && s.expira_en && new Date(s.expira_en) < new Date();
         const firmado = s.estado === 'firmado';
+        let adjuntos;
+        if (esOrden && firmado) {
+            const { data: cli } = await supabase.from('clientes_maestro').select('adjuntos_oficina').eq('id', s.cliente_id).maybeSingle();
+            const { orden_trabajo_url, ultima_orden_fecha, orden_trabajo_datos } = cli?.adjuntos_oficina || {};
+            adjuntos = { orden_trabajo_url, ultima_orden_fecha, orden_trabajo_datos };
+        }
         res.json({ ya_firmada, puede_enviar, solicitud: {
             token: s.token, estado: vencida ? 'vencida' : s.estado, enviado_en: s.created_at, firmado_en: s.firmado_en,
-            telefono: _txt(s.datos.telefono), url: firmaUrl(s.token), pdf_url: firmado ? (s.datos._pdf_oficial || s.pdf_url) : null,
+            telefono: firmaTelefono(s), adjuntos, url: firmaUrl(s.token), pdf_url: firmado ? (s.datos._pdf_oficial || s.pdf_url) : null,
             respuestas: firmado ? (s.datos._respuestas || []) : [],
         } });
     } catch (err) {
@@ -3554,7 +3677,8 @@ app.get('/api/firmas/:token', async (req, res) => {
     const doc = documentoFirma(s) ? `/api/firmas/${s.token}/documento` : null;
     res.set('Cache-Control', 'no-store').json({
         tipo: s.tipo, titulo: FIRMA_TIPOS[s.tipo]?.titulo || 'Documento', estado,
-        cliente_nombre: estado === 'pendiente' ? s.cliente_nombre : null,
+        cliente_nombre: estado === 'pendiente' ? (s.datos?._origen === 'app' && s.tipo === 'orden_trabajo' ? _txt(s.datos.comprador?.nombre) : s.cliente_nombre) : null,
+        segundo_nombre: estado === 'pendiente' && s.datos?._origen === 'app' && s.tipo === 'orden_trabajo' ? _txt(s.datos.comprador?.segundoNombre) : '',
         preview_url: estado === 'pendiente' ? doc : null, pdf_url: estado === 'firmado' ? doc : null,
     });
 });
@@ -3592,8 +3716,9 @@ app.post('/api/firmas/:token', async (req, res) => {
         if (s.estado !== 'pendiente') return res.status(409).json({ error: 'Este documento ya fue firmado' });
         if (s.expira_en && new Date(s.expira_en) < new Date()) return res.status(410).json({ error: 'El enlace venció. Pide uno nuevo a tu representante.' });
 
-        const { firma, firmante_nombre, confirmacion_cliente, iniciales } = req.body || {};
-        if (typeof firma !== 'string' || !firma.startsWith('data:image/png;base64,') || firma.length > 1.5e6) {
+        const { firma, firma_2, firmante_nombre, confirmacion_cliente, iniciales } = req.body || {};
+        const firmaValida = (f) => typeof f === 'string' && f.startsWith('data:image/png;base64,') && f.length <= 1.5e6;
+        if (!firmaValida(firma) || (firma_2 && !firmaValida(firma_2))) {
             return res.status(400).json({ error: 'Firma no válida' });
         }
 
@@ -3604,7 +3729,7 @@ app.post('/api/firmas/:token', async (req, res) => {
 
         const datos = { ...s.datos, _borrador: false };
         if (s.tipo === 'orden_trabajo') {
-            datos.firmas = { ...(datos.firmas || {}), comprador_1: firma };
+            datos.firmas = { ...(datos.firmas || {}), comprador_1: firma, ...(firma_2 && s.datos?._origen === 'app' ? { comprador_2: firma_2 } : {}) };
         } else {
             datos.firma_comprador = firma;
             if (confirmacion_cliente === 'si' || confirmacion_cliente === 'no') datos.confirmacion_cliente = confirmacion_cliente;
@@ -3629,12 +3754,13 @@ app.post('/api/firmas/:token', async (req, res) => {
         const firmado_en = new Date().toISOString();
         let respuestas = [];
         if (deApp && s.proyecto_id) {
-            respuestas = await registrarConfirmacionFirmada(s.proyecto_id, pdfOficial, datos.extras, firmado_en)
+            respuestas = await (s.tipo === 'orden_trabajo' ? registrarOrdenFirmada(s.proyecto_id, pdfOficial, firmado_en) : registrarConfirmacionFirmada(s.proyecto_id, pdfOficial, datos.extras, firmado_en))
                 .catch(e => { console.error('[FIRMA] No se pudo poner en la fase:', e.message); return []; });
         }
         await supabase.from('solicitudes_firma').update({
             estado: 'firmado', firmado_en, pdf_url,
-            ...(deApp ? { datos: { ...s.datos, _pdf_oficial: pdfOficial, _respuestas: respuestas } } : {}),
+            // La foto del ID ya quedó en la ficha: no se guarda otra copia aquí
+            ...(deApp ? { datos: { ...s.datos, ...(s.tipo === 'orden_trabajo' ? { comprador: { ...s.datos.comprador, fotoId: '' } } : {}), _pdf_oficial: pdfOficial, _respuestas: respuestas } } : {}),
             firmante_nombre: firmante_nombre ? String(firmante_nombre).slice(0, 120) : null,
             firma_ip: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(),
         }).eq('token', s.token);
@@ -3653,6 +3779,8 @@ app.post('/api/firmas/:token', async (req, res) => {
                 proyecto_url: s.proyecto_id ? `${PUBLIC_BASE_URL}/index.html#detail/${s.proyecto_id}` : '',
             });
         }
+
+        if (deApp && s.tipo === 'orden_trabajo') avisarOrdenFirmada(s, datos, pdfOficial, firmado_en, firmante_nombre).catch(e => console.error('[FIRMA] Aviso de la orden:', e.message));
 
         // Avisar al agente para que continúe (no bloquea la respuesta al cliente).
         // Las enviadas desde la app ya quedaron guardadas arriba.
@@ -4840,6 +4968,11 @@ app.post('/api/generar-orden', async (req, res) => {
             
             // 2. Actualizar la base de datos (resolviendo cliente_id)
             const proyId = rawData.proyectoId;
+            // Firma por enlace: el servidor ya comprobó a qué cliente pertenece, aunque no tenga proyecto
+            const porEnlace = req.headers['x-interno'] === CLAVE_INTERNA && rawData._origen === 'app';
+            if (porEnlace && !proyId && !esBorrador) await guardarOrdenEnCliente(rawData.clienteId, rawData, finalUrl, idDelCliente);
+            // Orden hecha en persona: un enlace anterior sin firmar ya no debe reemplazarla
+            if (proyId && !esBorrador && !porEnlace) await anularEnlacesFirma(proyId, 'orden_trabajo');
             if (proyId && !esBorrador) {
                 console.log(`[PDF-SYNC-ORDEN] <i class="fa-solid fa-magnifying-glass"></i> Buscando vinculación para Proyecto: "${proyId}"`);
                 try {

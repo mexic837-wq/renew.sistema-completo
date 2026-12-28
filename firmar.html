@@ -114,6 +114,14 @@
           <div class="hint" id="hint">Firme aquí con el dedo o el mouse</div>
           <button type="button" class="clear" id="limpiar">Limpiar</button>
         </div>
+        <div id="bloque-firma2" class="hidden">
+          <label class="label" id="etq-firma2"></label>
+          <div class="sig">
+            <canvas id="canvas2"></canvas>
+            <div class="hint" id="hint2">Firme aquí con el dedo o el mouse</div>
+            <button type="button" class="clear" id="limpiar2">Limpiar</button>
+          </div>
+        </div>
         <label class="check"><input type="checkbox" id="acepto"> <span>Leí el documento completo y estoy de acuerdo con su contenido.</span></label>
         <button type="submit" class="submit" id="enviar" disabled>Firmar documento</button>
         <p class="err" id="err"></p>
@@ -130,7 +138,7 @@
         orden_trabajo: 'Al firmar, confirmas que los datos, los equipos y las condiciones de pago de esta Orden de Trabajo son correctos.',
         confirmacion_instalacion: 'Con fecha de hoy certifico que han sido instalados y entregados satisfactoriamente en nuestra propiedad los artículos indicados.<small>I hereby certify that the items described above have been satisfactorily delivered and installed today in the above property address.</small>'
       };
-      let tipo = '', confirmacion = '', trazos = 0;
+      let tipo = '', confirmacion = '', firma1, firma2;
 
       function mostrarEstado(ok, titulo, texto, pdf) {
         $('loading').classList.add('hidden');
@@ -145,23 +153,29 @@
       }
 
       // ── Firma en canvas ──
-      const canvas = $('canvas'), ctx = canvas.getContext('2d');
+      function lienzo(canvas, hint, limpiar) {
+      const ctx = canvas.getContext('2d');
+      let trazos = 0;
       function ajustar() {
         const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
         canvas.width = r.width * dpr; canvas.height = r.height * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b1120';
-        trazos = 0; $('hint').classList.remove('hidden'); validar();
+        trazos = 0; hint.classList.remove('hidden'); validar();
       }
       let dibujando = false;
       const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
       canvas.addEventListener('pointerdown', e => { dibujando = true; canvas.setPointerCapture(e.pointerId); const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
-      canvas.addEventListener('pointermove', e => { if (!dibujando) return; const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); trazos++; if (trazos === 1) { $('hint').classList.add('hidden'); validar(); } });
+      canvas.addEventListener('pointermove', e => { if (!dibujando) return; const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); trazos++; if (trazos === 1) hint.classList.add('hidden'); if (trazos <= 5) validar(); });
       ['pointerup', 'pointercancel'].forEach(ev => canvas.addEventListener(ev, () => { dibujando = false; }));
-      $('limpiar').addEventListener('click', ajustar);
+      limpiar.addEventListener('click', ajustar);
+      return { canvas, ajustar, trazos: () => trazos };
+      }
+      firma1 = lienzo($('canvas'), $('hint'), $('limpiar'));
+      firma2 = lienzo($('canvas2'), $('hint2'), $('limpiar2'));
 
       function validar() {
-        const listo = trazos > 3 && $('acepto').checked && $('nombre').value.trim().length >= 3 &&
+        const listo = firma1.trazos() > 3 && $('acepto').checked && $('nombre').value.trim().length >= 3 &&
           (tipo !== 'confirmacion_instalacion' || (confirmacion && $('iniciales').value.trim()));
         $('enviar').disabled = !listo;
       }
@@ -174,12 +188,11 @@
       }));
 
       // Firma sobre fondo blanco (el PDF la dibuja tal cual)
-      function firmaPng() {
+      function firmaPng({ canvas }) {
         const out = document.createElement('canvas');
         out.width = canvas.width; out.height = canvas.height;
         const o = out.getContext('2d');
         o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height); o.drawImage(canvas, 0, 0);
-        if (tipo !== 'confirmacion_instalacion') return out.toDataURL('image/png');
         // Se recorta al trazo para que la firma no salga diminuta en el documento
         const d = o.getImageData(0, 0, out.width, out.height).data;
         let x0 = out.width, y0 = out.height, x1 = 0, y1 = 0;
@@ -201,7 +214,7 @@
         try {
           const r = await fetch('/api/firmas/' + encodeURIComponent(token), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ firma: firmaPng(), firmante_nombre: $('nombre').value.trim(), confirmacion_cliente: confirmacion || undefined, iniciales: $('iniciales').value.trim() || undefined })
+            body: JSON.stringify({ firma: firmaPng(firma1), firma_2: firma2.trazos() > 3 ? firmaPng(firma2) : undefined, firmante_nombre: $('nombre').value.trim(), confirmacion_cliente: confirmacion || undefined, iniciales: $('iniciales').value.trim() || undefined })
           });
           const j = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(j.error || 'No se pudo firmar');
@@ -230,8 +243,12 @@
           $('bloque-confirmacion').classList.toggle('hidden', tipo !== 'confirmacion_instalacion');
           $('loading').classList.add('hidden');
           $('form').classList.remove('hidden');
-          ajustar();
-          window.addEventListener('resize', () => { if (!trazos) ajustar(); });
+          if (j.segundo_nombre) {
+            $('etq-firma2').textContent = 'Firma de ' + j.segundo_nombre + ' (opcional)';
+            $('bloque-firma2').classList.remove('hidden');
+          }
+          firma1.ajustar(); firma2.ajustar();
+          window.addEventListener('resize', () => [firma1, firma2].forEach(f => { if (!f.trazos()) f.ajustar(); }));
         })
         .catch(() => mostrarEstado(false, 'Sin conexión', 'No se pudo cargar el documento. Revisa tu internet e intenta de nuevo.'));
     })();

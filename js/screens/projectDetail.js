@@ -10,6 +10,13 @@ import {
 import { showToast } from '../components/toast.js';
 import { pedirDatosRecibo } from '../components/monto-recibo.js?v=3';
 import { borrarRecibo, esCampoRecibo, reciboDeFicha } from '../components/borrar-recibo.js?v=1';
+
+// Abre la plantilla con los datos del cliente; con enviar=true queda lista para mandarla a firmar
+window._abrirOrdenTrabajo = (proyectoId, enviar) => {
+  const iframe = document.getElementById('iframe-work-order');
+  if (iframe) iframe.src = `FORMULARIO-RENEW-WATER-main/index.html?tab=workorder&v=4&proyectoId=${encodeURIComponent(proyectoId)}${enviar ? '&enviar=1' : ''}`;
+  window.appNavigate('work-order');
+};
 import { editarFase } from '../components/editar-fase.js?v=1';
 import { usaRango, htmlFechaRango, partesFechaRango } from '../fecha-rango.js?v=2';
 import { navigate, getCurrentUser } from '../app.js';
@@ -2331,6 +2338,17 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
           <div id="pd-firma-estado"></div>
           <p style="text-align:center; font-size:0.72rem; color:var(--text-muted); margin:0 0 12px;">o sube la foto del certificado firmado:</p>
         ` : ''}
+        ${(!isLocked && isWorkOrderPhase) ? `
+          <button type="button" onclick="window._abrirOrdenTrabajo('${deal.id}')"
+            style="width:100%; display:flex; align-items:center; justify-content:center; gap:10px; background:#0ea5e9; color:white; border:none; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:800; cursor:pointer; box-shadow:0 4px 16px rgba(14,165,233,.3); margin-bottom:10px;">
+            <i class="fa-solid fa-file-signature"></i> Llenar Orden de Trabajo
+          </button>
+          <button type="button" onclick="window._abrirOrdenTrabajo('${deal.id}', true)"
+            style="width:100%; display:flex; align-items:center; justify-content:center; gap:10px; background:#16a34a; color:white; border:none; padding:14px; border-radius:12px; font-size:0.9rem; font-weight:800; cursor:pointer; box-shadow:0 4px 16px rgba(22,163,74,.3); margin-bottom:10px;">
+            <i class="fa-brands fa-whatsapp"></i> <span>Enviar al cliente para firmar</span>
+          </button>
+          <div id="pd-firma-estado" data-tipo="orden_trabajo"></div>
+        ` : ''}
         ${inputsHtml}
         ${extraHtml}
       </div>
@@ -2355,7 +2373,7 @@ async function renderDynamicAction(deal, pipeline, fases, curFidx, db) {
   `;
 
   const cajaFirma = document.getElementById('pd-firma-estado');
-  if (cajaFirma) import('../firma-cliente.js?v=3').then(m => m.pintarEstadoFirma(deal.id, cajaFirma)).catch(e => console.warn('[FIRMA]', e));
+  if (cajaFirma) import('../firma-cliente.js?v=4').then(m => m.pintarEstadoFirma(deal.id, cajaFirma, cajaFirma.dataset.tipo)).catch(e => console.warn('[FIRMA]', e));
 
   if (!isLocked) {
     const user = getCurrentUser();

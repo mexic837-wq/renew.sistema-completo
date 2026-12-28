@@ -1,4 +1,4 @@
-/* Confirmación de Instalación enviada al cliente por WhatsApp: estado de la firma en la fase */
+/* Confirmación de Instalación y Orden de Trabajo enviadas al cliente por WhatsApp: estado de la firma en la fase */
 import { getDB } from './api.js';
 import { showToast } from './components/toast.js';
 
@@ -16,11 +16,11 @@ export async function mostrarEnlaceFirma(url) {
   window.prompt('No se pudo enviar por WhatsApp. Copia este enlace y mándaselo al cliente:', url);
 }
 
-export async function pintarEstadoFirma(proyectoId, caja) {
+export async function pintarEstadoFirma(proyectoId, caja, tipo = 'confirmacion_instalacion') {
   if (!caja) return;
   let s = null;
   try {
-    const r = await fetch(`/api/firmas-cliente/proyecto/${encodeURIComponent(proyectoId)}`);
+    const r = await fetch(`/api/firmas-cliente/proyecto/${encodeURIComponent(proyectoId)}?tipo=${tipo}`);
     if (!r.ok) return;
     const j = await r.json();
     s = j.solicitud;
@@ -39,11 +39,20 @@ export async function pintarEstadoFirma(proyectoId, caja) {
     (s.respuestas || []).forEach((n) => {
       const l = db.Respuestas_Dinamicas.find((x) => String(x.proyecto_id) === String(proyectoId) && String(x.campo_id) === String(n.campo_id));
       if (!l) { db.Respuestas_Dinamicas.push({ ...n }); cambio = true; }
-      else if (!l.valor || /^no (subido|provisto)$/i.test(l.valor)) { l.valor = n.valor; cambio = true; }
+      else if (!l.valor || /^(no|si|si_sin_doc|no (subido|provisto))$/i.test(l.valor)) { l.valor = n.valor; cambio = true; }
     });
     const proy = (db.Proyectos_Dinamicos || []).find((p) => String(p.id) === String(proyectoId));
     const cli = proy && (db.Clientes_Maestro || []).find((c) => String(c.id) === String(proy.cliente_id));
-    if (cli && s.pdf_url) {
+    if (cli && tipo === 'orden_trabajo') {
+      // Solo si la copia de esta pantalla es más vieja que la guardada en el servidor
+      if (!cli.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) cli.adjuntos_oficina = {};
+      const a = s.adjuntos || {}, l = cli.adjuntos_oficina;
+      if (a.orden_trabajo_url && l.orden_trabajo_url !== a.orden_trabajo_url && !(new Date(l.ultima_orden_fecha) > new Date(a.ultima_orden_fecha))) {
+        Object.assign(l, a);
+        cli.orden_trabajo_url = proy.orden_trabajo_url = a.orden_trabajo_url;
+        cambio = true;
+      }
+    } else if (cli && s.pdf_url) {
       if (!cli.adjuntos_oficina || Array.isArray(cli.adjuntos_oficina)) cli.adjuntos_oficina = {};
       if (!cli.adjuntos_oficina.confirmacion_instalacion_url) { cli.adjuntos_oficina.confirmacion_instalacion_url = s.pdf_url; cambio = true; }
     }
@@ -76,7 +85,7 @@ export async function pintarEstadoFirma(proyectoId, caja) {
       if (!r.ok) throw new Error(out.error || `HTTP ${r.status}`);
       if (out.enviado) showToast('Enlace reenviado al WhatsApp del cliente', 'success');
       else await mostrarEnlaceFirma(out.url);
-      return pintarEstadoFirma(proyectoId, caja);
+      return pintarEstadoFirma(proyectoId, caja, tipo);
     } catch (err) { showToast('No se pudo reenviar: ' + err.message, 'error'); }
     b.disabled = false;
   });

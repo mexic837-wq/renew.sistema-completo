@@ -268,6 +268,58 @@ async function handleWorkOrderSubmit(e) {
 }
 
 /* ════════════════════════════════════════════════════════════
+   ENVIAR AL CLIENTE PARA FIRMAR
+════════════════════════════════════════════════════════════ */
+
+async function enviarOrdenAlCliente() {
+  const form = document.getElementById('btn-wo-enviar-cliente').form;
+  const btn = document.getElementById('btn-wo-enviar-cliente');
+  const span = btn.querySelector('span');
+  if (btn.classList.contains('loading')) return;
+  if (!validateWorkOrderForm(form)) {
+    showToast('Completa los campos obligatorios marcados en rojo.', 'error');
+    form.querySelector('.error')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  const datos = collectWorkOrderData(form);
+  if (!datos.proyectoId && !datos.clienteId) {
+    showToast('Elige al cliente de la lista para poder guardar su firma.', 'error');
+    return;
+  }
+  if (!datos.firmas.representante) {
+    showToast('Falta tu firma como representante.', 'error');
+    document.getElementById('wo-firma-rep')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  datos.firmas.comprador_1 = datos.firmas.comprador_2 = '';
+
+  const texto = span.textContent;
+  btn.classList.add('loading');
+  span.textContent = 'Enviando al cliente…';
+  try {
+    const r = await fetch('/api/firmas-cliente/orden', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ datos }),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok || !out.success) throw new Error(out.error || `HTTP ${r.status}`);
+    resetWorkOrderForm(form);
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'WORK_ORDER_SENT', proyectoId: out.proyectoId, url: out.url, enviado: out.enviado }, window.location.origin);
+    } else if (out.enviado) {
+      showToast('Enviada al WhatsApp del cliente.', 'success');
+    } else {
+      window.prompt('No se pudo enviar por WhatsApp. Copia este enlace y mándaselo al cliente:', out.url);
+    }
+  } catch (err) {
+    console.error('[WorkOrderForm] Enviar al cliente:', err);
+    showToast(`No se pudo enviar: ${err.message}`, 'error', 8000);
+  } finally {
+    btn.classList.remove('loading');
+    span.textContent = texto;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════
    PRIVATE HELPERS (prefijo _wo para evitar colisiones)
 ════════════════════════════════════════════════════════════ */
 
@@ -301,6 +353,12 @@ if (typeof document !== 'undefined') {
     // Auto-llenado si hay proyectoId en la URL
     const urlParams = new URLSearchParams(window.location.search);
     const proyectoId = urlParams.get('proyectoId');
+    // Enviar a firmar necesita la sesión del equipo: en el formulario suelto no se muestra
+    let conSesion = false;
+    try { conSesion = !!localStorage.getItem('rs_token'); } catch (e) { /* sin acceso */ }
+    document.body.classList.toggle('wo-sin-sesion', !conSesion);
+    document.body.classList.toggle('wo-modo-enviar', conSesion && urlParams.get('enviar') === '1');
+    document.getElementById('btn-wo-enviar-cliente')?.addEventListener('click', enviarOrdenAlCliente);
     if (proyectoId) {
       // Came from a project link: hide the selector and unlock the form
       const selectorEl = document.getElementById('wo-client-selector');
