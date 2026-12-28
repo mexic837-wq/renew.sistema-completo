@@ -672,8 +672,10 @@ async function _renderListaTurno(user, container, vigente) {
     else if (etapa === 'cerrado') { fecha = masReciente(ps.map(p => p.fecha_cierre)) || c.fecha_cierre; etiqueta = 'Cliente desde: '; }
     else if (etapa === 'cliente') { fecha = masReciente(ps.map(p => p.created_at || p.fecha)) || c.fecha_conversion; etiqueta = 'Aplicado: '; }
     if (!fecha) { fecha = fechaAgregado(c); etiqueta = etapa === 'declinado' ? 'Declinado: ' : ''; }
-    return { fecha, etiqueta };
+    return { fecha, etiqueta, etapa };
   };
+  // Color de la tarjeta según la etapa (los mismos de la Vista Kanban)
+  const COLOR_ETAPA = { prospecto: '#3b82f6', cliente: '#f59e0b', cerrado: 'var(--primary)', declinado: '#ef4444' };
   const fechasEtapa = new Map(filtered.map(c => [c.id, fechaEtapa(c)]));
   filtered.sort((a, b) => aMs(fechasEtapa.get(b.id)?.fecha) - aMs(fechasEtapa.get(a.id)?.fecha));
 
@@ -856,7 +858,7 @@ async function _renderListaTurno(user, container, vigente) {
       const notesHtml = String(c.notas || '').trim() ? `<span class="deal-icon-btn" title="${String(c.notas).trim().slice(0, 300).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" style="background:rgba(245,158,11,0.12); color:#f59e0b;"><i class="fa-solid fa-note-sticky"></i></span>` : '';
 
       return `
-        <div class="deal-card client-card" style="--card-accent:${declinada ? '#ef4444' : 'var(--primary)'}; cursor:pointer;" data-id="${targetId}" data-client-id="${c.id}">
+        <div class="deal-card client-card" style="--card-accent:${COLOR_ETAPA[declinada ? 'declinado' : etapaCard.etapa] || 'var(--primary)'}; cursor:pointer;" data-id="${targetId}" data-client-id="${c.id}">
           <div class="deal-card-top client-card-top">
             <div class="client-card-head">
               <div class="deal-client-name client-card-name">${c.nombre} ${deptBadgeHtml}</div>
@@ -876,7 +878,7 @@ async function _renderListaTurno(user, container, vigente) {
             <span class="deal-progress-percentage">${progress}%</span>
           </div>
           <div class="deal-progress-bg">
-            <div class="deal-progress-bar" style="width:${progress}%;"></div>
+            <div class="deal-progress-bar" style="width:${progress}%;${etapaCard.etapa === 'cliente' ? 'background:linear-gradient(90deg,#f59e0b,#fbbf24) !important;' : ''}"></div>
           </div>
         </div>`}
 

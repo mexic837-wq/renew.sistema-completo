@@ -869,7 +869,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
       });
   }));
   document.getElementById('btn-cambiar-rep')?.addEventListener('click', async () => {
-      const { _abrirAsignarVendedor } = await import('./clients.js?v=40'); // misma versión que en app.js
+      const { _abrirAsignarVendedor } = await import('./clients.js?v=41'); // misma versión que en app.js
       _abrirAsignarVendedor(linkedCliente, () => renderDetail(deal.id));
   });
   screen.querySelectorAll('[data-quitar-colab]').forEach(b => b.addEventListener('click', async () => {
