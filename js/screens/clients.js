@@ -1342,7 +1342,7 @@ function _showProspectoModal(client, user, db) {
   document.body.appendChild(modal);
 
   import('./tareas.js?v=4').then(m => m.pintarTareasCliente(modal.querySelector('#prospecto-tareas'), client)); // misma versión que en app.js
-  modal.querySelector('#btn-enviar-referido').addEventListener('click', () => import('../components/enviar-referido.js?v=1').then(m => m.abrirEnviarReferido(client)));
+  modal.querySelector('#btn-enviar-referido').addEventListener('click', () => import('../components/enviar-referido.js?v=2').then(m => m.abrirEnviarReferido(client)));
   modal.querySelector('#btn-abrir-proyecto')?.addEventListener('click', () => { modal.remove(); window.appNavigate('detail', proyecto.id); });
   _estilosAsignarRep();
   _activarPregunta(modal, client, () => _showProspectoModal(client, user, db));

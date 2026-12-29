@@ -3,50 +3,46 @@
 (() => {
   const TX = {
     es: {
-      salir: 'Salir', gana: 'Recomienda la mejor agua y gana', ganaSub: 'Comparte tu enlace. Cuando alguien instala su sistema Renew Water, tú recibes un premio.',
+      salir: 'Salir', gana: 'Recomienda la mejor agua y gana', ganaSub: 'Agrega a quien quieras recomendar. Cuando instala su sistema Renew Water, tú recibes un premio.',
       invita: (n) => `${n} te invita a ganar con Renew`, telefono: 'Tu teléfono', enviar: 'Enviarme el código', entrarT: 'Entra con tu teléfono', entrarS: 'Te mandamos un código por WhatsApp. No necesitas contraseña ni ser cliente.',
       codigoT: 'Escribe tu código', codigoS: (t) => `Lo enviamos por WhatsApp al ${t}.`, codigo: 'Código de 6 números', entrar: 'Entrar', otro: 'Usar otro teléfono',
-      perfilT: 'Ya casi está', perfilS: 'Solo falta tu nombre para crear tu enlace.', nombre: 'Nombre completo', direccion: 'Dirección completa', dirEj: 'Calle, ciudad y código postal', crear: 'Crear mi enlace',
-      recomienda: (n) => `${n} te recomienda Renew Water`, recomiendaS: 'Agua más limpia para tu casa. Deja tus datos y el equipo Renew te llama en menos de 24 horas.', formT: 'Pide que te contacten', correo: 'Correo (opcional)',
-      acepto: 'Acepto que Renew me contacte por llamada, mensaje de texto o WhatsApp a este número. Aceptar no me obliga a comprar.', pedir: 'Quiero que me contacten',
-      listoT: 'Recibimos tus datos', listoS: 'El equipo Renew te va a contactar pronto. Mientras tanto, tú también puedes recomendar y ganar.', tambien: 'Quiero mi propio enlace',
+      perfilT: 'Ya casi está', perfilS: 'Solo falta tu nombre para abrir tu panel.', nombre: 'Nombre completo', direccion: 'Dirección completa', dirEj: 'Calle, ciudad y código postal', crear: 'Entrar a mi panel',
+      agT: 'Agrega un referido', agS: 'Escribe sus datos y el equipo Renew le contacta en menos de 24 horas.', suTel: 'Su teléfono', agregar: 'Agregar referido', otroRef: 'Agregar un referido',
+      acepto: 'Esta persona sabe que la recomiendo y acepta que Renew la contacte por llamada, mensaje de texto o WhatsApp.',
+      agOk: (n) => `Listo, agregaste a ${n}. El equipo Renew le va a contactar.`, agCasa: (n) => `Guardamos los datos de ${n}, pero no cuenta para premio porque vive en tu misma casa.`, agYa: (n) => `Guardamos los datos de ${n}, pero no cuenta para premio porque Renew ya tenía sus datos.`,
       cadaUno: 'por cada referido que instala, según cuántos lleves', hola: (n) => `Hola, ${n}`, vale: 'Tu próximo referido vale', falta: (n, m) => `Te ${n === 1 ? 'falta 1 instalación' : `faltan ${n} instalaciones`} para que cada referido valga ${m}.`, tope: 'Llegaste al nivel más alto. Todos tus próximos referidos valen lo mismo.',
       hechas: (n) => `${n} ${n === 1 ? 'instalación' : 'instalaciones'}`,
-      compT: 'Comparte tu enlace', compS: 'Tu amigo deja sus propios datos y queda registrado a tu nombre.', copiar: 'Copiar', copiado: 'Enlace copiado', wa: 'Compartir por WhatsApp', tuEnlace: 'O copia tu enlace',
-      waTxt: (l) => `Hola, te recomiendo Renew Water para mejorar el agua de tu casa. Deja tus datos aquí y te contactan: ${l}`,
       mesT: 'Premio de este mes', mesS: (m) => `Si la instalación de tu referido termina en ${m}, puedes escogerlo en lugar del dinero.`,
       ganT: 'Tus premios', recibido: 'Recibido', pendiente: 'Por recibir', escoge: (n) => `¿Cómo quieres tu premio por ${n}?`, dinero: 'Dinero', guardar: 'Guardar mi elección', cambiar: 'Cambiar', todos: (n) => `Ver los ${n}`, guardado: 'Listo, guardamos tu elección',
       est: { 'Por aprobar': 'En revisión', 'Aprobado': 'Aprobado, en camino', 'Pagado': 'Entregado' }, osm: 'Ósmosis inversa', sinPremios: 'Tu primer premio aparece aquí cuando termine la instalación de un referido.',
-      refT: 'Tus referidos', sinRef: 'Aún no tienes referidos. Comparte tu enlace con alguien que quiera mejorar su agua.', eta: { 'Registrado': 'Registrado', 'En proceso': 'En proceso', 'Instalado': 'Instalado', 'Premio ganado': 'Premio ganado', 'Cerrado': 'No continúa' },
+      refT: 'Tus referidos', sinRef: 'Aún no tienes referidos. Agrega a alguien que quiera mejorar su agua.', eta: { 'Registrado': 'Registrado', 'En proceso': 'En proceso', 'Instalado': 'Instalado', 'Premio ganado': 'Premio ganado', 'Cerrado': 'No continúa' },
       nivT: 'Cuánto ganas', rango: (a, b) => (b ? `Referidos ${a} a ${b}` : `Del ${a} en adelante`), osmFila: 'Solo ósmosis inversa',
-      regT: 'Cómo funciona', reglas: ['El premio se gana cuando la instalación de tu referido queda terminada.', 'Tu referido debe ser nuevo para Renew y no vivir en tu misma casa.', 'Si dos personas refieren a alguien, cuenta quien lo refirió primero.', 'Cada referido es válido por 12 meses.', 'Subir de nivel no cambia los premios que ya ganaste.'],
-      fiestaT: (n) => `¡Nivel ${n}!`, fiestaS: (m) => `Desde ahora, cada referido vale ${m}.`, fiestaB: 'Seguir compartiendo',
+      regT: 'Cómo funciona', reglas: ['Antes de agregar a alguien, pregúntale si quiere que Renew le contacte.', 'El premio se gana cuando la instalación de tu referido queda terminada.', 'Tu referido debe ser nuevo para Renew y no vivir en tu misma casa.', 'Si dos personas refieren a alguien, cuenta quien lo refirió primero.', 'Cada referido es válido por 12 meses.', 'Subir de nivel no cambia los premios que ya ganaste.'],
+      fiestaT: (n) => `¡Nivel ${n}!`, fiestaS: (m) => `Desde ahora, cada referido vale ${m}.`, fiestaB: 'Seguir recomendando',
       malAcceso: 'Este acceso ya se usó o venció. Entra con tu teléfono.', malEnlace: 'Este enlace no es válido. Pide a quien te lo mandó que lo comparta de nuevo.', red: 'No hay conexión. Revisa tu internet e intenta de nuevo.', reintentar: 'Intentar de nuevo',
       err: {},
     },
     en: {
-      salir: 'Sign out', gana: 'Recommend the best water and earn', ganaSub: 'Share your link. When someone installs their Renew Water system, you get a reward.',
+      salir: 'Sign out', gana: 'Recommend the best water and earn', ganaSub: 'Add the people you recommend. When they install their Renew Water system, you get a reward.',
       invita: (n) => `${n} invites you to earn with Renew`, telefono: 'Your phone number', enviar: 'Send me the code', entrarT: 'Sign in with your phone', entrarS: 'We send you a code on WhatsApp. No password needed, and you do not have to be a customer.',
       codigoT: 'Enter your code', codigoS: (t) => `We sent it on WhatsApp to ${t}.`, codigo: '6-digit code', entrar: 'Sign in', otro: 'Use another number',
-      perfilT: 'Almost there', perfilS: 'We just need your name to create your link.', nombre: 'Full name', direccion: 'Full address', dirEj: 'Street, city and ZIP code', crear: 'Create my link',
-      recomienda: (n) => `${n} recommends Renew Water`, recomiendaS: 'Cleaner water for your home. Leave your details and the Renew team will call you within 24 hours.', formT: 'Ask us to contact you', correo: 'Email (optional)',
-      acepto: 'I agree that Renew may contact me by call, text message or WhatsApp at this number. Agreeing does not require me to buy anything.', pedir: 'Please contact me',
-      listoT: 'We got your details', listoS: 'The Renew team will contact you soon. In the meantime, you can recommend Renew and earn too.', tambien: 'Get my own link',
+      perfilT: 'Almost there', perfilS: 'We just need your name to open your dashboard.', nombre: 'Full name', direccion: 'Full address', dirEj: 'Street, city and ZIP code', crear: 'Open my dashboard',
+      agT: 'Add a referral', agS: 'Enter their details and the Renew team will contact them within 24 hours.', suTel: 'Their phone number', agregar: 'Add referral', otroRef: 'Add a referral',
+      acepto: 'This person knows I am recommending them and agrees that Renew may contact them by call, text message or WhatsApp.',
+      agOk: (n) => `Done, you added ${n}. The Renew team will contact them.`, agCasa: (n) => `We saved ${n}'s details, but they do not count for a reward because they live in your home.`, agYa: (n) => `We saved ${n}'s details, but they do not count for a reward because Renew already had their details.`,
       cadaUno: 'for each referral who installs, based on how many you have', hola: (n) => `Hi, ${n}`, vale: 'Your next referral is worth', falta: (n, m) => `${n} more ${n === 1 ? 'installation' : 'installations'} until each referral is worth ${m}.`, tope: 'You reached the top level. All your next referrals are worth the same.',
       hechas: (n) => `${n} ${n === 1 ? 'installation' : 'installations'}`,
-      compT: 'Share your link', compS: 'Your friend enters their own details and is registered under your name.', copiar: 'Copy', copiado: 'Link copied', wa: 'Share on WhatsApp', tuEnlace: 'Or copy your link',
-      waTxt: (l) => `Hi, I recommend Renew Water to improve the water in your home. Leave your details here and they will contact you: ${l}`,
       mesT: 'This month\'s reward', mesS: (m) => `If your referral\'s installation is finished in ${m}, you can choose it instead of cash.`,
       ganT: 'Your rewards', recibido: 'Received', pendiente: 'On the way', escoge: (n) => `How would you like your reward for ${n}?`, dinero: 'Cash', guardar: 'Save my choice', cambiar: 'Change', todos: (n) => `See all ${n}`, guardado: 'Done, your choice is saved',
       est: { 'Por aprobar': 'Under review', 'Aprobado': 'Approved, on the way', 'Pagado': 'Delivered' }, osm: 'Reverse osmosis', sinPremios: 'Your first reward shows up here once a referral has their system installed.',
-      refT: 'Your referrals', sinRef: 'You have no referrals yet. Share your link with someone who wants better water.', eta: { 'Registrado': 'Registered', 'En proceso': 'In progress', 'Instalado': 'Installed', 'Premio ganado': 'Reward earned', 'Cerrado': 'Not continuing' },
+      refT: 'Your referrals', sinRef: 'You have no referrals yet. Add someone who wants better water.', eta: { 'Registrado': 'Registered', 'En proceso': 'In progress', 'Instalado': 'Installed', 'Premio ganado': 'Reward earned', 'Cerrado': 'Not continuing' },
       nivT: 'How much you earn', rango: (a, b) => (b ? `Referrals ${a} to ${b}` : `From ${a} on`), osmFila: 'Reverse osmosis only',
-      regT: 'How it works', reglas: ['You earn the reward when your referral\'s installation is complete.', 'Your referral must be new to Renew and not live in your home.', 'If two people refer the same person, the first one counts.', 'Each referral is valid for 12 months.', 'Moving up a level does not change rewards you already earned.'],
-      fiestaT: (n) => `Level ${n}!`, fiestaS: (m) => `From now on, each referral is worth ${m}.`, fiestaB: 'Keep sharing',
+      regT: 'How it works', reglas: ['Before adding someone, ask if they would like Renew to contact them.', 'You earn the reward when your referral\'s installation is complete.', 'Your referral must be new to Renew and not live in your home.', 'If two people refer the same person, the first one counts.', 'Each referral is valid for 12 months.', 'Moving up a level does not change rewards you already earned.'],
+      fiestaT: (n) => `Level ${n}!`, fiestaS: (m) => `From now on, each referral is worth ${m}.`, fiestaB: 'Keep recommending',
       malAcceso: 'This access was already used or has expired. Sign in with your phone.', malEnlace: 'This link is not valid. Ask the person who sent it to share it again.', red: 'You are offline. Check your connection and try again.', reintentar: 'Try again',
       err: {
         telefono: 'Enter a valid 10-digit phone number.', espera: 'Wait one minute before asking for another code.', limite: 'Too many attempts. Wait a while and try again.', whatsapp: 'We could not send the code on WhatsApp. Try again in a moment.',
-        codigo: 'The code is wrong or has expired.', nombre: 'Enter the full name.', direccion: 'Enter the full address.', email: 'The email is not valid.', acepta: 'Please check the box so we can contact you.', enlace: 'This link is not valid.',
+        codigo: 'The code is wrong or has expired.', nombre: 'Enter the full name.', direccion: 'Enter the full address.', email: 'The email is not valid.', acepta: 'Please confirm that this person agrees to be contacted.', propio: 'That is your own number. Enter the number of the person you recommend.', repetido: 'You already added someone with that phone number.', dia: 'You reached the limit of people you can add today. Try again tomorrow.', enlace: 'This link is not valid.',
         sesion: 'Your session expired. Sign in again with your phone.', cerrado: 'This reward is already being delivered and cannot be changed.', servidor: 'Something went wrong. Please try again.',
       },
     },
@@ -63,7 +59,6 @@
 
   const GOTA = 'M0 6 C 25 0 25 0 50 6 S 75 12 100 6 S 125 0 150 6 S 175 12 200 6 V 12 H 0 Z';
   const ola = (clase) => `<svg class="${clase}" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="${GOTA}"/></svg>`;
-  const WA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15L2 22l5.2-1.4A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-3-.2-.3A8.2 8.2 0 1 1 12 20.200Zm4.500-6.100c-.2-.1-1.500-.7-1.700-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.700 6.700 0 0 1-3.400-2.900c-.2-.4.2-.4.7-1.300a.4.4 0 0 0 0-.4L9.400 8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.200 5.200 5.200 0 0 0 1.100 2.700 11.900 11.900 0 0 0 4.500 4c1.700.7 2.300.8 3.200.6a2.700 2.700 0 0 0 1.800-1.200 2.200 2.200 0 0 0 .1-1.300c0-.1-.2-.2-.4-.3Z"/></svg>';
 
   async function api(ruta, body, token = pase, metodo = body ? 'POST' : 'GET') {
     let r;
@@ -77,7 +72,7 @@
   let reloj;
   function aviso(m) { const a = $('#aviso'); a.textContent = m; a.classList.add('on'); clearTimeout(reloj); reloj = setTimeout(() => a.classList.remove('on'), 2600); }
   function entrarCon(token) { pase = token; guardado.set(LLAVE, token); enlace = ''; history.replaceState(null, '', location.pathname); tablero(); }
-  async function salir() { pase = null; guardado.set(LLAVE, null); if (!montos.length) await cargarNiveles(); acceso(); }
+  async function salir() { pase = null; agregado = null; guardado.set(LLAVE, null); if (!montos.length) await cargarNiveles(); acceso(); }
 
   // Pinta una vista y la recuerda para repintarla al cambiar de idioma (sin perder lo escrito)
   function mostrar(fn) {
@@ -168,27 +163,7 @@
     pedirCodigo();
   }
 
-  /* ---------- Quien llega recomendado ---------- */
-  function formulario(quien) {
-    mostrar(() => {
-      vista.innerHTML = puerta(t().recomienda(esc(quien)), t().recomiendaS, '', `<h2>${t().formT}</h2>
-        <form class="pares" novalidate>${campo('nombre', t().nombre, 'autocomplete="name" required')}${campoTel('type="tel" inputmode="tel" autocomplete="tel-national" required')}
-        ${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}${campo('email', t().correo, 'type="email" autocomplete="email"')}
-        <label class="trampa" aria-hidden="true">Web<input name="sitio" tabindex="-1" autocomplete="off"></label>
-        <label class="casilla"><input type="checkbox" name="acepta"><span>${t().acepto}</span></label><p class="error" role="alert"></p><button class="boton">${t().pedir}</button></form>`, 'amigo');
-      oirPais();
-      enviarForm(async (d) => {
-        await api('/registrar', { ...d, telefono: diez(d.telefono), enlace }, null);
-        mostrar(() => {
-          vista.innerHTML = puerta(t().listoT, t().listoS, '', `<h2>${t().gana}</h2><p class="nota">${t().ganaSub}</p><form><button class="boton" type="button" id="tambien">${t().tambien}</button></form>`, 'amigo');
-          $('#tambien').onclick = () => (pase ? entrarCon(pase) : acceso());
-        });
-      });
-    });
-  }
-
   /* ---------- Tablero ---------- */
-  function qr(texto) { const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }).replace(/fill="black"/g, 'fill="#04283a"'); }
   const enIdioma = (o, k) => (lang === 'en' && o[k + '_en']) || o[k] || '';
   const mesHtml = (m) => {
     if (!m) return '';
@@ -206,7 +181,7 @@
       return `<label class="opcion"><input type="radio" name="op-${esc(p.id)}" value="${k}" ${(p.opcion ? p.opcion === k : !i) ? 'checked' : ''}><span>${k === 'dinero' ? `${t().dinero}: <strong>${usd(p.monto)}</strong>` : `<strong>${esc(enIdioma(o, 'nombre'))}</strong>`}${desc ? `<small>${esc(desc)}</small>` : ''}</span>${o.foto ? `<img src="${esc(o.foto)}" alt="">` : ''}</label>`;
     }).join('')}</fieldset><button type="button" class="boton" data-guardar="${esc(p.id)}">${t().guardar}</button></li>`;
   }
-  let editando = null;
+  let editando = null, agregado = null; // agregado: la última persona que registró
   const abiertas = new Set(); // listas largas que la persona desplegó
   const recorte = (clave, items, max) => (items.length > max + 1 && !abiertas.has(clave) ? items.slice(0, max).join('') + `<li><button type="button" class="sutil" data-todos="${clave}">${t().todos(items.length)}</button></li>` : items.join(''));
   let vigia = null;
@@ -225,7 +200,6 @@
     const ordenados = [...d.premios].sort((a, b) => (b.estado === 'Por aprobar' && !b.opcion) - (a.estado === 'Por aprobar' && !a.opcion));
     const pasos = ['Registrado', 'En proceso', 'Instalado', 'Premio ganado'];
     mostrar(() => {
-      const boton = `<a class="boton" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t().waTxt(d.enlace))}">${WA}${t().wa}</a>`;
       vista.innerHTML = `<section class="hero ${clase(d.nivel)}"><div class="hero-in">
           <div><h1 class="hola">${t().hola(esc(d.nombre.split(' ')[0]))}</h1><p class="vale">${t().vale}</p><p class="cifra">${usd(d.proximoMonto)}</p>
             <p class="falta">${d.siguienteNivel ? t().falta(d.siguienteNivel.faltan, usd(d.siguienteNivel.monto)) : t().tope}</p></div>
@@ -233,7 +207,9 @@
             <div class="marcas">${d.niveles.slice(1).map((n, i) => `<div class="marca-n ${d.ganados + 1 >= n.desde ? 'ya' : ''}" style="bottom:${(n.desde - 1) / tope * 88}%;--c:var(${color(i + 1)})"><b>${usd(n.monto)}</b></div>`).join('')}</div></div>
             <p class="tanque-pie">${t().hechas(d.ganados)}</p></div></div></section>
         <div class="cuerpo"><div class="col">
-          <section class="hoja compartir o1"><div><h2>${t().compT}</h2><p class="nota">${t().compS}</p>${boton}<p class="nota sep">${t().tuEnlace}</p><div class="enlace"><input readonly value="${esc(d.enlace.replace(/^https?:\/\//, ''))}" aria-label="${t().compT}"><button type="button" id="copiar">${t().copiar}</button></div></div><div class="qr">${qr(d.enlace)}</div></section>
+          <section class="hoja agregar o1"><h2>${t().agT}</h2><p class="nota">${t().agS}</p>${agregado ? `<p class="hecho ${agregado.cuenta ? '' : 'ojo'}" role="status">${t()[agregado.cuenta ? 'agOk' : agregado.casa ? 'agCasa' : 'agYa'](esc(agregado.nombre))}</p>` : ''}
+            <form class="pares" novalidate>${campo('nombre', t().nombre, 'autocomplete="off" required')}${campo('telefono', t().suTel, 'type="tel" inputmode="tel" autocomplete="off" placeholder="(813) 555-0123" required')}${campo('direccion', t().direccion, `autocomplete="off" placeholder="${t().dirEj}" required`)}
+            <label class="casilla"><input type="checkbox" name="acepta"><span>${t().acepto}</span></label><p class="error" role="alert"></p><button class="boton">${t().agregar}</button></form></section>
           ${mesHtml(d.premioMes)}
           <section class="hoja o3"><h2>${t().refT}</h2>${d.referidos.length ? `<ul class="lista">${recorte('ref', d.referidos.map(r => {
             const n = pasos.indexOf(r.etapa) + 1;
@@ -244,17 +220,22 @@
           <section class="hoja o2"><h2>${t().ganT}</h2><dl class="saldos"><div><dt>${t().pendiente}</dt><dd>${usd(d.pendiente)}</dd></div><div><dt>${t().recibido}</dt><dd>${usd(d.pagado)}</dd></div></dl>
             ${d.premios.length ? `<ul class="lista">${recorte('pre', ordenados.map(p => premioHtml(p)), 4)}</ul>` : `<p class="vacio">${t().sinPremios}</p>`}</section>
           <section class="hoja o4"><h2>${t().nivT}</h2><table class="niveles">${d.niveles.map((n, i) => `<tr class="${clase(i + 1)} ${d.nivel === i + 1 ? 'actual' : ''}"><th scope="row"><span></span>${t().rango(n.desde, d.niveles[i + 1] && d.niveles[i + 1].desde - 1)}</th><td>${usd(n.monto)}</td></tr>`).join('')}<tr><th scope="row">${t().osmFila}</th><td>${usd(d.osmosis)}</td></tr></table></section>
-        </div></div><div class="fijo">${boton}</div>`;
-      // En celular, al pasar la tarjeta de compartir, su botón queda fijo abajo
+        </div></div><div class="fijo"><button type="button" class="boton" id="ir">${t().otroRef}</button></div>`;
+      // En celular, al pasar el formulario, un botón fijo abajo lleva de vuelta a él
       vigia?.disconnect();
-      vigia = new IntersectionObserver(([x]) => vista.querySelector('.fijo')?.classList.toggle('on', !x.isIntersecting && x.boundingClientRect.top < 0));
-      vigia.observe(vista.querySelector('.compartir .boton'));
+      vigia = new IntersectionObserver(([x]) => vista.querySelector('.fijo')?.classList.toggle('on', !x.isIntersecting), { rootMargin: '0px 0px 100000px 0px' }); // solo cuenta haberlo pasado, aunque se baje de golpe
+      vigia.observe(vista.querySelector('.agregar .boton'));
       vista.querySelectorAll('[data-todos]').forEach(b => { b.onclick = () => { abiertas.add(b.dataset.todos); pintar(); }; });
       requestAnimationFrame(() => requestAnimationFrame(() => vista.querySelector('.agua')?.style.setProperty('--alto', alto + '%')));
-      $('#copiar').onclick = async () => {
-        try { await navigator.clipboard.writeText(d.enlace); } catch (e) { const i = vista.querySelector('.enlace input'); i.value = d.enlace; i.select(); document.execCommand('copy'); }
-        aviso(t().copiado);
-      };
+      const f = vista.querySelector('.agregar form');
+      $('#ir').onclick = () => { f.closest('section').scrollIntoView({ behavior: 'smooth' }); f.nombre.focus({ preventScroll: true }); };
+      enviarForm(async (x) => {
+        let r;
+        try { r = await api('/mis-referidos', { ...x, telefono: diez(x.telefono) }); } catch (e) { if (e.codigo === 'sesion') { salir(); aviso(e.message); return; } throw e; }
+        agregado = { ...r, nombre: x.nombre.split(' ')[0] };
+        await tablero(true);
+        vista.querySelector('.hecho')?.scrollIntoView({ block: 'center' });
+      });
       vista.querySelectorAll('[data-editar]').forEach(b => { b.onclick = () => { editando = b.dataset.editar; pintar(); }; });
       vista.querySelectorAll('[data-guardar]').forEach(b => {
         b.onclick = async () => {
@@ -301,7 +282,7 @@
     try {
       const e = await api('/enlace/' + encodeURIComponent(enlace), null, null);
       if (e.tipo === 'vendedor') return pase ? entrarCon(pase) : acceso(e.nombre);
-      formulario(e.nombre);
+      if (pase) entrarCon(pase); else acceso(); // enlace viejo entre amigos: ya no registra a nadie, solo da la entrada
     } catch (e) {
       if (e.codigo === 'enlace') { enlace = ''; if (pase) tablero(); else acceso(); aviso(t().malEnlace); } else sinCarga(e);
     }

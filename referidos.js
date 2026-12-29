@@ -12,6 +12,8 @@ const jwt = require('jsonwebtoken');
 
 const MIN = 60 * 1000, HORA = 60 * MIN, DIA = 24 * HORA;
 const CODIGO_VIGENCIA = 10 * MIN, CODIGO_INTENTOS = 5, CODIGO_ESPERA = MIN, CODIGO_POR_HORA = 5;
+const POR_DIA = 20; // personas que puede agregar al día quien refiere
+const MISMA_CASA = 'Es la misma casa de quien refiere';
 const CONFIG_BASE = {
     niveles: [{ desde: 1, monto: 500 }, { desde: 6, monto: 700 }, { desde: 10, monto: 1000 }],
     osmosis: 200,
@@ -128,16 +130,16 @@ const dolares = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFra
 const TXT = {
     es: {
         codigo: (c) => `*Renew Referidos*\nTu código es *${c}*. Vence en 10 minutos.\n\nNo lo compartas con nadie: Renew nunca te lo va a pedir.`,
-        registrado: (n) => `*¡Tienes un nuevo referido!*\n${n} dejó sus datos con tu enlace. El equipo Renew le va a contactar.\n\nSigue su avance aquí:`,
+        registrado: (n) => `*¡Tienes un nuevo referido!*\nAgregaste a ${n} El equipo Renew le va a contactar en menos de 24 horas.\n\nSigue su avance aquí:`,
         ganado: (n, m, sube) => `*¡Ganaste un premio!*\nLa instalación de ${n} está completa y tu recompensa es de *${dolares(m)}*.${sube ? `\n\n*Subiste al nivel ${sube.nivel}:* tu próximo referido vale ${dolares(sube.monto)}.` : ''}\n\nEntra y escoge cómo la quieres recibir:`,
-        invitar: (n, m, url) => `*Renew Referidos*\nHola ${n}, ya tienes tu panel para recomendar Renew Water. Ganas hasta *${m}* por cada persona que instale su sistema.\n\n*Entra aquí, sin registrarte:*\n${url}\n\nEste acceso es solo tuyo, no lo reenvíes. Para invitar a alguien, comparte el enlace que verás dentro de tu panel.`,
+        invitar: (n, m, url) => `*Renew Referidos*\nHola ${n}, ya tienes tu panel para recomendar Renew Water. Ganas hasta *${m}* por cada persona que instale su sistema.\n\n*Entra aquí, sin registrarte:*\n${url}\n\nDentro de tu panel agregas a las personas que quieras recomendar: su nombre, teléfono y dirección. Este acceso es solo tuyo, no lo reenvíes.`,
         pagado: (q) => `*Tu premio fue entregado*\n${q}\n\n¡Gracias por recomendar Renew! Míralo aquí:`,
     },
     en: {
         codigo: (c) => `*Renew Referrals*\nYour code is *${c}*. It expires in 10 minutes.\n\nDo not share it with anyone: Renew will never ask for it.`,
-        registrado: (n) => `*You have a new referral!*\n${n} signed up with your link. The Renew team will reach out.\n\nFollow their progress here:`,
+        registrado: (n) => `*You have a new referral!*\nYou added ${n} The Renew team will reach out within 24 hours.\n\nFollow their progress here:`,
         ganado: (n, m, sube) => `*You earned a reward!*\n${n}'s installation is complete and your reward is *${dolares(m)}*.${sube ? `\n\n*You reached level ${sube.nivel}:* your next referral is worth ${dolares(sube.monto)}.` : ''}\n\nSign in and choose how to receive it:`,
-        invitar: (n, m, url) => `*Renew Referrals*\nHi ${n}, your dashboard to recommend Renew Water is ready. You earn up to *${m}* for each person who installs their system.\n\n*Open it here, no sign-up needed:*\n${url}\n\nThis access is only for you, please do not forward it. To invite someone, share the link you will see inside your dashboard.`,
+        invitar: (n, m, url) => `*Renew Referrals*\nHi ${n}, your dashboard to recommend Renew Water is ready. You earn up to *${m}* for each person who installs their system.\n\n*Open it here, no sign-up needed:*\n${url}\n\nInside your dashboard you add the people you want to recommend: their name, phone and address. This access is only for you, please do not forward it.`,
         pagado: (q) => `*Your reward has been delivered*\n${q}\n\nThank you for recommending Renew! See it here:`,
     },
 };
@@ -419,7 +421,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         const ganados = validos.length, actual = nivelDe(ganados + 1, cfg); // el nivel es lo que vale su próximo referido
         const suma = (estados) => validos.filter(p => estados.includes(p.estado)).reduce((s, p) => s + Number(p.monto), 0);
         res.json({
-            nombre: r.nombre, idioma: r.idioma, enlace: enlaceDe(r.codigo), vendedor: r.vendedor_nombre || '',
+            nombre: r.nombre, idioma: r.idioma, vendedor: r.vendedor_nombre || '',
             ganados, nivel: actual.nivel, proximoMonto: actual.monto,
             siguienteNivel: actual.siguiente ? { ...actual.siguiente, faltan: actual.siguiente.desde - 1 - ganados } : null,
             niveles: nivelesOrdenados(cfg), osmosis: Number(cfg.osmosis),
@@ -471,7 +473,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         if (!d.telefono) throw new ErrorVisible('Escribe un teléfono válido de 10 dígitos.', 400, { codigo: 'telefono' });
         if (!/\d/.test(d.direccion) || d.direccion.length < 8) throw new ErrorVisible('Escribe la dirección completa.', 400, { codigo: 'direccion' });
         if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw new ErrorVisible('El correo no es válido.', 400, { codigo: 'email' });
-        if (b?.acepta !== true) throw new ErrorVisible('Falta aceptar que Renew pueda contactar a esta persona.', 400, { codigo: 'acepta' });
+        if (b?.acepta !== true) throw new ErrorVisible('Falta confirmar que esta persona acepta que Renew la contacte.', 400, { codigo: 'acepta' });
         return d;
     }
 
@@ -481,7 +483,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         // A quien refiere no se le pide dirección: si es cliente, vale la de su ficha
         const clientes = await todas('clientes_maestro', 'id, telefono, direccion');
         const casas = [referidor.direccion, ...clientes.filter(c => c.id === referidor.cliente_id || tel10(c.telefono) === referidor.telefono).map(c => c.direccion)];
-        if (casas.some(casa => mismaCasa(d.direccion, casa))) return 'Es la misma casa de quien refiere';
+        if (casas.some(casa => mismaCasa(d.direccion, casa))) return MISMA_CASA;
         const ya = ok(await supabase.from('referidos').select('referidor_id').eq('telefono', d.telefono).neq('estado', 'No cuenta').limit(1));
         if (ya?.length) return ya[0].referidor_id === referidor.id ? 'Ya lo había referido esta misma persona' : 'Ya lo había referido otra persona';
         if (clientes.some(c => tel10(c.telefono) === d.telefono)) return 'Ya era cliente o prospecto de Renew';
@@ -500,14 +502,14 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             acepta_contacto: true, acepta_en: iso(), vence_en: iso(new Date(ahora()).setUTCFullYear(new Date(ahora()).getUTCFullYear() + 1)), created_at: iso(), updated_at: iso(),
         };
         let { error } = await supabase.from('referidos').insert(fila);
-        if (error?.code === '23505') { // otro enlace lo registró en este mismo instante
+        if (error?.code === '23505') { // otra persona lo agregó en este mismo instante
             Object.assign(fila, { estado: 'No cuenta', motivo: 'Ya lo había referido otra persona' });
             ({ error } = await supabase.from('referidos').insert(fila));
         }
         if (error) throw error;
         const contacto = `*Nombre:* ${d.nombre}\n*Teléfono:* ${legible(d.telefono)}\n*WhatsApp:* wa.me/${conPais(d.telefono)}\n*Dirección:* ${d.direccion}\n*Lo refirió:* ${referidor.nombre}${usuario ? `\n*Lo registró:* ${nombreUsr(usuario)}` : ''}`;
         if (fila.estado === 'No cuenta') {
-            const txt = `*Referido que no cuenta para premio*\n${contacto}\n*Motivo:* ${fila.motivo}\n\nDejó sus datos de nuevo: puede valer la pena llamarle.`;
+            const txt = `*Referido que no cuenta para premio*\n${contacto}\n*Motivo:* ${fila.motivo}\n\nYa estaba en el sistema: puede valer la pena llamarle.`;
             avisar('referido_no_cuenta', [await alVendedor(fila.vendedor_id, txt, fila.id), alEquipo(txt, fila.id)]);
             return fila;
         }
@@ -525,18 +527,19 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         ok(await supabase.from('referidos').update({ lead_id }).eq('id', fila.id));
         fila.lead_id = lead_id;
         const txt = `*Nuevo referido*\n${contacto}${fila.vendedor_nombre ? `\n*Vendedor:* ${fila.vendedor_nombre}` : '\n*Vendedor:* sin asignar (Call Center)'}\n\nHay que contactarle en menos de 24 horas.`;
-        avisar('referido_nuevo', [await alVendedor(fila.vendedor_id, txt, fila.id), alEquipo(txt, fila.id), alReferidor(referidor, T(referidor).registrado(nombreCorto(d.nombre)))]);
+        avisar('referido_nuevo', [await alVendedor(fila.vendedor_id, txt, fila.id), alEquipo(txt, fila.id), alReferidor(referidor, T(referidor).registrado(nombreCorto(d.nombre).replace(/\.?$/, '.')))]);
         return fila;
     }
 
-    app.post('/api/referidos/registrar', ruta(async (req, res) => {
-        frenar(req, 'registrar', 10);
-        if (req.body?.sitio) return res.json({ ok: true }); // casilla invisible: solo la llenan los robots
-        const d = datosReferido(req.body);
-        const referidor = await uno('referidores', 'codigo', limpiarCodigo(req.body?.enlace));
-        if (!referidor) throw new ErrorVisible('Este enlace no es válido.', 404, { codigo: 'enlace' });
-        await registrarReferido(d, referidor);
-        res.json({ ok: true }); // la misma respuesta siempre: no se revela si ya era cliente
+    // Quien refiere agrega a la persona a mano desde su panel. A ella no se le envía ningún mensaje ni enlace.
+    app.post('/api/referidos/mis-referidos', ruta(async (req, res) => {
+        const r = await referidorDe(req), d = datosReferido({ ...req.body, email: '' });
+        if (d.telefono === r.telefono) throw new ErrorVisible('Ese es tu propio teléfono. Escribe el de la persona que recomiendas.', 400, { codigo: 'propio' });
+        const suyos = await todas('referidos', 'id, telefono, registrado_por, created_at', q => q.eq('referidor_id', r.id));
+        if (suyos.some(x => x.telefono === d.telefono)) throw new ErrorVisible('Ya habías agregado a alguien con ese teléfono.', 409, { codigo: 'repetido' });
+        if (suyos.filter(x => !x.registrado_por && ahora() - new Date(x.created_at).getTime() < DIA).length >= POR_DIA) throw new ErrorVisible(`Puedes agregar hasta ${POR_DIA} personas por día. Sigue mañana.`, 429, { codigo: 'dia' });
+        const f = await registrarReferido(d, r);
+        res.json({ ok: true, cuenta: f.estado !== 'No cuenta', casa: f.motivo === MISMA_CASA });
     }));
 
     // ── Seguimiento: contacto, notas y proyecto de cada referido ─────────────
@@ -644,7 +647,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         for (const r of await porIds('referidores', 'id, nombre', 'id', refs.map(x => x.referidor_id).filter(id => !nombres.has(id)))) nombres.set(r.id, r.nombre);
         res.json({
             enlace: enlaceDe(codigoVendedor(yo)), admin: esAdmin(req.usuario), premioMes: mesActual(await premiosMes()),
-            referidores: referidores.map(r => ({ id: r.id, nombre: r.nombre, telefono: r.telefono, enlace: enlaceDe(r.codigo), referidos: refs.filter(x => x.referidor_id === r.id && x.estado !== 'No cuenta').length }))
+            referidores: referidores.map(r => ({ id: r.id, nombre: r.nombre, telefono: r.telefono, referidos: refs.filter(x => x.referidor_id === r.id && x.estado !== 'No cuenta').length }))
                 .sort((a, b) => b.referidos - a.referidos || a.nombre.localeCompare(b.nombre)),
             referidos: casos.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(({ referidor_id, ...x }) => ({ ...x, referidor: nombres.get(referidor_id) || '', premios: premios.filter(p => p.referido_id === x.id) })),
         });
@@ -693,7 +696,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             referidores: referidores.map(r => {
                 const suyos = premios.filter(p => p.referidor_id === r.id && p.estado !== 'Anulado');
                 return {
-                    id: r.id, nombre: r.nombre, telefono: r.telefono, vendedor: r.vendedor_nombre || '', enlace: enlaceDe(r.codigo), created_at: r.created_at,
+                    id: r.id, nombre: r.nombre, telefono: r.telefono, vendedor: r.vendedor_nombre || '', created_at: r.created_at,
                     referidos: refs.filter(x => x.referidor_id === r.id && x.estado !== 'No cuenta').length, ganados: suyos.length,
                     nivel: nivelDe(suyos.length + 1, cfg).nivel, total: suyos.reduce((s, p) => s + Number(p.monto), 0), ventas: suyos.reduce((s, p) => s + Number(p.venta || 0), 0),
                 };

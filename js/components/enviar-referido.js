@@ -16,7 +16,7 @@ export async function abrirEnviarReferido(cliente) {
     const estado = d.entro ? `Ya entró a su panel y ${lleva}. Si se lo envías otra vez, recibe un acceso nuevo.`
         : d.enviado_en ? `Se le envió el ${fecha(d.enviado_en)}${d.enviado_por ? ` (${esc(d.enviado_por)})` : ''} y todavía no entra. Si lo envías otra vez, el anterior deja de servir.`
         : d.ya ? `Ya está en el programa y ${lleva}. Le llega un acceso que abre su panel directo.`
-        : 'Le llega a su WhatsApp un acceso personal. Entra directo a su panel, sin registrarse, y desde ahí comparte su enlace.';
+        : 'Le llega a su WhatsApp un acceso personal. Entra directo a su panel, sin registrarse, y ahí agrega a las personas que recomienda.';
     cuerpo.innerHTML = `<div class="rfi rfi-form">
         <p class="rfi-nota" style="font-size:.92rem;margin:0;">${estado}</p>
         <dl class="rfi-datos"><div><dt>WhatsApp</dt><dd>${tel(d.telefono)}</dd></div><div><dt>Atiende sus referidos</dt><dd>${esc(d.vendedor || 'Call Center')}</dd></div></dl>

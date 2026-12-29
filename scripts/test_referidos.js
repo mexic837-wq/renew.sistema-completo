@@ -24,9 +24,8 @@ async function entorno(t) {
         e.db.referidores.find(x => x.telefono === telefono).direccion = direccion || null; // como si viniera de su ficha
         return p.token;
     };
-    e.enlace = async (token) => (await e.pedir('GET', '/mi', null, token)).enlace.split('r=')[1];
     let n = 0;
-    e.referir = (enlace, x = {}) => { n++; return e.pedir('POST', '/registrar', { enlace, nombre: `Persona ${n}`, telefono: '813555' + (2000 + n), direccion: `${n} Oak Ave, Tampa, FL 33610`, acepta: true, ...x }); };
+    e.referir = (pase, x = {}) => { n++; return e.pedir('POST', '/mis-referidos', { nombre: `Persona ${n}`, telefono: '813555' + (2000 + n), direccion: `${n} Oak Ave, Tampa, FL 33610`, acepta: true, ...x }, pase); };
     // El referido compra y su instalación termina
     e.comprar = (ref, x = {}, equipos = { suavizadorCasa: true }) => {
         const cid = 'c_' + ref.id + (x.sufijo || '');
@@ -70,7 +69,7 @@ test('recorrido completo: Luis → Pedro → María → instalación → aprobac
     const pedro = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO, luis);
     assert.equal(e.db.referidores[0].vendedor_id, 'u1');
     e.whatsapp.length = 0;
-    assert.equal((await e.referir(await e.enlace(pedro), { nombre: 'María López Díaz' })).status, 200);
+    assert.equal((await e.referir(pedro, { nombre: 'María López Díaz' })).status, 200);
     await new Promise(r => setTimeout(r, 30));
     assert.deepEqual(e.whatsapp.map(m => m.whatsapp).sort(), ['18135550101', '1' + PEDRO, 'grupo'].sort());
     const lead = e.db.call_center_prospectos[0];
@@ -105,7 +104,7 @@ test('recorrido completo: Luis → Pedro → María → instalación → aprobac
 
 test('once ventas: los niveles suben sin cambiar los premios anteriores', async (t) => {
     const e = await entorno(t);
-    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO), enlace = await e.enlace(k);
+    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO), enlace = k;
     for (let i = 0; i < 11; i++) await e.referir(enlace);
     e.db.referidos.forEach((r, i) => e.comprar(r, {}, i === 1 ? { osmosisReversa: true } : undefined));
     await e.revisar();
@@ -118,20 +117,22 @@ test('quién no cuenta: repetido, mismo teléfono, misma casa, lead o cliente pr
     const e = await entorno(t);
     e.db.clientes_maestro.push({ id: 'viejo', telefono: '(813) 555-7001' });
     e.db.call_center_prospectos.push({ id: 'l0', telefono: '+18135557002', estado: 'rechazado' });
-    const a = await e.enlace(await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO)), b = await e.enlace(await e.entrar('8135551001', 'Rosa Díaz', '9 Pine Rd, Tampa, FL 33602'));
-    const casos = [{ telefono: PEDRO }, { direccion: '100 main st, tampa fl 33602' }, { telefono: '8135557001' }, { telefono: '8135557002' }];
-    for (const c of casos) { const r = await e.referir(a, c); assert.equal(r.status, 200); assert.equal(r.motivo, undefined, 'no se revela el motivo'); }
+    const a = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO), b = await e.entrar('8135551001', 'Rosa Díaz', '9 Pine Rd, Tampa, FL 33602');
+    assert.equal((await e.referir(a, { telefono: PEDRO })).codigo, 'propio');
+    const casos = [{ direccion: '100 main st, tampa fl 33602' }, { telefono: '8135557001' }, { telefono: '8135557002' }];
+    for (const c of casos) { const r = await e.referir(a, c); assert.equal(r.status, 200); assert.equal(r.cuenta, false); assert.equal(r.casa, !!c.direccion); assert.equal(r.motivo, undefined, 'el motivo interno no se revela'); }
     assert.ok(e.db.referidos.every(r => r.estado === 'No cuenta' && r.motivo));
     await Promise.all([e.referir(a, { telefono: '8135557777' }), e.referir(b, { telefono: '8135557777' })]);
     assert.equal(e.db.referidos.filter(r => r.telefono === '8135557777' && r.estado === 'Registrado').length, 1, 'solo gana uno');
     assert.equal(e.db.call_center_prospectos.filter(l => l.telefono === '8135557777').length, 1);
-    await e.referir(b, { telefono: '8135557777' });
-    assert.equal(e.db.referidos.at(-1).estado, 'No cuenta');
+    const c = await e.entrar('8135551002', 'Raúl Paz', '3 Fir Rd, Tampa, FL 33602');
+    assert.equal((await e.referir(c, { telefono: '8135557777' })).cuenta, false);
+    assert.equal((await e.referir(c, { telefono: '8135557777' })).codigo, 'repetido');
 });
 
 test('12 meses, cancelados, otras líneas y dos proyectos', async (t) => {
     const e = await entorno(t);
-    const enlace = await e.enlace(await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO));
+    const enlace = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO);
     for (let i = 0; i < 5; i++) await e.referir(enlace);
     const [tarde, atiempo, cancela, solar, doble] = e.db.referidos, est = (r) => e.db.referidos.find(x => x.id === r.id).estado;
     const pa = e.comprar(atiempo, { fase_id: 'f1' }), pc = e.comprar(cancela);
@@ -150,7 +151,7 @@ test('12 meses, cancelados, otras líneas y dos proyectos', async (t) => {
 
 test('alerta de 24 horas: una sola vez y solo si nadie lo tocó', async (t) => {
     const e = await entorno(t);
-    const enlace = await e.enlace(await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO));
+    const enlace = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO);
     await e.referir(enlace); await e.referir(enlace);
     e.db.call_center_prospectos[1].historial_llamadas = [{}];
     e.reloj.ms += 23 * 36e5; await e.revisar(); assert.ok(!e.whatsapp.some(m => m.evento === 'referido_24h'));
@@ -174,7 +175,7 @@ test('acceso: código, límites y pases separados', async (t) => {
     assert.equal((await e.pedir('GET', '/mi', null, 'u2')).status, 401);
     assert.equal((await e.pedir('GET', '/admin', null, 'u1')).status, 403);
     // Otro referidor no toca premios ajenos
-    await e.referir(await e.enlace(k)); e.comprar(e.db.referidos[0]); await e.revisar();
+    await e.referir(k); e.comprar(e.db.referidos[0]); await e.revisar();
     const otro = await e.entrar('8135551001', 'Rosa Díaz', '9 Pine Rd, Tampa');
     assert.equal((await e.pedir('POST', `/premios/${e.db.referidos_premios[0].id}/elegir`, { opcion: 'dinero' }, otro)).status, 404);
     assert.equal((await e.pedir('GET', '/mi', null, otro)).referidos.length, 0);
@@ -202,7 +203,7 @@ test('premio sorpresa: solo Admin/CEO, vale el del mes en que se ganó y no camb
     assert.equal((await e.pedir('PUT', '/premio-mes/2027-01', { nombre: 'TV' }, 'u2')).status, 400, 'falta la foto');
     for (const m of ['2026-12', '2029-01', '2027-13', 'x']) assert.equal((await e.pedir('PUT', '/premio-mes/' + m, TV, 'u2')).status, 400, m);
     assert.equal((await e.pedir('PUT', '/premio-mes/2027-01', TV, 'u2')).status, 200);
-    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO), enlace = await e.enlace(k);
+    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO), enlace = k;
     for (let i = 0; i < 3; i++) await e.referir(enlace);
     e.comprar(e.db.referidos[0]); e.comprar(e.db.referidos[1], {}, { osmosisReversa: true }); await e.revisar();
     let mi = await e.pedir('GET', '/mi', null, k);
@@ -232,7 +233,7 @@ test('privacidad: cada vendedor ve solo lo de su enlace; Admin y CEO ven todo', 
     const liga = async (u) => (await e.pedir('GET', '/vendedor', null, u)).enlace.split('r=')[1];
     assert.notEqual(await liga('u1'), await liga('u3'));
     const pedro = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO, await liga('u1')), rosa = await e.entrar('8135551001', 'Rosa Díaz', '9 Pine Rd, Tampa', await liga('u3'));
-    await e.referir(await e.enlace(pedro), { nombre: 'María de Luis' }); await e.referir(await e.enlace(rosa), { nombre: 'Juan de Marta' });
+    await e.referir(pedro, { nombre: 'María de Luis' }); await e.referir(rosa, { nombre: 'Juan de Marta' });
     e.db.referidos.forEach(r => e.comprar(r)); await e.revisar();
     const ve = async (u) => { const v = await e.pedir('GET', '/vendedor', null, u); return [v.referidos.map(r => r.nombre), v.referidores.map(r => r.nombre), v.admin]; };
     assert.deepEqual(await ve('u1'), [['María de Luis'], ['Pedro Gómez'], false]);
@@ -258,7 +259,7 @@ test('solo teléfonos de EE. UU.: un +58 no entra ni se registra', async (t) => 
     assert.equal((await e.pedir('GET', '/niveles')).venezuela, false);
     assert.equal((await e.pedir('POST', '/codigo', { telefono: '584141234567' })).status, 400);
     const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO);
-    assert.equal((await e.referir(await e.enlace(k), { telefono: '0424 765 4321' })).status, 400);
+    assert.equal((await e.referir(k, { telefono: '0424 765 4321' })).status, 400);
 });
 
 test('seguimiento: contacto, notas y proyecto desde Referidos, sin duplicar ni cruzar vendedores', async (t) => {
@@ -266,7 +267,7 @@ test('seguimiento: contacto, notas y proyecto desde Referidos, sin duplicar ni c
     const liga = (await e.pedir('GET', '/vendedor', null, 'u1')).enlace.split('r=')[1];
     const pedro = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO, liga);
     e.whatsapp.length = 0;
-    await e.referir(await e.enlace(pedro), { nombre: 'María López' });
+    await e.referir(pedro, { nombre: 'María López' });
     await new Promise(r => setTimeout(r, 30));
     const ref = e.db.referidos[0], caso = `/caso/${ref.id}`, ve = async (u, r) => (await e.pedir('GET', r, null, u)).referidos[0];
     for (const w of ['grupo', '18135550101']) {
@@ -298,7 +299,7 @@ test('seguimiento: contacto, notas y proyecto desde Referidos, sin duplicar ni c
 });
 test('proyecto: Admin escoge quién atiende, se usa el cliente que ya exista y no aplica a quien no cuenta', async (t) => {
     const e = await entorno(t);
-    const k = await e.enlace(await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO));
+    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO);
     await e.referir(k); await e.referir(k); await e.referir(k, { direccion: DIR_PEDRO });
     const [uno, dos, no] = e.db.referidos;
     assert.equal((await e.pedir('POST', `/caso/${uno.id}/proyecto`, {}, 'u1')).status, 404, 'sin vendedor solo lo ve administración');
@@ -345,7 +346,6 @@ test('enlace a un cliente: entra sin registrarse, una sola vez, y solo lo envía
     assert.equal(x.status, 200);
     const mi = await e.pedir('GET', '/mi', null, x.token);
     assert.equal(mi.nombre, 'Marta Díaz');
-    assert.ok(!mi.enlace.includes('acceso'));
     assert.equal((await entrar(a2)).status, 410, 'una sola vez');
     assert.equal((await ver('c1', 'u1')).entro, true);
     assert.equal(db.referidores.length, 1);
@@ -369,7 +369,7 @@ test('enlace a un cliente: entra sin registrarse, una sola vez, y solo lo envía
 
 test('a quien refiere solo se le pide el nombre; si es cliente, su casa sale de su ficha', async (t) => {
     const e = await entorno(t);
-    const k = await e.entrar(PEDRO, 'Pedro Gómez'), enlace = await e.enlace(k);
+    const k = await e.entrar(PEDRO, 'Pedro Gómez'), enlace = k;
     assert.equal(e.db.referidores[0].direccion, null);
     assert.ok(await e.entrar(PEDRO), 'vuelve a entrar sin que le pidan nada');
     assert.equal(e.db.referidores.length, 1);
@@ -379,4 +379,27 @@ test('a quien refiere solo se le pide el nombre; si es cliente, su casa sale de 
     await e.referir(enlace, { direccion: '100 Main St, Tampa, FL 33602' });
     assert.equal(e.db.referidos[1].motivo, 'Es la misma casa de quien refiere');
     assert.equal((await e.referir(enlace, { direccion: '' })).status, 400, 'al amigo sí se le pide');
+});
+
+test('agregar a mano: a quién se avisa, permiso obligatorio, límite diario y enlaces viejos', async (t) => {
+    const e = await entorno(t), liga = (await e.pedir('GET', '/vendedor', null, 'u1')).enlace.split('r=')[1];
+    const con = await e.entrar(PEDRO, 'Pedro Gómez', null, liga), sin = await e.entrar('8135551001', 'Rosa Díaz');
+    const avisos = async (pase, x) => { e.whatsapp.length = 0; assert.equal((await e.referir(pase, x)).cuenta, true); await new Promise(r => setTimeout(r, 30)); return e.whatsapp.map(m => m.whatsapp).sort(); };
+    assert.deepEqual(await avisos(con, { telefono: '8135559001' }), ['18135550101', '1' + PEDRO, 'grupo'].sort(), 'equipo, representante y quien refirió; nunca al amigo');
+    assert.deepEqual(await avisos(sin, { telefono: '8135559002' }), ['18135551001', 'grupo'], 'sin representante: equipo y quien refirió');
+    assert.match(e.whatsapp.find(m => m.whatsapp === 'grupo').texto, /sin asignar/);
+    assert.equal((await e.referir(con, { acepta: false })).codigo, 'acepta');
+    assert.equal((await e.referir(undefined)).status, 401);
+    assert.equal((await e.referir('u1')).status, 401);
+    assert.equal((await e.referir(con, { direccion: '' })).codigo, 'direccion');
+    for (let i = 0; i < 19; i++) assert.equal((await e.referir(con)).status, 200);
+    assert.equal((await e.referir(con)).codigo, 'dia');
+    e.reloj.ms += 25 * 36e5;
+    assert.equal((await e.referir(con)).status, 200);
+    // El formulario público de los amigos ya no existe; el enlace viejo solo da la entrada
+    const viejo = e.db.referidores[0].codigo;
+    const r = await e.pedir('POST', '/registrar', { enlace: viejo, nombre: 'Ana Ruiz', telefono: '8135559003', direccion: '1 Oak Ave, Tampa', acepta: true }).catch(() => ({ status: 404 }));
+    assert.equal(r.status, 404);
+    assert.equal((await e.pedir('GET', '/enlace/' + viejo)).tipo, 'referidor');
+    assert.equal((await e.pedir('GET', '/mi', null, con)).enlace, undefined);
 });

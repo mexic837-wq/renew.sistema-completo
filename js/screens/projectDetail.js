@@ -872,9 +872,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
           } catch (err) { btn.disabled = false; showToast(err.message, 'error'); }
       });
   }));
-  document.getElementById('pd-enviar-referido')?.addEventListener('click', () => import('../components/enviar-referido.js?v=1').then(m => m.abrirEnviarReferido(linkedCliente)));
+  document.getElementById('pd-enviar-referido')?.addEventListener('click', () => import('../components/enviar-referido.js?v=2').then(m => m.abrirEnviarReferido(linkedCliente)));
   document.getElementById('btn-cambiar-rep')?.addEventListener('click', async () => {
-      const { _abrirAsignarVendedor } = await import('./clients.js?v=43'); // misma versión que en app.js
+      const { _abrirAsignarVendedor } = await import('./clients.js?v=44'); // misma versión que en app.js
       _abrirAsignarVendedor(linkedCliente, () => renderDetail(deal.id));
   });
   screen.querySelectorAll('[data-quitar-colab]').forEach(b => b.addEventListener('click', async () => {

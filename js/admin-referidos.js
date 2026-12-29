@@ -5,7 +5,7 @@
    También se abre dentro de la app, en Referidos → Administrar (screens/misReferidos.js).
    ============================================================ */
 import { api, hoja, esc } from './screens/servicios.js?v=13';
-import { estilos, chip, tel, conPais, fecha, usd, toast, copiar, conBoton, tablero, detalleReferido, nombreMes, subirFoto } from './components/referidos-ui.js?v=5';
+import { estilos, chip, tel, conPais, fecha, usd, toast, conBoton, tablero, detalleReferido, nombreMes, subirFoto } from './components/referidos-ui.js?v=5';
 
 const estado = { datos: null, tab: 'referidos', premio: 'Por aprobar', etapa: '', vendedor: 'todos', q: '' };
 const EQUIPOS = { sistema: 'Sistema de agua', osmosis: 'Solo ósmosis inversa' };
@@ -118,7 +118,7 @@ function accion(tipo, p, canvas) {
 }
 
 const casos = () => estado.datos.referidos.map(r => ({ ...r, premios: estado.datos.premios.filter(p => p.referido_id === r.id) }));
-const contexto = (canvas) => ({ refs: casos(), estado, admin: true, vendedores: estado.datos.vendedores, recargar: () => renderReferidosAdmin(canvas), vacio: 'Aún no hay referidos. Llegan aquí cuando alguien deja sus datos en el enlace de quien lo recomendó.',
+const contexto = (canvas) => ({ refs: casos(), estado, admin: true, vendedores: estado.datos.vendedores, recargar: () => renderReferidosAdmin(canvas), vacio: 'Aún no hay referidos. Llegan aquí cuando quien refiere agrega a alguien en su panel.',
     verPremios: () => { Object.assign(estado, { tab: 'premios', premio: 'Por aprobar', q: '' }); pintar(canvas); } });
 const referidos = (cont, canvas) => tablero(cont, contexto(canvas));
 
@@ -164,11 +164,9 @@ function editarMes(k, canvas) {
 
 function referidores(cont) {
     const l = estado.datos.referidores;
-    cont.innerHTML = l.length ? `<table class="rfi-tabla"><thead><tr><th>Referidor</th><th>Vendedor</th><th class="num">Referidos</th><th class="num">Instalaciones</th><th class="num">Nivel</th><th class="num">Premios</th><th class="num">Ventas</th><th></th></tr></thead><tbody>${l.map((r, i) => `<tr>
+    cont.innerHTML = l.length ? `<table class="rfi-tabla"><thead><tr><th>Referidor</th><th>Vendedor</th><th class="num">Referidos</th><th class="num">Instalaciones</th><th class="num">Nivel</th><th class="num">Premios</th><th class="num">Ventas</th></tr></thead><tbody>${l.map(r => `<tr>
         <td>${contacto(r.nombre, r.telefono)}</td><td data-l="Vendedor">${esc(r.vendedor || 'Sin vendedor')}</td><td data-l="Referidos" class="num">${r.referidos}</td><td data-l="Instalaciones" class="num">${r.ganados}</td>
-        <td data-l="Nivel" class="num">${r.nivel}</td><td data-l="Premios" class="num"><b>${usd(r.total)}</b></td><td data-l="Ventas" class="num">${usd(r.ventas)}</td>
-        <td><div class="rfi-acc"><button class="rfi-btn" data-i="${i}"><i class="fa-regular fa-copy"></i> Enlace</button></div></td></tr>`).join('')}</tbody></table>` : '<p class="rfi-vacio">Aún no hay referidores</p>';
-    cont.querySelectorAll('[data-i]').forEach(b => { b.onclick = () => copiar(l[b.dataset.i].enlace); });
+        <td data-l="Nivel" class="num">${r.nivel}</td><td data-l="Premios" class="num"><b>${usd(r.total)}</b></td><td data-l="Ventas" class="num">${usd(r.ventas)}</td></tr>`).join('')}</tbody></table>` : '<p class="rfi-vacio">Aún no hay referidores</p>';
 }
 
 function config(cont, canvas) {

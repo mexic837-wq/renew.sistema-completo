@@ -4,7 +4,7 @@
 -- actualizar una versión anterior: se puede repetir y no borra datos.
 --
 --   - referidores:        quien comparte su enlace (cualquier persona, entra con su teléfono).
---   - referidos:          cada persona que llegó por un enlace o que registró un vendedor.
+--   - referidos:          cada persona que agregó quien refiere en su panel, o que registró un vendedor.
 --   - referidos_premios:  un premio por cada proyecto terminado (proyecto_id único).
 --   - referidos_premios_mes: el premio sorpresa de cada mes (lo ponen Admin y CEO).
 --   - referidos_config:   montos por nivel y equipo que se puede escoger (se edita en Admin).
@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS public.referidores (
     nombre            TEXT NOT NULL,
     telefono          TEXT NOT NULL UNIQUE,          -- 10 dígitos
     direccion         TEXT,
-    codigo            TEXT NOT NULL UNIQUE,          -- va en su enlace y su QR
+    codigo            TEXT NOT NULL UNIQUE,          -- identifica a quien refiere
     vendedor_id       TEXT,
     vendedor_nombre   TEXT,
     idioma            TEXT NOT NULL DEFAULT 'es' CHECK (idioma IN ('es', 'en')),
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS public.referidos (
     cliente_id            TEXT,
     vendedor_id           TEXT,
     vendedor_nombre       TEXT,
-    registrado_por        TEXT,                      -- vacío si el referido dejó sus propios datos
+    registrado_por        TEXT,                      -- vacío si lo agregó quien refiere
     registrado_por_nombre TEXT,
     acepta_contacto       BOOLEAN NOT NULL DEFAULT false,
     acepta_en             TIMESTAMPTZ,
