@@ -2,10 +2,10 @@
    RENEW OS – admin-referidos.js
    Sección "Referidos" del panel (solo Admin y CEO): premios por aprobar y pagar,
    referidos por etapa, premio sorpresa del mes, mejores referidores y montos.
-   También se abre dentro de la app, en Referidos → Administrar (screens/misReferidos.js).
+   También es lo que Admin y CEO ven en Referidos dentro de la app (screens/misReferidos.js).
    ============================================================ */
 import { api, hoja, esc } from './screens/servicios.js?v=13';
-import { estilos, chip, tel, conPais, fecha, usd, toast, conBoton, tablero, detalleReferido, nombreMes, subirFoto } from './components/referidos-ui.js?v=5';
+import { estilos, chip, tel, conPais, fecha, usd, toast, conBoton, barra, acciones, tablero, quienes, detalleReferido, nombreMes, subirFoto } from './components/referidos-ui.js?v=6';
 
 const estado = { datos: null, tab: 'referidos', premio: 'Por aprobar', etapa: '', vendedor: 'todos', q: '' };
 const EQUIPOS = { sistema: 'Sistema de agua', osmosis: 'Solo ósmosis inversa' };
@@ -35,7 +35,7 @@ export async function renderReferidosAdmin(canvas, abrir = {}) {
         Object.assign(abrir, { referido: '', ver: '' }); // atendido solo cuando ya está en pantalla (la app puede dibujar la sección dos veces)
         if (pedido) {
             const ctx = contexto(canvas), r = ctx.refs.find(x => x.id === pedido);
-            if (r) detalleReferido(r, { ...ctx, pintar: () => pintar(canvas) }); else toast('Ese referido ya no está', 'warning');
+            if (r) detalleReferido(r, ctx); else toast('Ese referido ya no está', 'warning');
         }
     } catch (e) { canvas.innerHTML = `<div class="srv-tema rfi" style="margin-top:24px;"><div class="rfi-caja rfi-vacio">${esc(e.message)}</div></div>`; }
 }
@@ -45,12 +45,11 @@ function pintar(canvas) {
     const de = (e) => d.premios.filter(p => p.estado === e), suma = (l, k = 'monto') => l.reduce((s, p) => s + Number(p[k] || 0), 0);
     const cifra = (t, v, s = '') => `<div><dt>${t}</dt><dd>${v}</dd><small>${s}</small></div>`;
     const cuentan = d.referidos.filter(r => r.estado !== 'No cuenta').length;
-    const tab = (k, t) => `<button role="tab" data-tab="${k}" aria-selected="${estado.tab === k}">${t}</button>`;
     const hoy = d.premiosMes.find(m => m.mes === d.mesActual);
     canvas.innerHTML = `<div class="srv-tema rfi" style="margin-top:24px;">
-        ${hoy ? '' : `<div class="rfi-aviso"><span>Falta el premio sorpresa de ${nombreMes(d.mesActual)}. Mientras tanto, solo se ofrece dinero.</span><button class="rfi-btn" id="rfi-poner">Poner premio</button></div>`}
-        <div class="rfi-caja">
-            <div class="rfi-tabs" role="tablist">${tab('referidos', 'Referidos')}${tab('premios', `Premios${de('Por aprobar').length ? ` (${de('Por aprobar').length})` : ''}`)}${tab('mes', 'Premio del mes')}${tab('referidores', 'Quienes refieren')}${tab('config', 'Configuración')}</div>
+        ${barra([['referidos', 'Referidos'], ['referidores', 'Quienes refieren'], ['premios', `Premios${de('Por aprobar').length ? ` (${de('Por aprobar').length})` : ''}`], ['mes', 'Premio del mes'], ['config', 'Configuración']], estado.tab)}
+        ${hoy || estado.tab === 'config' ? '' : `<div class="rfi-aviso"><span>Falta el premio sorpresa de ${nombreMes(d.mesActual)}. Mientras tanto, solo se ofrece dinero.</span><button class="rfi-btn" id="rfi-poner">Poner premio</button></div>`}
+        <div class="${['referidos', 'referidores'].includes(estado.tab) ? '' : 'rfi-caja'}">
             ${estado.tab === 'premios' ? `<dl class="rfi-cifras">
             ${cifra('Por aprobar', de('Por aprobar').length, usd(suma(de('Por aprobar'))))}
             ${cifra('Aprobados, sin pagar', de('Aprobado').length, usd(suma(de('Aprobado'))))}
@@ -61,8 +60,7 @@ function pintar(canvas) {
             <div id="rfi-cont"></div>
         </div></div>`;
     canvas.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => { estado.tab = b.dataset.tab; estado.q = ''; pintar(canvas); }; });
-    const tabs = canvas.querySelector('.rfi-tabs'), activa = tabs.querySelector('[aria-selected="true"]');
-    tabs.scrollLeft = activa.offsetLeft - tabs.offsetLeft - 40; // que la pestaña abierta se vea completa en celular
+    acciones(canvas, contexto(canvas));
     const poner = canvas.querySelector('#rfi-poner'); if (poner) poner.onclick = () => editarMes(d.mesActual, canvas);
     ({ premios, referidos, mes, referidores, config })[estado.tab](canvas.querySelector('#rfi-cont'), canvas);
 }
@@ -118,9 +116,11 @@ function accion(tipo, p, canvas) {
 }
 
 const casos = () => estado.datos.referidos.map(r => ({ ...r, premios: estado.datos.premios.filter(p => p.referido_id === r.id) }));
-const contexto = (canvas) => ({ refs: casos(), estado, admin: true, vendedores: estado.datos.vendedores, recargar: () => renderReferidosAdmin(canvas), vacio: 'Aún no hay referidos. Llegan aquí cuando quien refiere agrega a alguien en su panel.',
+const contexto = (canvas) => ({ refs: casos(), estado, admin: true, vendedores: estado.datos.vendedores, referidores: estado.datos.referidores, enlace: estado.datos.enlace,
+    premioMes: estado.datos.premiosMes.find(m => m.mes === estado.datos.mesActual), recargar: () => renderReferidosAdmin(canvas), pintar: () => pintar(canvas),
     verPremios: () => { Object.assign(estado, { tab: 'premios', premio: 'Por aprobar', q: '' }); pintar(canvas); } });
 const referidos = (cont, canvas) => tablero(cont, contexto(canvas));
+const referidores = (cont, canvas) => quienes(cont, contexto(canvas));
 
 // Premio sorpresa: el mes actual y los próximos, más los ya pasados como historial
 function mes(cont, canvas) {
@@ -160,13 +160,6 @@ function editarMes(k, canvas) {
         if (!q.dataset.seguro) { q.dataset.seguro = 1; q.textContent = 'Sí, quitar'; er.textContent = 'Quien ganó este mes y aún no escogió ya no lo podrá pedir.'; return; }
         conBoton(q, er, async () => { await enviar('/premio-mes/' + k, {}, 'DELETE'); await listo('Premio quitado'); });
     };
-}
-
-function referidores(cont) {
-    const l = estado.datos.referidores;
-    cont.innerHTML = l.length ? `<table class="rfi-tabla"><thead><tr><th>Referidor</th><th>Vendedor</th><th class="num">Referidos</th><th class="num">Instalaciones</th><th class="num">Nivel</th><th class="num">Premios</th><th class="num">Ventas</th></tr></thead><tbody>${l.map(r => `<tr>
-        <td>${contacto(r.nombre, r.telefono)}</td><td data-l="Vendedor">${esc(r.vendedor || 'Sin vendedor')}</td><td data-l="Referidos" class="num">${r.referidos}</td><td data-l="Instalaciones" class="num">${r.ganados}</td>
-        <td data-l="Nivel" class="num">${r.nivel}</td><td data-l="Premios" class="num"><b>${usd(r.total)}</b></td><td data-l="Ventas" class="num">${usd(r.ventas)}</td></tr>`).join('')}</tbody></table>` : '<p class="rfi-vacio">Aún no hay referidores</p>';
 }
 
 function config(cont, canvas) {

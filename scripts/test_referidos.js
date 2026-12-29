@@ -403,3 +403,46 @@ test('agregar a mano: a quién se avisa, permiso obligatorio, límite diario y e
     assert.equal((await e.pedir('GET', '/enlace/' + viejo)).tipo, 'referidor');
     assert.equal((await e.pedir('GET', '/mi', null, con)).enlace, undefined);
 });
+
+test('pasar a prospecto: una sola ficha, sin proyecto, y el premio sigue ligado', async (t) => {
+    const e = await entorno(t), liga = (await e.pedir('GET', '/vendedor', null, 'u1')).enlace.split('r=')[1];
+    const pedro = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO, liga), sola = await e.entrar('8135551001', 'Rosa Díaz');
+    await e.referir(pedro, { nombre: 'María López' }); await e.referir(sola, { nombre: 'Juan Sosa' }); await e.referir(pedro, { nombre: 'Eva Ruiz' }); await e.referir(pedro, { direccion: DIR_PEDRO });
+    const [maria, juan, eva, no] = e.db.referidos, pasar = (r, u, b = {}) => e.pedir('POST', `/caso/${r.id}/prospecto`, b, u);
+    for (const [u, c] of [['u3', 404], [null, 401]]) assert.equal((await pasar(maria, u)).status, c);
+    assert.equal((await pasar(no, 'u1')).status, 409);
+    const dos = await Promise.all([pasar(maria, 'u1'), pasar(maria, 'u1')]);
+    assert.deepEqual(dos.map(x => x.status).sort(), [200, 409]);
+    assert.equal((await pasar(maria, 'u1')).nuevo, false);
+    assert.equal(e.db.clientes_maestro.length, 1); assert.equal(e.db.proyectos_dinamicos.length, 0);
+    const [c] = e.db.clientes_maestro;
+    assert.deepEqual([c.nombre, c.macro_estado, c.vendedor_asignado_id, c.origen_nombre], ['María López', 'Prospecto', 'u1', 'Pedro Gómez']);
+    assert.equal(e.db.call_center_prospectos[0].estado, 'aceptado');
+    await e.revisar();
+    let v = (await e.pedir('GET', '/vendedor', null, 'u1')).referidos.find(r => r.id === maria.id);
+    assert.deepEqual([v.estado, v.ficha, v.cliente_id, v.proyecto], ['Registrado', 'Prospecto', c.id, null]);
+    // Admin lo asigna: se avisa al vendedor y, si no tenía, queda como suyo
+    e.whatsapp.length = 0;
+    assert.equal((await pasar(juan, 'u2', { responsable_id: 'u3' })).nuevo, true);
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(e.db.referidos[1].vendedor_id, 'u3'); assert.equal(e.whatsapp.length, 1); assert.match(e.whatsapp[0].texto, /Nuevo prospecto para ti/);
+    // Si ya tenía ficha, se usa esa
+    e.db.clientes_maestro.push({ id: 'previa', telefono: eva.telefono, vendedor_asignado_id: 'u1', macro_estado: 'Prospecto' });
+    assert.deepEqual([(await pasar(eva, 'u1')).cliente_id, e.db.clientes_maestro.length], ['previa', 3]);
+    // Después el proyecto y el premio
+    assert.equal((await e.pedir('POST', `/caso/${maria.id}/proyecto`, {}, 'u1')).cliente_id, c.id);
+    e.db.proyectos_dinamicos[0].fase_id = 'f3'; await e.revisar();
+    assert.equal(e.db.referidos_premios[0].referidor_id, e.db.referidores[0].id);
+});
+
+test('cuántos referidos tiene cada cliente: todos ven el número, cada vendedor solo sus nombres', async (t) => {
+    const e = await entorno(t), liga = (await e.pedir('GET', '/vendedor', null, 'u1')).enlace.split('r=')[1];
+    const pedro = await e.entrar(PEDRO, 'Pedro Gómez', null, liga);
+    await e.referir(pedro, { nombre: 'De Luis' }); await e.referir(pedro, { nombre: 'De Marta' }); e.db.referidos[1].vendedor_id = 'u3';
+    e.db.clientes_maestro.push({ id: 'cp', nombre: 'Pedro Gómez', telefono: PEDRO, vendedor_asignado_id: 'u1' });
+    const luis = await e.pedir('GET', '/invitar/cp', null, 'u1'), ana = await e.pedir('GET', '/invitar/cp', null, 'u2');
+    assert.deepEqual([luis.referidos, luis.lista.map(x => x.nombre)], [2, ['De Luis']]);
+    assert.equal(ana.lista.length, 2);
+    const [f] = (await e.pedir('GET', '/vendedor', null, 'u1')).referidores;
+    assert.deepEqual([f.referidos, f.ganados, f.nivel], [2, 0, 1]);
+});

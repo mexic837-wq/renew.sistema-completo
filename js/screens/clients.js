@@ -1293,7 +1293,7 @@ function _showProspectoModal(client, user, db) {
       <div style="margin:16px 24px 0;flex-shrink:0;">
         <p style="font-size:0.75rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin:0 0 8px;">Referidos</p>
         <button type="button" id="btn-enviar-referido" style="width:100%;min-height:48px;padding:10px 14px;border:1px solid #25d36670;border-radius:12px;background:#25d3661f;color:var(--text-primary);font:inherit;font-size:0.9rem;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">
-          <i class="fa-brands fa-whatsapp" style="color:#16a34a;font-size:1.1rem;"></i> Enviar enlace de referido
+          <i class="fa-brands fa-whatsapp" style="color:#16a34a;font-size:1.1rem;"></i> Enviar enlace de referido <span data-cuantos hidden style="padding:3px 10px;border-radius:99px;background:#00776f;color:#fff;font-size:0.8rem;"></span>
         </button>
       </div>
 
@@ -1342,7 +1342,8 @@ function _showProspectoModal(client, user, db) {
   document.body.appendChild(modal);
 
   import('./tareas.js?v=4').then(m => m.pintarTareasCliente(modal.querySelector('#prospecto-tareas'), client)); // misma versión que en app.js
-  modal.querySelector('#btn-enviar-referido').addEventListener('click', () => import('../components/enviar-referido.js?v=2').then(m => m.abrirEnviarReferido(client)));
+  modal.querySelector('#btn-enviar-referido').addEventListener('click', () => import('../components/enviar-referido.js?v=3').then(m => m.abrirEnviarReferido(client)));
+  import('../components/enviar-referido.js?v=3').then(m => m.contarReferidos(client, modal.querySelector('#btn-enviar-referido [data-cuantos]')));
   modal.querySelector('#btn-abrir-proyecto')?.addEventListener('click', () => { modal.remove(); window.appNavigate('detail', proyecto.id); });
   _estilosAsignarRep();
   _activarPregunta(modal, client, () => _showProspectoModal(client, user, db));
