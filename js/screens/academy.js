@@ -80,14 +80,15 @@ const _AC_CSS = `
 .ac-cat .ac-ico{width:44px;height:44px;border-radius:12px;font-size:1.1rem;}
 .ac-go{margin-left:auto;color:var(--text-muted);font-size:.7rem;opacity:.6;}
 .ac-thumb{width:40px;height:40px;border-radius:11px;object-fit:cover;flex-shrink:0;background:var(--surface-alt);}
-.ac-del{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--text-muted);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:.15s;flex-shrink:0;}
-.ac-item:hover .ac-del,.ac-del:focus{opacity:1;}
-.ac-del:hover{background:rgba(239,68,68,.1);color:#ef4444;}
-.ac-edit{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--text-muted);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:.15s;flex-shrink:0;margin-left:auto;}
-.ac-item:hover .ac-edit,.ac-edit:focus{opacity:1;}
-.ac-edit:hover{background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary);}
-.ac-edit + .ac-del{margin-left:-6px;}
-@media(hover:none){.ac-del,.ac-edit{opacity:1;}}
+.ac-cat .ac-thumb{width:44px;height:44px;border-radius:12px;}
+.ac-cat h3,.ac-item h4,.ac-cat p,.ac-item p{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3;overflow-wrap:anywhere;}
+.ac-acts{position:absolute;z-index:1;right:8px;top:50%;transform:translateY(-50%);display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--surface);opacity:0;transition:.15s;}
+.ac-acts button{width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--text-muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.15s;}
+.academy-card:hover .ac-acts,.academy-card:focus-within .ac-acts{opacity:1;}
+.academy-card:hover .ac-acts + .ac-go,.academy-card:focus-within .ac-acts + .ac-go{visibility:hidden;}
+.ac-acts .ac-edit:hover{background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary);}
+.ac-acts .ac-del:hover{background:rgba(239,68,68,.1);color:#ef4444;}
+@media(hover:none){.ac-acts{position:static;transform:none;opacity:1;padding:0;margin-right:-6px;flex-shrink:0;}.ac-acts + .ac-go{display:none;}}
 .ac-grupo{margin-bottom:32px;}
 .ac-grupo .ac-grid{margin-bottom:0;}
 .ac-videos{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:22px 16px;}
@@ -156,15 +157,17 @@ const _AC_ICONOS = [
     ['fa-globe', '#0d9488'], ['fa-folder', '#eab308'], ['fa-file-pdf', '#dc2626'], ['fa-graduation-cap', '#a855f7'],
     ['fa-house', '#10b981'], ['fa-handshake', '#f97316'], ['fa-star', '#facc15'], ['fa-dollar-sign', '#16a34a'],
 ];
-const _acItem = ({ onclick = '', cls = '', attrs = '', thumb, ico, c, title, meta, delId, editId }) => {
+const _acItem = ({ onclick = '', cls = '', attrs = '', thumb, ico, c, title, meta, editId, seccion }) => {
     const ic = _acIcono(thumb);
     if (ic) { ico = ic.ico; c = ic.c; thumb = null; }
     return `
-    <div class="ac-item academy-card ${cls}" ${attrs} ${onclick ? `onclick="${onclick}"` : ''} data-search="${_escHtml(String(title || '').toLowerCase())}">
+    <div class="${seccion ? 'ac-cat' : 'ac-item'} academy-card ${cls}" ${attrs} ${onclick ? `onclick="${onclick}"` : ''} data-search="${_escHtml(String(title || '').toLowerCase())}">
         ${thumb ? `<img class="ac-thumb" src="${_escHtml(thumb)}" alt="" loading="lazy">` : `<div class="ac-ico" style="--c:${c}"><i class="fa-solid ${ico}"></i></div>`}
-        <div class="ac-txt"><h4>${_escHtml(title)}</h4>${meta ? `<p>${_escHtml(meta)}</p>` : ''}</div>
-        ${editId ? `<button class="ac-edit" title="Editar" onclick="event.stopPropagation(); window.mainEditItem('${editId}');"><i class="fa-solid fa-pen text-xs"></i></button>` : ''}
-        ${delId ? `<button class="ac-del" title="Eliminar" onclick="event.stopPropagation(); if(confirm('¿Eliminar esto de forma permanente?')) window.deleteAcademyItem('${delId}', this);"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
+        <div class="ac-txt">${seccion ? `<h3>${_escHtml(title)}</h3>` : `<h4>${_escHtml(title)}</h4>`}${meta ? `<p>${_escHtml(meta)}</p>` : ''}</div>
+        ${editId ? `<div class="ac-acts">
+            <button class="ac-edit" title="Editar" aria-label="Editar" onclick="event.stopPropagation(); window.mainEditItem('${editId}');"><i class="fa-solid fa-pen text-xs"></i></button>
+            <button class="ac-del" title="Eliminar" aria-label="Eliminar" onclick="event.stopPropagation(); if(confirm('¿Eliminar esto de forma permanente?')) window.deleteAcademyItem('${editId}', this);"><i class="fa-solid fa-trash-can text-xs"></i></button></div>` : ''}
+        ${seccion ? '<i class="fa-solid fa-chevron-right ac-go"></i>' : ''}
     </div>`;
 };
 // Unidad que tiene algo guardado: 'Solar', 'Water' o '' (ambas)
@@ -194,19 +197,24 @@ const _acMedia = (item, m, editable) => {
             <button title="Eliminar" aria-label="Eliminar" onclick="event.stopPropagation(); if(confirm('¿Eliminar esto de forma permanente?')) window.deleteAcademyItem('${item.id}', this);"><i class="fa-solid fa-trash-can text-xs"></i></button></div>` : ''}
     </div>`;
 };
+const _acCarpeta = (i, { editable, carpeta, total = () => null, seccion }) => _acItem({
+    ...carpeta(i), seccion, thumb: i.miniaturaUrl, ico: 'fa-folder', c: '#eab308', title: i.titulo || 'Carpeta sin nombre', meta: i.notas || total(i) || 'Carpeta', editId: editable && i.id });
+const _acOrden = (items) => [...items].sort((a, b) => (a.titulo || '').localeCompare(b.titulo || '', 'es', { numeric: true }));
+/** Las carpetas de Inicio van con las secciones, antes que las fijas. */
+const _acCarpetasInicio = (items, op) => _acOrden(items.filter(i => i.is_folder && !i.parent_id)).map(i => _acCarpeta(i, { ...op, seccion: true })).join('');
 /** Contenido de una carpeta o sección, por grupos. `carpeta(item)`: atributos para abrirla. */
-const _acGrupos = (items, { editable = false, carpeta, total = () => null }) => {
-    const porTitulo = [...items].sort((a, b) => (a.titulo || '').localeCompare(b.titulo || '', 'es', { numeric: true }));
-    const con = porTitulo.filter(i => !i.is_folder).map(i => [i, _acFileMeta(i)]), acc = (id) => (editable ? { delId: id, editId: id } : {});
+const _acGrupos = (items, op) => {
+    const editable = !!op.editable;
+    const porTitulo = _acOrden(items);
+    const con = porTitulo.filter(i => !i.is_folder).map(i => [i, _acFileMeta(i)]);
     const vertical = (i, m) => m.isVideo && ytVertical(i.enlace);
     const grupo = (titulo, cls, html) => (html.length ? `<section class="ac-grupo"><div class="ac-label">${titulo}</div><div class="${cls}">${html.join('')}</div></section>` : '');
-    return grupo('Carpetas', 'ac-grid', porTitulo.filter(i => i.is_folder).map(i => _acItem({
-            ...carpeta(i), thumb: i.miniaturaUrl, ico: 'fa-folder', c: '#eab308', title: i.titulo || 'Carpeta sin nombre', meta: i.notas || total(i) || 'Carpeta', ...acc(i.id) })))
+    return grupo('Carpetas', 'ac-grid', porTitulo.filter(i => i.is_folder).map(i => _acCarpeta(i, op)))
         + grupo('Videos', 'ac-videos', con.filter(([i, m]) => m.isVideo && !vertical(i, m)).map(([i, m]) => _acMedia(i, m, editable)))
         + grupo('Shorts', 'ac-shorts', con.filter(([i, m]) => vertical(i, m)).map(([i, m]) => _acMedia(i, m, editable)))
         + grupo('Archivos', 'ac-videos', con.filter(([, m]) => !m.isVideo && !m.isNote).map(([i, m]) => _acMedia(i, m, editable)))
         + grupo('Notas', 'ac-grid', con.filter(([, m]) => m.isNote).map(([i, m]) => _acItem({
-            onclick: `window.viewAcademyNote('${i.id}')`, thumb: i.miniaturaUrl, ico: m.icon, c: m.c, title: _acTitle(i, m), meta: m.label, ...acc(i.id) })));
+            onclick: `window.viewAcademyNote('${i.id}')`, thumb: i.miniaturaUrl, ico: m.icon, c: m.c, title: _acTitle(i, m), meta: m.label, editId: editable && i.id })));
 };
 const _acEmpty = (text) => `<div class="ac-empty"><i class="fa-regular fa-folder-open"></i>${_escHtml(text)}</div>`;
 
@@ -468,17 +476,19 @@ export function renderAcademy() {
         return true;
     });
 
-    let itemsHtml = _acGrupos(currentItems, {
+    const opciones = {
         editable: true,
         carpeta: (item) => ({ onclick: `window.mainAcademyFolder='${item.id}'; window.reloadAcademy()` }),
         total: (item) => { const n = allContent.filter(i => i.parent_id === item.id && i.tipo !== 'ELIMINADO').length; return `${n} ${n === 1 ? 'elemento' : 'elementos'}`; },
-    });
+    };
+    const enInicio = !window.mainAcademyFolder;
+    let itemsHtml = _acGrupos(enInicio ? currentItems.filter(i => !i.is_folder) : currentItems, opciones);
     if (!itemsHtml && window.mainAcademyFolder) itemsHtml = _acEmpty(t('academy_empty') || 'Carpeta vacía');
 
     const sectionsHtml = window.mainAcademyFolder ? '' : `
         <div id="academia-menu-principal">
             <div class="ac-label">Secciones</div>
-            <div class="ac-grid">${_acCatsHtml(activeAcademyDeptFilter)}</div>
+            <div class="ac-grid">${_acCarpetasInicio(currentItems, opciones)}${_acCatsHtml(activeAcademyDeptFilter)}</div>
         </div>`;
 
     const closeMenu = `this.closest('.ac-menu').classList.remove('open');`;
@@ -1170,8 +1180,7 @@ export function renderAcademy() {
         <div class="ac-wrap">
         <div id="academia-menu-principal">
           <div class="ac-label">Secciones</div>
-          <div class="ac-grid">${_acCatsHtml(activeAcademyDeptFilter)}</div>
-          <div id="ac-inicio">${_acGrupos(visibleContent.filter(i => i.is_folder && !i.parent_id), { carpeta: (f) => ({ attrs: `data-carpeta-inicio="${f.id}"` }) })}</div>
+          <div class="ac-grid">${_acCarpetasInicio(visibleContent, { carpeta: (f) => ({ attrs: `data-carpeta-inicio="${f.id}"` }) })}${_acCatsHtml(activeAcademyDeptFilter)}</div>
         </div>
 
         <div id="academia-subvista" class="hidden">
@@ -1202,7 +1211,7 @@ export function renderAcademy() {
       });
   }
 
-  const cards = document.querySelectorAll('.ac-cat');
+  const cards = document.querySelectorAll('.ac-cat:not(.academy-card)');
   cards.forEach(card => {
     card.addEventListener('click', () => {
       const directLink = card.getAttribute('data-link');
