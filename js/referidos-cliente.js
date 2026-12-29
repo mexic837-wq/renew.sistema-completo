@@ -3,7 +3,7 @@
 (() => {
   const TX = {
     es: {
-      salir: 'Salir', gana: 'Recomienda agua mejor y gana', ganaSub: 'Comparte tu enlace. Cuando alguien instala su sistema Renew Water, tú recibes un premio.',
+      salir: 'Salir', gana: 'Recomienda la mejor agua y gana', ganaSub: 'Comparte tu enlace. Cuando alguien instala su sistema Renew Water, tú recibes un premio.',
       invita: (n) => `${n} te invita a ganar con Renew`, telefono: 'Tu teléfono', enviar: 'Enviarme el código', entrarT: 'Entra con tu teléfono', entrarS: 'Te mandamos un código por WhatsApp. No necesitas contraseña ni ser cliente.',
       codigoT: 'Escribe tu código', codigoS: (t) => `Lo enviamos por WhatsApp al ${t}.`, codigo: 'Código de 6 números', entrar: 'Entrar', otro: 'Usar otro teléfono',
       perfilT: 'Ya casi está', perfilS: 'Solo faltan tus datos para crear tu enlace.', nombre: 'Nombre completo', direccion: 'Dirección completa', dirEj: 'Calle, ciudad y código postal', crear: 'Crear mi enlace',
@@ -25,7 +25,7 @@
       err: {},
     },
     en: {
-      salir: 'Sign out', gana: 'Recommend better water and earn', ganaSub: 'Share your link. When someone installs their Renew Water system, you get a reward.',
+      salir: 'Sign out', gana: 'Recommend the best water and earn', ganaSub: 'Share your link. When someone installs their Renew Water system, you get a reward.',
       invita: (n) => `${n} invites you to earn with Renew`, telefono: 'Your phone number', enviar: 'Send me the code', entrarT: 'Sign in with your phone', entrarS: 'We send you a code on WhatsApp. No password needed, and you do not have to be a customer.',
       codigoT: 'Enter your code', codigoS: (t) => `We sent it on WhatsApp to ${t}.`, codigo: '6-digit code', entrar: 'Sign in', otro: 'Use another number',
       perfilT: 'Almost there', perfilS: 'We just need your details to create your link.', nombre: 'Full name', direccion: 'Full address', dirEj: 'Street, city and ZIP code', crear: 'Create my link',
