@@ -130,12 +130,14 @@ const TXT = {
         codigo: (c) => `*Renew Referidos*\nTu código es *${c}*. Vence en 10 minutos.\n\nNo lo compartas con nadie: Renew nunca te lo va a pedir.`,
         registrado: (n) => `*¡Tienes un nuevo referido!*\n${n} dejó sus datos con tu enlace. El equipo Renew le va a contactar.\n\nSigue su avance aquí:`,
         ganado: (n, m, sube) => `*¡Ganaste un premio!*\nLa instalación de ${n} está completa y tu recompensa es de *${dolares(m)}*.${sube ? `\n\n*Subiste al nivel ${sube.nivel}:* tu próximo referido vale ${dolares(sube.monto)}.` : ''}\n\nEntra y escoge cómo la quieres recibir:`,
+        invitar: (n, m, url) => `*Renew Referidos*\nHola ${n}, ya tienes tu panel para recomendar Renew Water. Ganas hasta *${m}* por cada persona que instale su sistema.\n\n*Entra aquí, sin registrarte:*\n${url}\n\nEste acceso es solo tuyo, no lo reenvíes. Para invitar a alguien, comparte el enlace que verás dentro de tu panel.`,
         pagado: (q) => `*Tu premio fue entregado*\n${q}\n\n¡Gracias por recomendar Renew! Míralo aquí:`,
     },
     en: {
         codigo: (c) => `*Renew Referrals*\nYour code is *${c}*. It expires in 10 minutes.\n\nDo not share it with anyone: Renew will never ask for it.`,
         registrado: (n) => `*You have a new referral!*\n${n} signed up with your link. The Renew team will reach out.\n\nFollow their progress here:`,
         ganado: (n, m, sube) => `*You earned a reward!*\n${n}'s installation is complete and your reward is *${dolares(m)}*.${sube ? `\n\n*You reached level ${sube.nivel}:* your next referral is worth ${dolares(sube.monto)}.` : ''}\n\nSign in and choose how to receive it:`,
+        invitar: (n, m, url) => `*Renew Referrals*\nHi ${n}, your dashboard to recommend Renew Water is ready. You earn up to *${m}* for each person who installs their system.\n\n*Open it here, no sign-up needed:*\n${url}\n\nThis access is only for you, please do not forward it. To invite someone, share the link you will see inside your dashboard.`,
         pagado: (q) => `*Your reward has been delivered*\n${q}\n\nThank you for recommending Renew! See it here:`,
     },
 };
@@ -196,7 +198,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             if (e instanceof ErrorVisible) return res.status(e.status).json({ error: e.message, ...e.extra });
             console.error('[REFERIDOS]', req.method, req.path, e.message);
             const falta = /referid/.test(e.message || '') && /(does not exist|schema cache|find the table)/i.test(e.message);
-            res.status(500).json({ error: falta && req.usuario ? 'Falta crear las tablas de referidos en Supabase (supabase_referidos.sql)' : 'No se pudo completar. Intenta de nuevo.', codigo: 'servidor' });
+            res.status(500).json({ error: falta && req.usuario ? 'Falta actualizar las tablas de referidos en Supabase (supabase_referidos.sql)' : 'No se pudo completar. Intenta de nuevo.', codigo: 'servidor' });
         }
     };
 
@@ -290,7 +292,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         if (!crypto.timingSafeEqual(Buffer.from(hashCodigo(tel, codigo)), Buffer.from(f.codigo_hash))) throw malo;
         ok(await supabase.from('referidos_codigos').update({ codigo_hash: null }).eq('telefono', tel));
         const r = await uno('referidores', 'telefono', tel);
-        if (r && r.direccion) return res.json({ token: pase({ sub: r.id, tipo: 'referidor' }, '90d') });
+        if (r && (r.direccion || r.cliente_id)) return res.json({ token: pase({ sub: r.id, tipo: 'referidor' }, '90d') });
         res.json({ nuevo: true, registro: pase({ tel, tipo: 'registro' }, '30m'), nombre: r?.nombre || '' });
     }));
 
@@ -328,6 +330,66 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
             avisar('referidor_nuevo', [await alVendedor(r.vendedor_id, `*Nuevo referidor*\n${nombre} se unió al programa de referidos con tu enlace.`)]);
         }
         res.json({ token: pase({ sub: r.id, tipo: 'referidor' }, '90d') });
+    }));
+
+    // ── Acceso personal de un cliente: lo envía el equipo y entra sin registrarse ──
+    const hashAcceso = (a) => crypto.createHmac('sha256', LLAVE).update('acceso:' + a).digest('hex');
+    /** Sus datos salen de la plataforma. Si ya refería (por su teléfono o su ficha), es el mismo referidor. */
+    async function clienteParaInvitar(req) {
+        const c = await uno('clientes_maestro', 'id', String(req.params.cliente)), yo = String(req.usuario.id);
+        if (!c) throw new ErrorVisible('No se encontró el cliente', 404);
+        const idColab = (x) => { try { x = typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { /* ya es el id */ } return String(x?.id ?? x ?? ''); };
+        const atiende = esAdmin(req.usuario) || String(c.vendedor_asignado_id || '').split(',').some(x => x.trim() === yo)
+            || (ok(await supabase.from('proyectos_dinamicos').select('*').eq('cliente_id', c.id)) || []).some(p =>
+                [p.responsable_id, p.asignado_a, p.vendedor_id].some(x => String(x ?? '') === yo) || (Array.isArray(p.colaboradores) && p.colaboradores.some(x => idColab(x) === yo)));
+        if (!atiende) throw new ErrorVisible('Solo puede enviarlo quien atiende a este cliente, un Admin o el CEO.', 403);
+        const tel = tel10(c.telefono), nombre = texto(c.nombre, 80);
+        if (!tel) throw new ErrorVisible('El teléfono de este cliente no es válido. Corrígelo en sus datos e intenta de nuevo.');
+        if (!nombre) throw new ErrorVisible('A este cliente le falta el nombre.');
+        const r = await uno('referidores', 'telefono', tel) || ok(await supabase.from('referidores').select('*').eq('cliente_id', c.id).limit(1))?.[0] || null;
+        // Conserva su vendedor si ya tenía uno; si no, lo atiende el representante del cliente
+        const vendedor = await vendedorActivo(r?.vendedor_id) || await vendedorActivo(String(c.vendedor_asignado_id || '').split(',')[0].trim());
+        return { c, tel, nombre, r, vendedor };
+    }
+    const invitacion = async (nombre, url) => {
+        const cfg = await config(), max = dolares(Math.max(...cfg.niveles.map(n => Number(n.monto)))), corto = nombre.split(' ')[0];
+        return { es: TXT.es.invitar(corto, max, url), en: TXT.en.invitar(corto, max, url) };
+    };
+    app.get('/api/referidos/invitar/:cliente', requiereSesion(), ruta(async (req, res) => {
+        const { tel, nombre, r, vendedor } = await clienteParaInvitar(req);
+        const suyos = r ? await todas('referidos', 'id, estado', q => q.eq('referidor_id', r.id)) : [];
+        res.json({
+            telefono: tel, idioma: r?.idioma === 'en' ? 'en' : 'es', vendedor: vendedor ? nombreUsr(vendedor) : '', mensajes: await invitacion(nombre, PAGINA),
+            enviado_en: r?.invitado_en || null, enviado_por: r?.invitado_por || '', ya: !!r, entro: !!(r?.invitado_en && !r.acceso_hash), referidos: suyos.filter(x => x.estado !== 'No cuenta').length,
+        });
+    }));
+    app.post('/api/referidos/invitar/:cliente', requiereSesion(), ruta(async (req, res) => {
+        const { c, tel, nombre, r: previo, vendedor } = await clienteParaInvitar(req);
+        if (previo?.invitado_en && ahora() - new Date(previo.invitado_en).getTime() < CODIGO_ESPERA) throw new ErrorVisible('Se le acaba de enviar. Espera un minuto para enviarlo otra vez.', 429);
+        const idioma = req.body?.idioma === 'en' ? 'en' : 'es', direccion = texto(c.direccion, 200);
+        const r = previo || await crearReferidor({ nombre, telefono: tel, direccion, idioma, vendedor, creadoPor: String(req.usuario.id) });
+        const acceso = crypto.randomBytes(24).toString('base64url');
+        ok(await supabase.from('referidores').update({
+            telefono: tel, cliente_id: r.cliente_id || c.id, idioma, direccion: r.direccion || direccion || null, acceso_hash: hashAcceso(acceso), acceso_expira: iso(ahora() + 30 * DIA),
+            invitado_en: iso(), invitado_por: nombreUsr(req.usuario), ...(!r.vendedor_id && vendedor ? { vendedor_id: String(vendedor.id), vendedor_nombre: nombreUsr(vendedor) } : {}),
+        }).eq('id', r.id));
+        const textos = await invitacion(nombre, `${PAGINA}?acceso=${acceso}`);
+        if (!await avisar('invitar_cliente', [{ nombre, whatsapp: conPais(tel), texto: textos[idioma] }])) {
+            // El acceso anterior vuelve a quedar como estaba y se puede reintentar sin esperar
+            ok(await supabase.from('referidores').update({ acceso_hash: r.acceso_hash || null, acceso_expira: r.acceso_expira || null, invitado_en: r.invitado_en || null, invitado_por: r.invitado_por || null }).eq('id', r.id));
+            throw new ErrorVisible('No se pudo enviar por WhatsApp. Intenta de nuevo en un momento.', 502);
+        }
+        res.json({ ok: true });
+    }));
+    // Sirve una sola vez: si lo reenvía después de entrar, la otra persona no ve su panel
+    app.post('/api/referidos/acceso', ruta(async (req, res) => {
+        frenar(req, 'acceso', 30);
+        const a = String(req.body?.acceso || ''), malo = new ErrorVisible('Este acceso ya se usó o venció. Entra con tu teléfono.', 410, { codigo: 'acceso' });
+        if (!/^[\w-]{32}$/.test(a)) throw malo;
+        const h = hashAcceso(a), r = await uno('referidores', 'acceso_hash', h);
+        if (!r || new Date(r.acceso_expira).getTime() < ahora()) throw malo;
+        if (!ok(await supabase.from('referidores').update({ acceso_hash: null, acceso_expira: null }).eq('id', r.id).eq('acceso_hash', h).select('id'))?.length) throw malo;
+        res.json({ token: pase({ sub: r.id, tipo: 'referidor' }, '90d'), idioma: r.idioma });
     }));
 
     app.put('/api/referidos/idioma', ruta(async (req, res) => {

@@ -312,3 +312,59 @@ test('proyecto: Admin escoge quién atiende, se usa el cliente que ya exista y n
     assert.equal(no.estado, 'No cuenta'); assert.equal((await e.pedir('POST', `/caso/${no.id}/proyecto`, {}, 'u2')).status, 409);
     assert.deepEqual((await e.pedir('GET', '/admin', null, 'u2')).vendedores.map(x => x.id), ['u2', 'u1', 'u3']);
 });
+
+test('enlace a un cliente: entra sin registrarse, una sola vez, y solo lo envía quien lo atiende', async (t) => {
+    const e = await entorno(t), { db, reloj, whatsapp } = e;
+    const otro = db.usuarios.find(u => u.id !== 'u1' && !/admin|ceo/i.test(String(u.rol)));
+    db.clientes_maestro.push(
+        { id: 'c1', nombre: 'Marta Díaz', telefono: '(813) 555-7001', direccion: '9 Palm Ave, Tampa, FL 33602', vendedor_asignado_id: 'u1' },
+        { id: 'c2', nombre: 'Sin Dirección', telefono: '8135557002', direccion: null, vendedor_asignado_id: 'u1' },
+        { id: 'c3', nombre: 'Mal Teléfono', telefono: '123', vendedor_asignado_id: 'u1' });
+    const ver = (c, u) => e.pedir('GET', `/invitar/${c}`, null, u), enviar = (c, u, b = {}) => e.pedir('POST', `/invitar/${c}`, b, u);
+    const accesoDe = () => whatsapp.at(-1).texto.match(/\?acceso=([\w-]+)/)[1], entrar = (acceso) => e.pedir('POST', '/acceso', { acceso });
+
+    assert.equal((await ver('c1')).status, 401);
+    assert.equal((await ver('c1', otro.id)).status, 403);
+    assert.equal((await enviar('c1', otro.id)).status, 403);
+    assert.equal((await enviar('c3', 'u1')).status, 400);
+    assert.equal((await ver('nada', 'u1')).status, 404);
+    assert.equal(db.referidores?.length || 0, 0);
+    db.proyectos_dinamicos.push({ id: 'pc', cliente_id: 'c1', colaboradores: [JSON.stringify({ id: otro.id })] });
+    assert.equal((await ver('c1', otro.id)).status, 200, 'colabora en su proyecto');
+
+    assert.equal((await enviar('c1', 'u1')).status, 200);
+    const r = db.referidores[0], a1 = accesoDe();
+    assert.equal(whatsapp.at(-1).whatsapp, '18135557001');
+    assert.equal(r.nombre, 'Marta Díaz'); assert.equal(r.vendedor_id, 'u1'); assert.equal(r.cliente_id, 'c1');
+    assert.ok(!JSON.stringify(db.referidores).includes(a1), 'el acceso no se guarda en claro');
+    assert.equal((await enviar('c1', 'u1')).status, 429);
+    reloj.ms += 61e3;
+    assert.equal((await enviar('c1', 'u2', { idioma: 'en' })).status, 200);
+    const a2 = accesoDe();
+    assert.match(whatsapp.at(-1).texto, /Hi Marta/);
+    assert.equal((await entrar(a1)).status, 410, 'el anterior deja de servir');
+    const x = await entrar(a2);
+    assert.equal(x.status, 200);
+    const mi = await e.pedir('GET', '/mi', null, x.token);
+    assert.equal(mi.nombre, 'Marta Díaz');
+    assert.ok(!mi.enlace.includes('acceso'));
+    assert.equal((await entrar(a2)).status, 410, 'una sola vez');
+    assert.equal((await ver('c1', 'u1')).entro, true);
+    assert.equal(db.referidores.length, 1);
+
+    // Sin dirección en su ficha: tampoco se le piden datos, ni con el enlace ni con el código
+    await enviar('c2', 'u1');
+    assert.equal((await entrar(accesoDe())).status, 200);
+    await e.pedir('POST', '/codigo', { telefono: '8135557002' });
+    const cod = whatsapp.at(-1).texto.match(/\*(\d{6})\*/)[1];
+    assert.ok((await e.pedir('POST', '/entrar', { telefono: '8135557002', codigo: cod })).token);
+
+    // Vence a los 30 días
+    reloj.ms += 61e3; await enviar('c2', 'u1'); const viejo = accesoDe();
+    reloj.ms += 31 * 864e5;
+    assert.equal((await entrar(viejo)).status, 410);
+
+    // Ya refería con otro vendedor: conserva el suyo
+    r.vendedor_id = otro.id; await enviar('c1', 'u1');
+    assert.equal(db.referidores[0].vendedor_id, otro.id);
+});

@@ -43,8 +43,8 @@ function pintar(screen) {
         <div class="rs-body rfi" style="padding:16px 16px 110px;max-width:1100px;margin:0 auto;box-sizing:border-box;">
             ${d.admin ? `<div class="rfi-tabs" role="tablist"><button role="tab" data-modo="admin" aria-selected="${estado.modo === 'admin'}">Todos los referidos</button><button role="tab" data-modo="mios" aria-selected="${estado.modo === 'mios'}">Mi enlace</button></div>` : ''}
             ${estado.modo === 'admin' && d.admin ? '<div id="rfi-admin"></div>' : `<section class="rfi-caja rfi-link">
-                <div><h2>Tu enlace para invitar</h2>
-                    <p class="rfi-nota">Quien entra con este enlace queda como tu referidor, y tú atiendes a las personas que recomiende.${m ? ` Premio de ${nombreMes(m.mes, false)}: <b>${esc(m.nombre)}</b>.` : ''}</p></div>
+                <div><h2>Enlace para quien no es cliente</h2>
+                    <p class="rfi-nota">Se registra con su teléfono, queda como tu referidor y tú atiendes a las personas que recomiende. A tus clientes envíales el suyo desde su ficha o su proyecto: entran sin registrarse.${m ? ` Premio de ${nombreMes(m.mes, false)}: <b>${esc(m.nombre)}</b>.` : ''}</p></div>
                 <div class="btns"><a class="rfi-btn rfi-wa" href="${esc(wa)}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> Enviar</a>
                     <button class="rfi-btn" id="rfi-copiar"><i class="fa-regular fa-copy"></i> Copiar</button>
                     <button class="rfi-btn" id="rfi-qr"><i class="fa-solid fa-qrcode"></i> Ver QR</button></div>

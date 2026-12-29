@@ -96,6 +96,14 @@ CREATE TABLE IF NOT EXISTS public.referidos_premios_mes (
 -- Columnas agregadas después de la primera versión
 ALTER TABLE public.referidos_premios ADD COLUMN IF NOT EXISTS mes TEXT;                -- mes en que se ganó (hora de Florida)
 ALTER TABLE public.referidos         ADD COLUMN IF NOT EXISTS en_proceso_en TIMESTAMPTZ;
+-- Acceso personal que se envía a un cliente desde su ficha o su proyecto (entra sin registrarse)
+ALTER TABLE public.referidores       ADD COLUMN IF NOT EXISTS cliente_id    TEXT;        -- su ficha en clientes_maestro
+ALTER TABLE public.referidores       ADD COLUMN IF NOT EXISTS acceso_hash   TEXT;        -- acceso pendiente de usar (cifrado); vacío si ya entró
+ALTER TABLE public.referidores       ADD COLUMN IF NOT EXISTS acceso_expira TIMESTAMPTZ;
+ALTER TABLE public.referidores       ADD COLUMN IF NOT EXISTS invitado_en   TIMESTAMPTZ;
+ALTER TABLE public.referidores       ADD COLUMN IF NOT EXISTS invitado_por  TEXT;        -- quién se lo envió
+CREATE INDEX IF NOT EXISTS referidores_cliente_idx ON public.referidores (cliente_id);
+CREATE UNIQUE INDEX IF NOT EXISTS referidores_acceso_idx ON public.referidores (acceso_hash) WHERE acceso_hash IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS public.referidos_config (
     id              TEXT PRIMARY KEY,

@@ -503,6 +503,7 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
           <div class="pd-quick">
             ${pdWa ? `<a class="pd-quick-btn" href="https://wa.me/${pdWa}" target="_blank" rel="noopener" title="Escribir por WhatsApp"><i class="fa-brands fa-whatsapp"></i><span>WhatsApp</span></a>` : ''}
             ${pdDir ? `<a class="pd-quick-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pdDir)}" target="_blank" rel="noopener" title="Ver en el mapa"><i class="fa-solid fa-map-location-dot"></i><span>Mapa</span></a>` : ''}
+            ${linkedCliente ? `<button type="button" class="pd-quick-btn con-texto" id="pd-enviar-referido" title="Enviar enlace de referido por WhatsApp"><i class="fa-solid fa-user-group"></i><span>Enviar enlace de referido</span></button>` : ''}
           </div>
           ${showReactivarBtn ? `<button id="pd-reactivar-btn" class="pd-btn-light"><i class="fa-solid fa-rotate-left"></i> <span class="hide-mobile">Reactivar aplicación</span></button>` : ''}
           <span class="pd-estado ${deal.estado === 'Declinado' ? 'is-declinado' : isCompleted ? 'is-ok' : ''}"><i class="fa-solid ${deal.estado === 'Declinado' ? 'fa-ban' : isCompleted ? 'fa-circle-check' : 'fa-flag'}"></i> ${pdEsc(pdEstado)}</span>
@@ -871,8 +872,9 @@ async function buildDetailView(screen, deal, pipeline, fases, curFidx, db, respu
           } catch (err) { btn.disabled = false; showToast(err.message, 'error'); }
       });
   }));
+  document.getElementById('pd-enviar-referido')?.addEventListener('click', () => import('../components/enviar-referido.js?v=1').then(m => m.abrirEnviarReferido(linkedCliente)));
   document.getElementById('btn-cambiar-rep')?.addEventListener('click', async () => {
-      const { _abrirAsignarVendedor } = await import('./clients.js?v=42'); // misma versión que en app.js
+      const { _abrirAsignarVendedor } = await import('./clients.js?v=43'); // misma versión que en app.js
       _abrirAsignarVendedor(linkedCliente, () => renderDetail(deal.id));
   });
   screen.querySelectorAll('[data-quitar-colab]').forEach(b => b.addEventListener('click', async () => {

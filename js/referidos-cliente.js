@@ -21,7 +21,7 @@
       nivT: 'Cuánto ganas', rango: (a, b) => (b ? `Referidos ${a} a ${b}` : `Del ${a} en adelante`), osmFila: 'Solo ósmosis inversa',
       regT: 'Cómo funciona', reglas: ['El premio se gana cuando la instalación de tu referido queda terminada.', 'Tu referido debe ser nuevo para Renew y no vivir en tu misma casa.', 'Si dos personas refieren a alguien, cuenta quien lo refirió primero.', 'Cada referido es válido por 12 meses.', 'Subir de nivel no cambia los premios que ya ganaste.'],
       fiestaT: (n) => `¡Nivel ${n}!`, fiestaS: (m) => `Desde ahora, cada referido vale ${m}.`, fiestaB: 'Seguir compartiendo',
-      malEnlace: 'Este enlace no es válido. Pide a quien te lo mandó que lo comparta de nuevo.', red: 'No hay conexión. Revisa tu internet e intenta de nuevo.', reintentar: 'Intentar de nuevo',
+      malAcceso: 'Este acceso ya se usó o venció. Entra con tu teléfono.', malEnlace: 'Este enlace no es válido. Pide a quien te lo mandó que lo comparta de nuevo.', red: 'No hay conexión. Revisa tu internet e intenta de nuevo.', reintentar: 'Intentar de nuevo',
       err: {},
     },
     en: {
@@ -43,7 +43,7 @@
       nivT: 'How much you earn', rango: (a, b) => (b ? `Referrals ${a} to ${b}` : `From ${a} on`), osmFila: 'Reverse osmosis only',
       regT: 'How it works', reglas: ['You earn the reward when your referral\'s installation is complete.', 'Your referral must be new to Renew and not live in your home.', 'If two people refer the same person, the first one counts.', 'Each referral is valid for 12 months.', 'Moving up a level does not change rewards you already earned.'],
       fiestaT: (n) => `Level ${n}!`, fiestaS: (m) => `From now on, each referral is worth ${m}.`, fiestaB: 'Keep sharing',
-      malEnlace: 'This link is not valid. Ask the person who sent it to share it again.', red: 'You are offline. Check your connection and try again.', reintentar: 'Try again',
+      malAcceso: 'This access was already used or has expired. Sign in with your phone.', malEnlace: 'This link is not valid. Ask the person who sent it to share it again.', red: 'You are offline. Check your connection and try again.', reintentar: 'Try again',
       err: {
         telefono: 'Enter a valid 10-digit phone number.', espera: 'Wait one minute before asking for another code.', limite: 'Too many attempts. Wait a while and try again.', whatsapp: 'We could not send the code on WhatsApp. Try again in a moment.',
         codigo: 'The code is wrong or has expired.', nombre: 'Enter the full name.', direccion: 'Enter the full address.', email: 'The email is not valid.', acepta: 'Please check the box so we can contact you.', enlace: 'This link is not valid.',
@@ -58,6 +58,7 @@
   const LLAVE = 'rs_referidos';
   let pase = guardado.get(LLAVE), lang = guardado.get('rs_ref_lang') || (/^en/i.test(navigator.language || '') ? 'en' : 'es');
   let enlace = (new URLSearchParams(location.search).get('r') || '').slice(0, 20), pintar = () => {};
+  const acceso1 = (new URLSearchParams(location.search).get('acceso') || '').slice(0, 64); // acceso personal que envía Renew a un cliente
   const t = () => TX[lang];
 
   const GOTA = 'M0 6 C 25 0 25 0 50 6 S 75 12 100 6 S 125 0 150 6 S 175 12 200 6 V 12 H 0 Z';
@@ -279,9 +280,22 @@
     b.onclick = () => { lang = b.dataset.lang; guardado.set('rs_ref_lang', lang); marco(); pintar(); if (pase) api('/idioma', { idioma: lang }, pase, 'PUT').catch(() => {}); };
   });
   $('#salir').onclick = salir;
+  const sinCarga = (e) => { vista.innerHTML = `<div class="carga"><div><p>${esc(e.message)}</p><button class="sutil" id="re">${t().reintentar}</button></div></div>`; $('#re').onclick = () => location.reload(); };
 
   (async () => {
     marco();
+    if (acceso1) {
+      history.replaceState(null, '', location.pathname); // sirve una vez: no se queda en la dirección
+      try {
+        const r = await api('/acceso', { acceso: acceso1 }, null);
+        if (!guardado.get('rs_ref_lang')) lang = r.idioma;
+        return entrarCon(r.token);
+      } catch (e) {
+        if (e.codigo !== 'acceso') { history.replaceState(null, '', `${location.pathname}?acceso=${encodeURIComponent(acceso1)}`); return sinCarga(e); }
+        if (pase) return tablero(); // en este teléfono ya había entrado
+        await cargarNiveles(); acceso(); return aviso(t().malAcceso);
+      }
+    }
     if (!pase || enlace) await cargarNiveles();
     if (!enlace) return pase ? tablero() : acceso();
     try {
@@ -289,9 +303,7 @@
       if (e.tipo === 'vendedor') return pase ? entrarCon(pase) : acceso(e.nombre);
       formulario(e.nombre);
     } catch (e) {
-      if (e.codigo === 'enlace') { enlace = ''; if (pase) tablero(); else acceso(); aviso(t().malEnlace); } else {
-        vista.innerHTML = `<div class="carga"><div><p>${esc(e.message)}</p><button class="sutil" id="re">${t().reintentar}</button></div></div>`; $('#re').onclick = () => location.reload();
-      }
+      if (e.codigo === 'enlace') { enlace = ''; if (pase) tablero(); else acceso(); aviso(t().malEnlace); } else sinCarga(e);
     }
   })();
 })();

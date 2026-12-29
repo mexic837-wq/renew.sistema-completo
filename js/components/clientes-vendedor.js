@@ -95,7 +95,7 @@ export function abrirClientesDe(persona) {
     const item = e.target.closest('.cv-item');
     if (!item) return;
     cerrar();
-    const { abrirClienteDesdeEnlace } = await import('../screens/clients.js?v=42'); // misma versión que en app.js
+    const { abrirClienteDesdeEnlace } = await import('../screens/clients.js?v=43'); // misma versión que en app.js
     abrirClienteDesdeEnlace(item.dataset.id);
   });
   pintar();
