@@ -169,7 +169,7 @@ ORDEN DE TRABAJO RENEW WATER (orden_trabajo_oficial):
 - Fecha estimada y hora de instalación: la fecha aproximada y el bloque horario, 9:00am-2:00pm o 2:00pm-6:00pm.
 - Instrucciones especiales: acceso a la casa, mascotas, lugar preferido para el equipo, horarios, etc.
 - El lugar exacto del equipo lo deciden el personal de instalación de Renew Water y el comprador, en la mejor ubicación posible.
-- Nota de cancelación: una vez autorizada la instalación, si el cliente cancela debe pagar la instalación y la desinstalación, con un costo de $1,200.00; en caso de disputa el comprador cubre los gastos legales.
+- Nota de cancelación: una vez autorizada la instalación, si el cliente cancela debe pagar la instalación y la desinstalación, con un costo fijo de $1,400.00, más $200.00 por millas extra si la propiedad está fuera de los condados de Osceola y Orange ($1,600.00 en total en ese caso); en caso de disputa el comprador cubre los gastos legales.
 - Forma de pago: efectivo, financiado o tarjeta de crédito (se puede combinar), pago inicial (down payment) con su monto, u otro método.
 - Al firmar, el cliente acepta los términos del contrato, que está aplicando a crédito y autoriza a obtener su reporte de crédito; si es financiado paga intereses mensuales además del precio.
 - Términos de pago y APR: YA NO se piden en la Orden de Trabajo nueva. APR es la tasa de interés anual del financiamiento y los términos de pago son el plazo y las cuotas; los define la financiera en la aplicación de crédito.
