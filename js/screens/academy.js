@@ -577,7 +577,7 @@ export function renderAcademy() {
                                 <button type="button" data-modo="img" class="on"><i class="fa-regular fa-image"></i> Imagen</button>
                                 <button type="button" data-modo="ico"><i class="fa-solid fa-icons"></i> Ícono</button>
                             </div>
-                            <label class="am-mini" id="main-aca-mini-img">
+                            <label class="am-mini" id="main-aca-mini-img" for="main-aca-miniatura">
                                 <div class="am-mini-prev" id="main-aca-mini-prev"><i class="fa-regular fa-image"></i></div>
                                 <div style="min-width:0;"><b id="main-aca-mini-txt">Elegir imagen de portada</b><span>Se muestra en la tarjeta</span></div>
                                 <button type="button" class="am-quitar" id="main-aca-mini-quitar" style="display:none;">Quitar</button>
@@ -817,7 +817,6 @@ export function renderAcademy() {
                     };
                     const { saveGranular } = await import('../api.js');
                     await saveGranular('academia_content', [video]);
-                    (db.academiaContent = db.academiaContent || []).push(video);
                 } else if (isNote) {
                     const newNote = {
                         id: 'note_' + Date.now(),
