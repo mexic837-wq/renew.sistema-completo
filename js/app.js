@@ -34,7 +34,7 @@ import { renderDashboard } from './screens/dashboard.js?v=24';
 import { renderNotificaciones } from './screens/notificaciones.js?v=2';
 import { renderNewClient }  from './screens/newClient.js';
 import { renderDetail }     from './screens/projectDetail.js?v=45';
-import { renderAcademy }    from './screens/academy.js?v=4';
+import { renderAcademy }    from './screens/academy.js?v=5';
 import { renderMenu }       from './screens/menu.js?v=5';
 import { renderInventoryTech } from './screens/inventory.js?v=10';
 import { renderClients, abrirClienteDesdeEnlace } from './screens/clients.js?v=45';

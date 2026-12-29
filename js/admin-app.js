@@ -20,6 +20,7 @@ import { pedirDatosRecibo } from './components/monto-recibo.js?v=3';
 import { borrarRecibo, esCampoRecibo, recibosDeFicha } from './components/borrar-recibo.js?v=1';
 import { usaRango, htmlFechaRango } from './fecha-rango.js?v=2';
 import { t, getLang, setLang } from './i18n.js';
+import { ytId, ytEnlace, YT_MAL } from './components/youtube.js?v=1';
 import { renderRendimientoGlobal } from './screens/rendimiento-global.js?v=6';
 import { renderKanban, pipelineGuardado, marcarMovido, aviso as avisoKanban } from './screens/kanban.js?v=1';
 import { renderHRHub } from './screens/hrhub.js';
@@ -1051,9 +1052,15 @@ window.adminEditAcademia = (id) => {
     const btnCancel = document.getElementById('aca-cancel-edit');
     if (btnCancel) btnCancel.classList.remove('hidden');
     
-    const thumbWrap = document.getElementById('aca-thumb-wrap');
-    if (thumbWrap && (item.tipo || '').includes('Video')) {
-        thumbWrap.style.display = 'block';
+    // Muestra los campos de su tipo; un video que aún es archivo puede quedar sin enlace hasta pasarlo a YouTube
+    document.getElementById('aca-tipo')?.dispatchEvent(new Event('change'));
+    const yt = document.getElementById('aca-youtube'), notaYt = document.getElementById('aca-youtube-nota');
+    if (yt) yt.value = ytId(item.enlace) ? item.enlace : '';
+    if (notaYt && (item.tipo || '').includes('Video') && item.enlace && !ytId(item.enlace)) {
+        notaYt.textContent = 'Este video todavía es un archivo. Descárgalo, súbelo a YouTube como “No listado” y pega aquí su enlace. Mientras tanto se sigue viendo. ';
+        const a = document.createElement('a');
+        Object.assign(a, { href: item.enlace, download: '', target: '_blank', rel: 'noopener', textContent: 'Descargar video', className: 'font-bold underline text-tealAccent' });
+        notaYt.append(a);
     }
     
     // Scroll up to form
@@ -4469,10 +4476,16 @@ window.renderView = async function renderView() {
             <label class="aqua-label">NOTAS (OPCIONAL, OBLIGATORIO PARA NOTAS)</label>
             <textarea id="aca-notas" class="w-full bg-bgLight dark:bg-bgDark transition-colors border border-gray-300 dark:border-gray-600 rounded-xl p-3 text-gray-800 dark:text-white mb-4 focus:border-tealAccent focus:outline-none min-h-[120px] resize-y" placeholder="Añade notas o descripciones..."></textarea>
 
+            <div id="aca-youtube-group">
+               <label class="aqua-label" for="aca-youtube">Enlace de YouTube</label>
+               <input type="url" inputmode="url" id="aca-youtube" autocomplete="off" class="w-full bg-bgLight dark:bg-bgDark transition-colors border border-gray-300 dark:border-gray-600 rounded-xl p-3 text-gray-800 dark:text-white focus:border-tealAccent focus:outline-none" placeholder="https://youtu.be/…">
+               <p id="aca-youtube-nota" class="text-xs text-gray-500 mt-2 mb-4"></p>
+            </div>
+
             <div id="aca-file-group">
                <label class="aqua-label">${t('aca_field_file')}</label>
                <div class="border-2 border-dashed border-gray-400 dark:border-gray-600 rounded-xl p-6 text-center cursor-pointer mb-4 relative hover:border-tealAccent transition-colors" style="background:var(--surface-alt);">
-                 <input type="file" id="aca-file" accept=".mp4,.pdf,.doc,.docx" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" onchange="document.getElementById('aca-file-name').innerText = this.files[0] ? this.files[0].name : ''; document.getElementById('aca-file-name').style.display = this.files[0] ? 'block' : 'none';">
+                 <input type="file" id="aca-file" accept=".pdf,.doc,.docx" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" onchange="document.getElementById('aca-file-name').innerText = this.files[0] ? this.files[0].name : ''; document.getElementById('aca-file-name').style.display = this.files[0] ? 'block' : 'none';">
                  <div class="pointer-events-none">
                    <i class="fa-solid fa-cloud-arrow-up text-3xl text-tealAccent mb-2"></i>
                    <p class="text-sm text-gray-500 dark:text-gray-400"><span class="font-bold text-tealAccent">Haz clic</span> o arrastra tu archivo aquí</p>
@@ -4558,12 +4571,19 @@ window.renderView = async function renderView() {
        const notas = document.getElementById('aca-notas') ? document.getElementById('aca-notas').value.trim() : null;
        const fileInput = document.getElementById('aca-file');
        const miniaturaInput = document.getElementById('archivoMiniatura');
-       const file = fileInput.files[0];
+       const esVideo = tipo === 'Video de Entrenamiento';
+       const file = esVideo ? null : fileInput.files[0];
+       const ytTexto = document.getElementById('aca-youtube').value.trim(), video = esVideo ? ytId(ytTexto) : null;
+       const editado = editId ? (getDB().academiaContent || []).find(i => i.id === editId) : null;
        const miniaturaFile = miniaturaInput ? miniaturaInput.files[0] : null;
        const permisos = Array.from(document.querySelectorAll('.aca-pip-chk:checked')).map(cb => cb.value);
 
-       if(!titulo || (!file && !editId && tipo !== 'Nota')) {
-          window.addNotification('Gestor Academia', editId ? 'El título es obligatorio' : 'El título y el archivo adjunto son obligatorios', 'error');
+       if(esVideo && !video && (!editado || ytTexto || !editado.enlace || ytId(editado.enlace))) {
+          window.addNotification('Gestor Academia', YT_MAL, 'error');
+          return;
+       }
+       if(!titulo || (!file && !editId && !esVideo && tipo !== 'Nota')) {
+          window.addNotification('Gestor Academia', editId || esVideo ? 'El título es obligatorio' : 'El título y el archivo adjunto son obligatorios', 'error');
           return;
        }
        if(tipo === 'Nota' && !notas) {
@@ -4590,7 +4610,7 @@ window.renderView = async function renderView() {
        };
 
        try {
-           let videoUrl = null;
+           let videoUrl = video ? ytEnlace(video) : null;
            let miniaturaUrl = null;
 
            if((file || miniaturaFile) && tipo !== 'Nota') {
@@ -4637,6 +4657,7 @@ window.renderView = async function renderView() {
 
            document.getElementById('aca-titulo').value = '';
            fileInput.value = '';
+           document.getElementById('aca-youtube').value = '';
            if(miniaturaInput) miniaturaInput.value = '';
            document.querySelectorAll('.aca-pip-chk').forEach(chk => chk.checked = false);
            delete btnSave.dataset.editId;
@@ -4660,6 +4681,7 @@ window.renderView = async function renderView() {
        document.getElementById('aca-titulo').value = '';
        document.getElementById('aca-tipo').value = 'Video de Entrenamiento';
        document.getElementById('aca-file').value = '';
+       document.getElementById('aca-youtube').value = '';
        const minInput = document.getElementById('archivoMiniatura');
        if(minInput) minInput.value = '';
        if(document.getElementById('aca-notas')) document.getElementById('aca-notas').value = '';
@@ -4674,9 +4696,10 @@ window.renderView = async function renderView() {
        const acaTipoVal = document.getElementById('aca-tipo');
        if(thumbWrap) thumbWrap.style.display = (acaTipoVal && acaTipoVal.value === 'Video de Entrenamiento') ? 'block' : 'none';
        const fileGroup = document.getElementById('aca-file-group');
-       if(fileGroup) fileGroup.style.display = 'block';
+       if(fileGroup) fileGroup.style.display = 'none';
        const catWrap = document.getElementById('aca-cat-wrap');
        if(catWrap) catWrap.style.display = 'none';
+       pintarYt();
     });
 
     // Al cambiar el tipo de contenido, ocultamos o mostramos el campo de miniatura y archivo
@@ -4684,15 +4707,24 @@ window.renderView = async function renderView() {
     const thumbWrapCont = document.getElementById('aca-thumb-wrap');
     const fileGroupCont = document.getElementById('aca-file-group');
     const catWrap = document.getElementById('aca-cat-wrap');
+    // Los videos llevan enlace de YouTube; los demás materiales, archivo
+    function pintarYt() {
+       const v = document.getElementById('aca-tipo').value === 'Video de Entrenamiento';
+       document.getElementById('aca-youtube-group').style.display = v ? 'block' : 'none';
+       document.getElementById('aca-youtube-nota').textContent = 'Sube el video a YouTube como “No listado” y pega aquí su enlace.';
+       if (v) document.getElementById('aca-file-group').style.display = 'none';
+    }
     if(acaTipoSelect) {
        // Mostrar/ocultar al cargar según valor inicial
        if(thumbWrapCont) thumbWrapCont.style.display = (acaTipoSelect.value === 'Video de Entrenamiento') ? 'block' : 'none';
        if(fileGroupCont) fileGroupCont.style.display = (acaTipoSelect.value === 'Nota') ? 'none' : 'block';
        if(catWrap) catWrap.style.display = (acaTipoSelect.value === 'Nota' && !window.currentAcademyFolder) ? 'block' : 'none';
+       pintarYt();
         acaTipoSelect.addEventListener('change', () => {
           if(thumbWrapCont) thumbWrapCont.style.display = (acaTipoSelect.value === 'Video de Entrenamiento') ? 'block' : 'none';
           if(fileGroupCont) fileGroupCont.style.display = (acaTipoSelect.value === 'Nota') ? 'none' : 'block';
           if(catWrap) catWrap.style.display = (acaTipoSelect.value === 'Nota' && !window.currentAcademyFolder) ? 'block' : 'none';
+          pintarYt();
         });
      }
     } // Closing if (saveAcademiaBtn)

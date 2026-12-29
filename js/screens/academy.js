@@ -5,13 +5,15 @@ import { getCurrentUser } from '../app.js';
 import { getDB } from '../api.js';
 import { t } from '../i18n.js';
 import { encabezado } from '../components/encabezado.js';
+import { ytId, ytEnlace, ytPortada, abrirVideo, YT_MAL } from '../components/youtube.js?v=1';
 let activeAcademyDeptFilter = '';
 
 /* ============================================================
    Apertura de archivos de Academia
    - Excel / CSV: directo a Google Sheets (se copia al Drive de la persona)
    - Word: visor propio con su formato original
-   - PDF, imágenes, videos: el navegador los muestra solo
+   - Videos: enlace de YouTube, se ven aquí mismo. Los que se subieron antes como archivo siguen abriendo
+   - PDF e imágenes: el navegador los muestra solo
    ============================================================ */
 const _loadScript = (src) => new Promise((res, rej) => {
     if (document.querySelector(`script[data-lib="${src}"]`)) return res();
@@ -107,6 +109,7 @@ const _acInjectCss = () => {
 const _acFileMeta = (item) => {
     const ext = (item.enlace || '').split('?')[0].split('.').pop().toLowerCase();
     const tipo = (item.tipo || '').toLowerCase();
+    if (ytId(item.enlace)) return { isVideo: true, isYt: true, icon: 'fa-play', c: '#ef4444', label: 'Video' };
     if (tipo === 'nota') return { isNote: true, icon: 'fa-note-sticky', c: '#0d9488', label: 'Nota' };
     if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) return { isImage: true, icon: 'fa-image', c: '#8b5cf6', label: 'Imagen' };
     if (['mp4', 'mov', 'avi', 'webm', 'm4v'].includes(ext) || tipo.includes('video')) return { isVideo: true, icon: 'fa-play', c: '#ef4444', label: 'Video' };
@@ -120,11 +123,14 @@ const _acFileMeta = (item) => {
 const _acTitle = (item, m) => {
     if (item.titulo && item.titulo !== 'null') return item.titulo;
     if (m.isNote) return 'Nota';
+    if (m.isYt) return 'Video';
     const file = decodeURIComponent((item.enlace || '').split('?')[0].split('/').pop() || '').replace(/^\d{10,}_/, '');
     return file || (m.isImage ? 'Imagen' : 'Documento');
 };
 // Miniatura: puede ser una imagen (URL) o un ícono con color guardado como "icon:fa-droplet:#0ea5e9"
 const _acIcono = (v) => { const m = /^icon:(fa-[a-z0-9-]+):(#[0-9a-fA-F]{3,8})$/.exec(v || ''); return m ? { ico: m[1], c: m[2] } : null; };
+/** Portada de la tarjeta: la que se eligió, la propia imagen o la que trae YouTube. */
+const _acPortada = (item, m) => item.miniaturaUrl || (m.isImage ? item.enlace : m.isYt ? ytPortada(item.enlace) : null);
 const _acImg = (v) => (v && !_acIcono(v) ? v : null);
 const _AC_ICONOS = [
     ['fa-droplet', '#0ea5e9'], ['fa-solar-panel', '#ec4899'], ['fa-sun', '#f59e0b'], ['fa-bolt', '#eab308'],
@@ -188,6 +194,11 @@ window.filterAcademyItems = (q) => {
 
 window.openAcademyFile = async (url, title) => {
     if (!url) return;
+    const video = ytId(url);
+    if (video) {
+        const it = (getDB().academiaContent || []).find(x => x.enlace === url);
+        return abrirVideo(video, title || (it && _acTitle(it, _acFileMeta(it))) || 'Video');
+    }
     const clean = url.split('?')[0].split('#')[0].toLowerCase();
     const ext = clean.split('.').pop();
     const absUrl = new URL(url, location.href).href;
@@ -414,9 +425,9 @@ export function renderAcademy() {
             return _acItem({
                 onclick: m.isNote ? `window.viewAcademyNote('${item.id}')` : `window.openAcademyFile('${item.enlace}')`,
                 attrs: 'data-is-folder="false"',
-                thumb: item.miniaturaUrl || (m.isImage ? item.enlace : null), ico: m.icon, c: m.c,
+                thumb: _acPortada(item, m), ico: m.icon, c: m.c,
                 title: _acTitle(item, m),
-                meta: item.notas && !m.isNote ? item.notas : m.label,
+                meta: m.isVideo && !m.isYt ? 'Pasar a YouTube' : item.notas && !m.isNote ? item.notas : m.label,
                 delId: item.id, editId: item.id,
             });
         }).join('') + '</div>';
@@ -435,6 +446,7 @@ export function renderAcademy() {
             <button class="ac-btn-primary" onclick="this.parentElement.classList.toggle('open')"><i class="fa-solid fa-plus"></i> Nuevo</button>
             <div class="ac-menu-list">
                 <button onclick="${closeMenu} window.mainCreateFolder()"><i class="fa-solid fa-folder-plus"></i> Crear carpeta</button>
+                <button onclick="${closeMenu} window.mainAddVideo()"><i class="fa-brands fa-youtube"></i> Agregar video</button>
                 <button onclick="${closeMenu} window.mainUploadDoc()"><i class="fa-solid fa-arrow-up-from-bracket"></i> Subir archivo</button>
                 <button onclick="${closeMenu} window.mainCreateNote()"><i class="fa-solid fa-pen-to-square"></i> Crear nota</button>
             </div>
@@ -461,7 +473,7 @@ export function renderAcademy() {
     if (!document.getElementById('modal-main-academy')) {
         const modalHtml = `
             <style id="aca-modal-estilos">
-              #modal-main-academy{position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit;}
+              #modal-main-academy{position:fixed;inset:0;z-index:1100;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit;}
               #modal-main-academy.hidden{display:none !important;}
               #modal-main-academy .am-fondo{position:absolute;inset:0;background:rgba(2,6,23,.55);backdrop-filter:blur(4px);}
               #modal-main-academy .am-caja{position:relative;width:100%;max-width:480px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden;animation:amIn .2s ease both;}
@@ -526,7 +538,7 @@ export function renderAcademy() {
 
                     <div class="am-cuerpo" id="form-main-upload">
                         <div id="main-aca-file-group">
-                            <label class="am-lbl">Archivos <em>· PDF, video, imagen, Word, Excel, PowerPoint</em></label>
+                            <label class="am-lbl">Archivos <em>· PDF, imagen, Word, Excel, PowerPoint</em></label>
                             <label class="am-drop" id="main-aca-drop">
                                 <i class="fa-solid fa-cloud-arrow-up"></i>
                                 <b>Arrastra los archivos aquí</b>
@@ -534,6 +546,13 @@ export function renderAcademy() {
                                 <input type="file" id="main-aca-file" multiple style="display:none;">
                             </label>
                             <div class="am-lista" id="main-aca-lista"></div>
+                        </div>
+
+                        <div id="main-aca-yt-wrap" style="display:none;">
+                            <label class="am-lbl" for="main-aca-yt">Enlace de YouTube</label>
+                            <input type="url" inputmode="url" id="main-aca-yt" class="am-in" placeholder="https://youtu.be/…" autocomplete="off">
+                            <p id="main-aca-yt-nota" style="margin:8px 0 0;font-size:.8rem;line-height:1.5;color:var(--text-muted);font-weight:500;"></p>
+                            <img id="main-aca-yt-previa" alt="" style="display:none;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;margin-top:10px;background:var(--surface-alt);">
                         </div>
 
                         <div id="main-aca-titulo-wrap">
@@ -649,6 +668,14 @@ export function renderAcademy() {
             [...(fileInp.files || []), ...(e.dataTransfer?.files || [])].forEach(f => dt.items.add(f));
             fileInp.files = dt.files; window._acaPintarArchivos();
         });
+        // ── Video de YouTube: al pegar el enlace se ve su portada ──
+        const ytInp = document.getElementById('main-aca-yt');
+        window._acaPintarYt = () => {
+            const src = ytPortada(ytInp.value), img = document.getElementById('main-aca-yt-previa');
+            img.style.display = src ? 'block' : 'none';
+            if (src) img.src = src; else img.removeAttribute('src');
+        };
+        ytInp.addEventListener('input', window._acaPintarYt);
         // ── Miniatura con vista previa ──
         // Estado: modo 'img' (imagen subida) o 'ico' (ícono con color); "actual" es la miniatura guardada al editar
         const miniInp = document.getElementById('main-aca-miniatura');
@@ -698,6 +725,7 @@ export function renderAcademy() {
             else if (fid) destino = ((getDB().academiaContent || []).find(x => x.id === fid) || {}).titulo || 'Carpeta';
             document.querySelector('#main-aca-destino span').textContent = 'Se guardará en: ' + destino;
             fileInp.value = ''; window._acaPintarArchivos();
+            document.getElementById('main-aca-yt-wrap').style.display = 'none'; ytInp.value = ''; window._acaPintarYt();
             mini.modo = 'img'; mini.icono = null; mini.actual = null;
             document.getElementById('main-aca-unidad-wrap').style.display = 'none';
             miniInp.value = ''; window._acaPintarMini();
@@ -711,6 +739,8 @@ export function renderAcademy() {
             const isFolder = btn.dataset.isFolder === 'true';
             const isNote = btn.dataset.isFolder === 'note';
             const isEdit = btn.dataset.isFolder === 'edit';
+            const isVideo = btn.dataset.isFolder === 'video';
+            const ytTexto = document.getElementById('main-aca-yt').value.trim(), ytNuevo = ytId(ytTexto);
             const editItem = isEdit ? (getDB().academiaContent || []).find(x => x.id === btn.dataset.editId) : null;
             
             const folderId = window.mainAcademyFolder || null;
@@ -721,7 +751,12 @@ export function renderAcademy() {
             if (isEdit && editItem.tipo === 'Nota' && !document.getElementById('main-aca-notas').value.trim()) return aviso('Escribe algo en la nota');
             if (isFolder && !rawTitulo) { document.getElementById('main-aca-titulo').focus(); return aviso('Escribe el nombre de la carpeta'); }
             if (isNote && !document.getElementById('main-aca-notas').value.trim()) return aviso('Escribe algo en la nota');
-            if (!isEdit && !isFolder && !isNote && !document.getElementById('main-aca-file').files.length) return aviso('Elige al menos un archivo');
+            // Al editar un video que aún es archivo se puede dejar vacío: sigue como está
+            if ((isVideo && !ytNuevo) || (isEdit && !ytNuevo && (ytTexto || ytId(editItem.enlace)))) { ytInp.focus(); return aviso(YT_MAL); }
+            if (isVideo && !rawTitulo) { document.getElementById('main-aca-titulo').focus(); return aviso('Escribe el título del video'); }
+            const archivos = [...document.getElementById('main-aca-file').files];
+            if (!isEdit && !isFolder && !isNote && !isVideo && !archivos.length) return aviso('Elige al menos un archivo');
+            if (!isEdit && !isFolder && !isNote && !isVideo && archivos.some(f => f.type.startsWith('video/') || ['mp4', 'mov', 'avi', 'webm', 'm4v', 'mkv'].includes(f.name.split('.').pop().toLowerCase()))) return aviso('Los videos van por YouTube: usa Nuevo → Agregar video y pega su enlace');
             
             btn.disabled = true;
             btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Guardando...';
@@ -742,6 +777,7 @@ export function renderAcademy() {
                         titulo: rawTitulo || (editItem.tipo === 'Nota' ? 'Nota' : null),
                         notas,
                         miniaturaUrl: await miniaturaFinal(),
+                        ...(ytNuevo ? { enlace: ytEnlace(ytNuevo) } : {}),
                     };
                     const uSel = document.querySelector('#main-aca-unidad button.on');
                     if (uSel) actualizado.permisos = uSel.dataset.u ? ['Renew ' + uSel.dataset.u] : [];
@@ -767,6 +803,21 @@ export function renderAcademy() {
                     const { saveGranular } = await import('../api.js');
                     await saveGranular('academia_content', [newFolder]);
                     
+                } else if (isVideo) {
+                    const video = {
+                        id: 'doc_' + Date.now(),
+                        titulo: rawTitulo,
+                        tipo: 'Video de Entrenamiento', // desde Inicio queda en la sección Videos
+                        enlace: ytEnlace(ytNuevo),
+                        miniaturaUrl: await miniaturaFinal(),
+                        permisos,
+                        is_folder: false,
+                        parent_id: parentId,
+                        notas
+                    };
+                    const { saveGranular } = await import('../api.js');
+                    await saveGranular('academia_content', [video]);
+                    (db.academiaContent = db.academiaContent || []).push(video);
                 } else if (isNote) {
                     const newNote = {
                         id: 'note_' + Date.now(),
@@ -942,6 +993,29 @@ export function renderAcademy() {
             document.getElementById('modal-main-academy').classList.remove('hidden');
         };
         
+        window.mainAddVideo = () => {
+            window._acaPrepararModal('Agregar video', 'fa-play', '#ef4444');
+            if (!window.mainAcademyFolder) document.querySelector('#main-aca-destino span').textContent = 'Se guardará en: Videos';
+            document.getElementById('main-aca-titulo-label').innerHTML = 'Título *';
+            document.getElementById('main-aca-notas-label').innerHTML = 'Notas <em>(opcional)</em>';
+            document.getElementById('main-aca-titulo').placeholder = 'Ej. Cómo hacer una demostración';
+            document.getElementById('main-aca-titulo').value = '';
+            const notasInput = document.getElementById('main-aca-notas');
+            notasInput.value = '';
+            notasInput.placeholder = 'De qué trata este video...';
+            notasInput.style.minHeight = '84px';
+            document.getElementById('main-aca-yt-nota').textContent = 'Sube el video a YouTube como “No listado” y pega aquí su enlace.';
+            document.getElementById('main-aca-yt-wrap').style.display = 'block';
+            document.getElementById('main-aca-titulo-wrap').style.display = 'block';
+            document.getElementById('main-aca-file-group').style.display = 'none';
+            document.getElementById('main-aca-tipo-wrap').style.display = 'none';
+            document.getElementById('main-aca-thumb-wrap').style.display = 'block';
+            document.getElementById('main-aca-permisos-group').style.display = 'none';
+            document.getElementById('btn-main-save-academy').dataset.isFolder = 'video';
+            document.getElementById('modal-main-academy').classList.remove('hidden');
+            ytInp.focus();
+        };
+
         window.mainUploadDoc = () => {
             window._acaPrepararModal('Subir archivo', 'fa-arrow-up-from-bracket', '#0d9488');
             document.getElementById('main-aca-titulo-label').innerHTML = 'Título <em>(opcional)</em>';
@@ -1010,6 +1084,20 @@ export function renderAcademy() {
             document.getElementById('main-aca-tipo-wrap').style.display = 'none';
             document.getElementById('main-aca-thumb-wrap').style.display = 'block';
             document.getElementById('main-aca-permisos-group').style.display = 'none';
+            const meta = _acFileMeta(it);
+            if (meta.isVideo && !it.is_folder) {
+                document.getElementById('modal-main-academy-title').innerText = 'Editar video';
+                document.getElementById('main-aca-yt-wrap').style.display = 'block';
+                ytInp.value = meta.isYt ? it.enlace : ''; window._acaPintarYt();
+                const nota = document.getElementById('main-aca-yt-nota');
+                nota.textContent = meta.isYt ? '' : 'Este video todavía es un archivo. Descárgalo, súbelo a YouTube como “No listado” y pega aquí su enlace. Mientras tanto se sigue viendo. ';
+                if (!meta.isYt && it.enlace) {
+                    const a = document.createElement('a');
+                    Object.assign(a, { href: it.enlace, download: '', target: '_blank', rel: 'noopener', textContent: 'Descargar video' });
+                    a.style.cssText = 'color:inherit;font-weight:800;text-decoration:underline;';
+                    nota.append(a);
+                }
+            }
             const mini = window._acaMini;
             mini.actual = it.miniaturaUrl || null;
             mini.icono = _acIcono(mini.actual) ? mini.actual : null;
@@ -1180,7 +1268,7 @@ export function renderAcademy() {
             return _acItem({ onclick: `window.viewAcademyNote('${r.id}')`, thumb: r.miniaturaUrl, ico: m.icon, c: m.c, title: r.titulo || 'Nota', meta: 'Nota' });
           }
           const title = _acTitle(r, m);
-          const cover = _acImg(r.miniaturaUrl) || (m.isImage ? r.enlace : null);
+          const cover = _acImg(r.miniaturaUrl) || _acPortada({ ...r, miniaturaUrl: null }, m);
           if (cover || m.isVideo) {
             return `
               <div class="ac-media" onclick="window.openAcademyFile('${r.enlace}')" data-search="${_escHtml(title.toLowerCase())}">
