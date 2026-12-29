@@ -19,7 +19,10 @@ async function entorno(t) {
         e.reloj.ms += 61000;
         assert.equal((await e.pedir('POST', '/codigo', { telefono })).status, 200);
         const r = await e.pedir('POST', '/entrar', { telefono, codigo: e.codigo() });
-        return r.token || (await e.pedir('POST', '/perfil', { nombre, direccion, enlace }, r.registro)).token;
+        if (r.token) return r.token;
+        const p = await e.pedir('POST', '/perfil', { nombre, enlace }, r.registro);
+        e.db.referidores.find(x => x.telefono === telefono).direccion = direccion || null; // como si viniera de su ficha
+        return p.token;
     };
     e.enlace = async (token) => (await e.pedir('GET', '/mi', null, token)).enlace.split('r=')[1];
     let n = 0;
@@ -185,7 +188,7 @@ test('el pase de un referidor no abre la sesión del personal', () => {
 
 test('el vendedor registra en nombre del cliente y queda anotado', async (t) => {
     const e = await entorno(t);
-    const r = await e.pedir('POST', '/vendedor/registrar', { referidor: { telefono: PEDRO, nombre: 'Pedro Gómez', direccion: DIR_PEDRO }, referido: { nombre: 'María López', telefono: '8135558000', direccion: '5 Elm St, Tampa', acepta: true } }, 'u1');
+    const r = await e.pedir('POST', '/vendedor/registrar', { referidor: { telefono: PEDRO, nombre: 'Pedro Gómez' }, referido: { nombre: 'María López', telefono: '8135558000', direccion: '5 Elm St, Tampa', acepta: true } }, 'u1');
     assert.equal(r.cuenta, true);
     assert.equal(e.db.referidos[0].registrado_por, 'u1'); assert.equal(e.db.referidos[0].registrado_por_nombre, 'Luis Pérez');
     assert.ok(await e.entrar(PEDRO), 'Pedro entra después con su teléfono, sin registrarse otra vez');
@@ -362,4 +365,18 @@ test('enlace a un cliente: entra sin registrarse, una sola vez, y solo lo envía
     // Ya refería con otro vendedor: conserva el suyo
     r.vendedor_id = otro.id; await enviar('c1', 'u1');
     assert.equal(db.referidores[0].vendedor_id, otro.id);
+});
+
+test('a quien refiere solo se le pide el nombre; si es cliente, su casa sale de su ficha', async (t) => {
+    const e = await entorno(t);
+    const k = await e.entrar(PEDRO, 'Pedro Gómez'), enlace = await e.enlace(k);
+    assert.equal(e.db.referidores[0].direccion, null);
+    assert.ok(await e.entrar(PEDRO), 'vuelve a entrar sin que le pidan nada');
+    assert.equal(e.db.referidores.length, 1);
+    await e.referir(enlace, { direccion: DIR_PEDRO });
+    assert.equal(e.db.referidos[0].estado, 'Registrado', 'sin ficha no se puede comparar');
+    e.db.clientes_maestro.push({ id: 'cp', telefono: '(813) 555-1000', direccion: DIR_PEDRO });
+    await e.referir(enlace, { direccion: '100 Main St, Tampa, FL 33602' });
+    assert.equal(e.db.referidos[1].motivo, 'Es la misma casa de quien refiere');
+    assert.equal((await e.referir(enlace, { direccion: '' })).status, 400, 'al amigo sí se le pide');
 });

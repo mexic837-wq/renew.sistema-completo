@@ -292,8 +292,8 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         if (!crypto.timingSafeEqual(Buffer.from(hashCodigo(tel, codigo)), Buffer.from(f.codigo_hash))) throw malo;
         ok(await supabase.from('referidos_codigos').update({ codigo_hash: null }).eq('telefono', tel));
         const r = await uno('referidores', 'telefono', tel);
-        if (r && (r.direccion || r.cliente_id)) return res.json({ token: pase({ sub: r.id, tipo: 'referidor' }, '90d') });
-        res.json({ nuevo: true, registro: pase({ tel, tipo: 'registro' }, '30m'), nombre: r?.nombre || '' });
+        if (r) return res.json({ token: pase({ sub: r.id, tipo: 'referidor' }, '90d') });
+        res.json({ nuevo: true, registro: pase({ tel, tipo: 'registro' }, '30m') });
     }));
 
     async function crearReferidor({ nombre, telefono, direccion, idioma, vendedor, creadoPor }) {
@@ -313,20 +313,19 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
 
     app.post('/api/referidos/perfil', ruta(async (req, res) => {
         const { tel } = leerPase(req, 'registro');
-        const nombre = texto(req.body?.nombre, 80), direccion = texto(req.body?.direccion, 200);
+        const nombre = texto(req.body?.nombre, 80);
         if (nombre.length < 3) throw new ErrorVisible('Escribe tu nombre completo.', 400, { codigo: 'nombre' });
-        if (!/\d/.test(direccion) || direccion.length < 8) throw new ErrorVisible('Escribe tu dirección completa.', 400, { codigo: 'direccion' });
         const idioma = req.body?.idioma === 'en' ? 'en' : 'es';
         // Llega por el enlace de un vendedor, o por el de otro referidor (hereda su vendedor)
         const codigo = limpiarCodigo(req.body?.enlace);
         const vendedor = codigo ? (await vendedorPorCodigo(codigo) || await vendedorActivo((await uno('referidores', 'codigo', codigo))?.vendedor_id)) : null;
         let r = await uno('referidores', 'telefono', tel);
         if (r) {
-            const cambios = { nombre, direccion, idioma };
+            const cambios = { nombre, idioma };
             if (!r.vendedor_id && vendedor) Object.assign(cambios, { vendedor_id: String(vendedor.id), vendedor_nombre: nombreUsr(vendedor) });
             ok(await supabase.from('referidores').update(cambios).eq('id', r.id));
         } else {
-            r = await crearReferidor({ nombre, telefono: tel, direccion, idioma, vendedor });
+            r = await crearReferidor({ nombre, telefono: tel, idioma, vendedor });
             avisar('referidor_nuevo', [await alVendedor(r.vendedor_id, `*Nuevo referidor*\n${nombre} se unió al programa de referidos con tu enlace.`)]);
         }
         res.json({ token: pase({ sub: r.id, tipo: 'referidor' }, '90d') });
@@ -479,10 +478,13 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
     // Por qué no cuenta ('' = sí cuenta)
     async function motivoNoCuenta(d, referidor) {
         if (d.telefono === referidor.telefono) return 'Es el mismo teléfono de quien refiere';
-        if (mismaCasa(d.direccion, referidor.direccion)) return 'Es la misma casa de quien refiere';
+        // A quien refiere no se le pide dirección: si es cliente, vale la de su ficha
+        const clientes = await todas('clientes_maestro', 'id, telefono, direccion');
+        const casas = [referidor.direccion, ...clientes.filter(c => c.id === referidor.cliente_id || tel10(c.telefono) === referidor.telefono).map(c => c.direccion)];
+        if (casas.some(casa => mismaCasa(d.direccion, casa))) return 'Es la misma casa de quien refiere';
         const ya = ok(await supabase.from('referidos').select('referidor_id').eq('telefono', d.telefono).neq('estado', 'No cuenta').limit(1));
         if (ya?.length) return ya[0].referidor_id === referidor.id ? 'Ya lo había referido esta misma persona' : 'Ya lo había referido otra persona';
-        if ((await todas('clientes_maestro', 'id, telefono')).some(c => tel10(c.telefono) === d.telefono)) return 'Ya era cliente o prospecto de Renew';
+        if (clientes.some(c => tel10(c.telefono) === d.telefono)) return 'Ya era cliente o prospecto de Renew';
         if ((await todas('call_center_prospectos', 'id, telefono')).some(c => tel10(c.telefono) === d.telefono)) return 'Ya era un lead de Renew';
         return '';
     }
@@ -655,9 +657,7 @@ function iniciarReferidos({ app, supabase, cron, requiereSesion, esAdmin, nombre
         let r = await uno('referidores', 'telefono', tel);
         if (!r) {
             if (nombre.length < 3) throw new ErrorVisible('Escribe el nombre de quien refiere.');
-            const direccion = texto(req.body?.referidor?.direccion, 200);
-            if (!/\d/.test(direccion) || direccion.length < 8) throw new ErrorVisible('Escribe la dirección de quien refiere.');
-            r = await crearReferidor({ nombre, telefono: tel, direccion, vendedor: req.usuario, creadoPor: String(req.usuario.id) });
+            r = await crearReferidor({ nombre, telefono: tel, vendedor: req.usuario, creadoPor: String(req.usuario.id) });
         }
         if (!r.vendedor_id) {
             const suyo = { vendedor_id: String(req.usuario.id), vendedor_nombre: nombreUsr(req.usuario) };

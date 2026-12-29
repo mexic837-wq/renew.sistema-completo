@@ -6,7 +6,7 @@
       salir: 'Salir', gana: 'Recomienda la mejor agua y gana', ganaSub: 'Comparte tu enlace. Cuando alguien instala su sistema Renew Water, tú recibes un premio.',
       invita: (n) => `${n} te invita a ganar con Renew`, telefono: 'Tu teléfono', enviar: 'Enviarme el código', entrarT: 'Entra con tu teléfono', entrarS: 'Te mandamos un código por WhatsApp. No necesitas contraseña ni ser cliente.',
       codigoT: 'Escribe tu código', codigoS: (t) => `Lo enviamos por WhatsApp al ${t}.`, codigo: 'Código de 6 números', entrar: 'Entrar', otro: 'Usar otro teléfono',
-      perfilT: 'Ya casi está', perfilS: 'Solo faltan tus datos para crear tu enlace.', nombre: 'Nombre completo', direccion: 'Dirección completa', dirEj: 'Calle, ciudad y código postal', crear: 'Crear mi enlace',
+      perfilT: 'Ya casi está', perfilS: 'Solo falta tu nombre para crear tu enlace.', nombre: 'Nombre completo', direccion: 'Dirección completa', dirEj: 'Calle, ciudad y código postal', crear: 'Crear mi enlace',
       recomienda: (n) => `${n} te recomienda Renew Water`, recomiendaS: 'Agua más limpia para tu casa. Deja tus datos y el equipo Renew te llama en menos de 24 horas.', formT: 'Pide que te contacten', correo: 'Correo (opcional)',
       acepto: 'Acepto que Renew me contacte por llamada, mensaje de texto o WhatsApp a este número. Aceptar no me obliga a comprar.', pedir: 'Quiero que me contacten',
       listoT: 'Recibimos tus datos', listoS: 'El equipo Renew te va a contactar pronto. Mientras tanto, tú también puedes recomendar y ganar.', tambien: 'Quiero mi propio enlace',
@@ -28,7 +28,7 @@
       salir: 'Sign out', gana: 'Recommend the best water and earn', ganaSub: 'Share your link. When someone installs their Renew Water system, you get a reward.',
       invita: (n) => `${n} invites you to earn with Renew`, telefono: 'Your phone number', enviar: 'Send me the code', entrarT: 'Sign in with your phone', entrarS: 'We send you a code on WhatsApp. No password needed, and you do not have to be a customer.',
       codigoT: 'Enter your code', codigoS: (t) => `We sent it on WhatsApp to ${t}.`, codigo: '6-digit code', entrar: 'Sign in', otro: 'Use another number',
-      perfilT: 'Almost there', perfilS: 'We just need your details to create your link.', nombre: 'Full name', direccion: 'Full address', dirEj: 'Street, city and ZIP code', crear: 'Create my link',
+      perfilT: 'Almost there', perfilS: 'We just need your name to create your link.', nombre: 'Full name', direccion: 'Full address', dirEj: 'Street, city and ZIP code', crear: 'Create my link',
       recomienda: (n) => `${n} recommends Renew Water`, recomiendaS: 'Cleaner water for your home. Leave your details and the Renew team will call you within 24 hours.', formT: 'Ask us to contact you', correo: 'Email (optional)',
       acepto: 'I agree that Renew may contact me by call, text message or WhatsApp at this number. Agreeing does not require me to buy anything.', pedir: 'Please contact me',
       listoT: 'We got your details', listoS: 'The Renew team will contact you soon. In the meantime, you can recommend Renew and earn too.', tambien: 'Get my own link',
@@ -155,14 +155,14 @@
         $('#otro').onclick = pedirCodigo;
         enviarForm(async (d) => {
           const r = await api('/entrar', { telefono: tel, codigo: d.codigo }, null);
-          if (r.token) entrarCon(r.token); else perfil(r.registro, r.nombre);
+          if (r.token) entrarCon(r.token); else perfil(r.registro);
         });
       });
       vista.querySelector('input').focus({ preventScroll: true });
     };
-    const perfil = (registro, nombre) => { mostrar(() => {
+    const perfil = (registro) => { mostrar(() => {
       vista.innerHTML = puerta(titulo(), t().ganaSub, escala(), `<h2>${t().perfilT}</h2><p class="nota">${t().perfilS}</p>
-        <form novalidate>${campo('nombre', t().nombre, `autocomplete="name" value="${esc(nombre)}" required`)}${campo('direccion', t().direccion, `autocomplete="street-address" placeholder="${t().dirEj}" required`)}<p class="error" role="alert"></p><button class="boton">${t().crear}</button></form>`, 'entrada', 'perfil');
+        <form novalidate>${campo('nombre', t().nombre, 'autocomplete="name" required')}<p class="error" role="alert"></p><button class="boton">${t().crear}</button></form>`, 'entrada', 'perfil');
       enviarForm(async (d) => entrarCon((await api('/perfil', { ...d, enlace, idioma: lang }, registro)).token));
     }); vista.querySelector('input').focus({ preventScroll: true }); };
     pedirCodigo();

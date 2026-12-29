@@ -88,7 +88,7 @@ function registrar() {
             <h2>Quién refiere</h2>
             ${campo('r_tel', 'Teléfono', 'type="tel" inputmode="tel" list="rfi-lista"')}
             <datalist id="rfi-lista">${estado.datos.referidores.map(r => `<option value="${esc(r.telefono)}">${esc(r.nombre)}</option>`).join('')}</datalist>
-            <div id="rfi-datos-r">${campo('r_nombre', 'Nombre completo')}${campo('r_dir', 'Dirección completa')}</div>
+            <div id="rfi-datos-r">${campo('r_nombre', 'Nombre completo')}</div>
             <h2 style="margin-top:22px;">A quién refiere</h2>
             ${campo('nombre', 'Nombre completo')}${campo('telefono', 'Teléfono', 'type="tel" inputmode="tel"')}${campo('direccion', 'Dirección completa')}${campo('email', 'Correo (opcional)', 'type="email"')}
             <label class="rfi-casilla"><input type="checkbox" name="acepta"><span>Esta persona aceptó que Renew la contacte por llamada, mensaje de texto o WhatsApp.</span></label>
@@ -100,7 +100,7 @@ function registrar() {
     f.onsubmit = (e) => { e.preventDefault(); b.click(); };
     b.onclick = () => conBoton(b, f.querySelector('.rfi-error'), async () => {
         const r = await api('/api/referidos/vendedor/registrar', { method: 'POST', body: JSON.stringify({
-            referidor: { telefono: f.r_tel.value, nombre: f.r_nombre.value, direccion: f.r_dir.value },
+            referidor: { telefono: f.r_tel.value, nombre: f.r_nombre.value },
             referido: { nombre: f.nombre.value, telefono: f.telefono.value, direccion: f.direccion.value, email: f.email.value, acepta: f.acepta.checked },
         }) });
         h.cerrar();
