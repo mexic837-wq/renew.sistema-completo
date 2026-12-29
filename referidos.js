@@ -25,8 +25,8 @@ const VIVOS = ['Registrado', 'En proceso', 'Instalado', 'Premio ganado', 'Cancel
 const texto = (v, max = 160) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const sinAcentos = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-// TEMPORAL: acepta celulares de Venezuela (+58) para las pruebas del equipo. Con false vuelve a ser solo EE. UU.
-const PRUEBAS_VENEZUELA = true;
+// Con true acepta celulares de Venezuela (+58) para pruebas del equipo. En false, solo EE. UU.
+const PRUEBAS_VENEZUELA = false;
 
 /** Teléfono de EE. UU. en 10 dígitos (o de Venezuela como 58 + 10 dígitos), o '' si no es válido. */
 function tel10(v) {

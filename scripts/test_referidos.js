@@ -248,19 +248,14 @@ test('privacidad: cada vendedor ve solo lo de su enlace; Admin y CEO ven todo', 
     assert.ok(e.leadVisible(luis, { fuente: 'referido', operador_id: null }), 'sin vendedor lo atiende Call Center');
 });
 
-// Temporal, mientras PRUEBAS_VENEZUELA esté activo en referidos.js
-test('pruebas con Venezuela: entra con +58, refiere y los avisos salen al número correcto', async (t) => {
-    for (const v of ['+58 414 123 4567', '58 0414-1234567', '0414 1234567']) assert.equal(R.tel10(v), '584141234567', v);
-    assert.equal(R.tel10('4142345678'), '4142345678', 'sin código sigue siendo de EE. UU.');
-    assert.equal(R.tel10('+58 212 123 4567'), '');
+test('solo teléfonos de EE. UU.: un +58 no entra ni se registra', async (t) => {
+    for (const v of ['+58 414 123 4567', '58 0414-1234567', '0414 1234567']) assert.equal(R.tel10(v), '', v);
+    assert.equal(R.tel10('+1 (813) 555-1000'), '8135551000');
     const e = await entorno(t);
-    const k = await e.entrar('584141234567', 'Miguel Prueba', '1 Test St, Tampa');
-    assert.equal(e.whatsapp.at(-1).whatsapp, '584141234567');
-    e.whatsapp.length = 0;
-    assert.equal((await e.referir(await e.enlace(k), { telefono: '0424 765 4321' })).status, 200);
-    await new Promise(r => setTimeout(r, 30));
-    assert.equal(e.db.referidos[0].telefono, '584247654321'); assert.equal(e.db.referidos[0].estado, 'Registrado');
-    assert.ok(e.whatsapp.some(m => m.whatsapp === '584141234567'));
+    assert.equal((await e.pedir('GET', '/niveles')).venezuela, false);
+    assert.equal((await e.pedir('POST', '/codigo', { telefono: '584141234567' })).status, 400);
+    const k = await e.entrar(PEDRO, 'Pedro Gómez', DIR_PEDRO);
+    assert.equal((await e.referir(await e.enlace(k), { telefono: '0424 765 4321' })).status, 400);
 });
 
 test('seguimiento: contacto, notas y proyecto desde Referidos, sin duplicar ni cruzar vendedores', async (t) => {
