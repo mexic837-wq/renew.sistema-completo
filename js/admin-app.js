@@ -20,7 +20,7 @@ import { pedirDatosRecibo } from './components/monto-recibo.js?v=3';
 import { borrarRecibo, esCampoRecibo, recibosDeFicha } from './components/borrar-recibo.js?v=1';
 import { usaRango, htmlFechaRango } from './fecha-rango.js?v=2';
 import { t, getLang, setLang } from './i18n.js';
-import { ytId, ytEnlace, YT_MAL } from './components/youtube.js?v=1';
+import { ytId, ytEnlace, ytVertical, YT_MAL } from './components/youtube.js?v=2';
 import { renderRendimientoGlobal } from './screens/rendimiento-global.js?v=6';
 import { renderKanban, pipelineGuardado, marcarMovido, aviso as avisoKanban } from './screens/kanban.js?v=1';
 import { renderHRHub } from './screens/hrhub.js';
@@ -4610,7 +4610,7 @@ window.renderView = async function renderView() {
        };
 
        try {
-           let videoUrl = video ? ytEnlace(video) : null;
+           let videoUrl = video ? ytEnlace(video, ytVertical(ytTexto)) : null;
            let miniaturaUrl = null;
 
            if((file || miniaturaFile) && tipo !== 'Nota') {

@@ -5,7 +5,7 @@ import { getCurrentUser } from '../app.js';
 import { getDB } from '../api.js';
 import { t } from '../i18n.js';
 import { encabezado } from '../components/encabezado.js';
-import { ytId, ytEnlace, ytPortada, abrirVideo, YT_MAL } from '../components/youtube.js?v=1';
+import { ytId, ytEnlace, ytVertical, ytPortada, ytImg, abrirVideo, YT_MAL } from '../components/youtube.js?v=2';
 let activeAcademyDeptFilter = '';
 
 /* ============================================================
@@ -88,8 +88,28 @@ const _AC_CSS = `
 .ac-edit:hover{background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary);}
 .ac-edit + .ac-del{margin-left:-6px;}
 @media(hover:none){.ac-del,.ac-edit{opacity:1;}}
-.ac-media{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;cursor:pointer;transition:.18s;}
-.ac-cover{aspect-ratio:16/9;background:#0b0b0b center/cover no-repeat;display:flex;align-items:center;justify-content:center;}
+.ac-grupo{margin-bottom:32px;}
+.ac-grupo .ac-grid{margin-bottom:0;}
+.ac-videos{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:22px 16px;}
+.ac-shorts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:22px 14px;}
+.ac-media{position:relative;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;cursor:pointer;transition:.18s;}
+.ac-media:focus-visible,.ac-item:focus-visible{outline:3px solid var(--primary);outline-offset:2px;}
+.ac-cover{position:relative;aspect-ratio:16/9;background:#0b0b0b;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.ac-shorts .ac-cover{aspect-ratio:9/16;}
+.ac-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.ac-cover.ico{background:color-mix(in srgb,var(--c) 14%,var(--surface));color:var(--c);font-size:3rem;}
+.ac-cover .ac-play{position:relative;}
+.ac-media .ac-txt h4{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35;font-size:.95rem;overflow-wrap:anywhere;}
+.ac-tools{position:absolute;top:8px;right:8px;display:flex;gap:6px;opacity:0;transition:.15s;}
+.ac-media:hover .ac-tools,.ac-media:focus-within .ac-tools{opacity:1;}
+.ac-tools button{width:36px;height:36px;border:0;border-radius:10px;background:rgba(2,6,23,.72);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.ac-tools button:hover{background:rgba(2,6,23,.92);}
+@media(hover:none){.ac-tools{opacity:1;}}
+@media(max-width:640px){
+.ac-videos{grid-template-columns:minmax(0,1fr);}
+.ac-shorts{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 -16px;padding:2px 16px;scroll-padding:0 16px;}
+.ac-shorts .ac-media{flex:0 0 44%;scroll-snap-align:start;}
+}
 .ac-play{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.92);color:#111;display:flex;align-items:center;justify-content:center;font-size:.85rem;box-shadow:0 4px 14px rgba(0,0,0,.25);}
 .ac-media .ac-txt{padding:12px 14px;}
 .ac-empty{grid-column:1/-1;text-align:center;padding:56px 16px;border:1px dashed var(--border);border-radius:16px;color:var(--text-muted);font-size:.9rem;font-weight:500;}
@@ -129,8 +149,6 @@ const _acTitle = (item, m) => {
 };
 // Miniatura: puede ser una imagen (URL) o un ícono con color guardado como "icon:fa-droplet:#0ea5e9"
 const _acIcono = (v) => { const m = /^icon:(fa-[a-z0-9-]+):(#[0-9a-fA-F]{3,8})$/.exec(v || ''); return m ? { ico: m[1], c: m[2] } : null; };
-/** Portada de la tarjeta: la que se eligió, la propia imagen o la que trae YouTube. */
-const _acPortada = (item, m) => item.miniaturaUrl || (m.isImage ? item.enlace : m.isYt ? ytPortada(item.enlace) : null);
 const _acImg = (v) => (v && !_acIcono(v) ? v : null);
 const _AC_ICONOS = [
     ['fa-droplet', '#0ea5e9'], ['fa-solar-panel', '#ec4899'], ['fa-sun', '#f59e0b'], ['fa-bolt', '#eab308'],
@@ -148,6 +166,47 @@ const _acItem = ({ onclick = '', cls = '', attrs = '', thumb, ico, c, title, met
         ${editId ? `<button class="ac-edit" title="Editar" onclick="event.stopPropagation(); window.mainEditItem('${editId}');"><i class="fa-solid fa-pen text-xs"></i></button>` : ''}
         ${delId ? `<button class="ac-del" title="Eliminar" onclick="event.stopPropagation(); if(confirm('¿Eliminar esto de forma permanente?')) window.deleteAcademyItem('${delId}', this);"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
     </div>`;
+};
+// Unidad que tiene algo guardado: 'Solar', 'Water' o '' (ambas)
+const _acUnidad = (permisos) => {
+    const p = permisos || [], s = p.includes('Renew Solar'), w = p.includes('Renew Water');
+    return w && !s ? 'Water' : s && !w ? 'Solar' : '';
+};
+window.openAcademyItem = (id) => {
+    const it = (getDB().academiaContent || []).find(x => x.id === id);
+    if (it) window.openAcademyFile(it.enlace);
+};
+/** Tarjeta con la portada en grande: la que se eligió, la de YouTube, la propia imagen o su ícono. */
+const _acMedia = (item, m, editable) => {
+    const title = _acTitle(item, m), ic = _acIcono(item.miniaturaUrl), elegida = _acImg(item.miniaturaUrl);
+    const foto = (src) => `<img src="${_escHtml(src)}" alt="" loading="lazy" onerror="this.remove()">`;
+    const img = elegida ? foto(elegida) : ic ? '' : m.isYt ? ytImg(item.enlace) : m.isImage ? foto(item.enlace) : '';
+    const icono = ic ? [ic.ico, ic.c] : !m.isVideo ? [m.icon, m.c] : null; // queda detrás de la foto, por si no carga
+    return `
+    <div class="ac-media academy-card" role="button" tabindex="0" onclick="window.openAcademyItem('${item.id}')" onkeydown="if(event.key==='Enter'&&event.target===this)this.click()" data-search="${_escHtml(title.toLowerCase())}">
+        <div class="ac-cover ${icono ? 'ico' : ''}" ${icono ? `style="--c:${icono[1]}"` : ''}>
+            ${icono ? `<i class="fa-solid ${icono[0]}" aria-hidden="true"></i>` : ''}${img}
+            ${m.isVideo && !ic ? '<span class="ac-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span>' : ''}
+        </div>
+        <div class="ac-txt"><h4>${_escHtml(title)}</h4><p>${_escHtml(editable && m.isVideo && !m.isYt ? 'Pasar a YouTube' : item.notas || m.label)}</p></div>
+        ${editable ? `<div class="ac-tools">
+            <button title="Editar" aria-label="Editar" onclick="event.stopPropagation(); window.mainEditItem('${item.id}');"><i class="fa-solid fa-pen text-xs"></i></button>
+            <button title="Eliminar" aria-label="Eliminar" onclick="event.stopPropagation(); if(confirm('¿Eliminar esto de forma permanente?')) window.deleteAcademyItem('${item.id}', this);"><i class="fa-solid fa-trash-can text-xs"></i></button></div>` : ''}
+    </div>`;
+};
+/** Contenido de una carpeta o sección, por grupos. `carpeta(item)`: atributos para abrirla. */
+const _acGrupos = (items, { editable = false, carpeta, total = () => null }) => {
+    const porTitulo = [...items].sort((a, b) => (a.titulo || '').localeCompare(b.titulo || '', 'es', { numeric: true }));
+    const con = porTitulo.filter(i => !i.is_folder).map(i => [i, _acFileMeta(i)]), acc = (id) => (editable ? { delId: id, editId: id } : {});
+    const vertical = (i, m) => m.isVideo && ytVertical(i.enlace);
+    const grupo = (titulo, cls, html) => (html.length ? `<section class="ac-grupo"><div class="ac-label">${titulo}</div><div class="${cls}">${html.join('')}</div></section>` : '');
+    return grupo('Carpetas', 'ac-grid', porTitulo.filter(i => i.is_folder).map(i => _acItem({
+            ...carpeta(i), thumb: i.miniaturaUrl, ico: 'fa-folder', c: '#eab308', title: i.titulo || 'Carpeta sin nombre', meta: i.notas || total(i) || 'Carpeta', ...acc(i.id) })))
+        + grupo('Videos', 'ac-videos', con.filter(([i, m]) => m.isVideo && !vertical(i, m)).map(([i, m]) => _acMedia(i, m, editable)))
+        + grupo('Shorts', 'ac-shorts', con.filter(([i, m]) => vertical(i, m)).map(([i, m]) => _acMedia(i, m, editable)))
+        + grupo('Archivos', 'ac-videos', con.filter(([, m]) => !m.isVideo && !m.isNote).map(([i, m]) => _acMedia(i, m, editable)))
+        + grupo('Notas', 'ac-grid', con.filter(([, m]) => m.isNote).map(([i, m]) => _acItem({
+            onclick: `window.viewAcademyNote('${i.id}')`, thumb: i.miniaturaUrl, ico: m.icon, c: m.c, title: _acTitle(i, m), meta: m.label, ...acc(i.id) })));
 };
 const _acEmpty = (text) => `<div class="ac-empty"><i class="fa-regular fa-folder-open"></i>${_escHtml(text)}</div>`;
 
@@ -190,6 +249,9 @@ window.filterAcademyItems = (q) => {
     document.querySelectorAll('#vista-academia [data-search]').forEach(el => {
         el.style.display = !q || el.dataset.search.includes(q) ? '' : 'none';
     });
+    document.querySelectorAll('#vista-academia .ac-grupo').forEach(g => {
+        g.style.display = [...g.querySelectorAll('[data-search]')].some(el => el.style.display !== 'none') ? '' : 'none';
+    });
 };
 
 window.openAcademyFile = async (url, title) => {
@@ -197,7 +259,7 @@ window.openAcademyFile = async (url, title) => {
     const video = ytId(url);
     if (video) {
         const it = (getDB().academiaContent || []).find(x => x.enlace === url);
-        return abrirVideo(video, title || (it && _acTitle(it, _acFileMeta(it))) || 'Video');
+        return abrirVideo(video, title || (it && _acTitle(it, _acFileMeta(it))) || 'Video', ytVertical(url));
     }
     const clean = url.split('?')[0].split('#')[0].toLowerCase();
     const ext = clean.split('.').pop();
@@ -298,6 +360,7 @@ export function renderAcademy() {
   window.__acaDept = activeAcademyDeptFilter; // lo lee el modal (que se crea una sola vez)
 
   const userPipelines = user.unidades || [];
+  allContent.forEach(i => { if (i.tipo === 'Carpeta') i.is_folder = true; }); // carpetas guardadas antes sin la marca
   const visibleContent = allContent.filter(item => {
     if (item.tipo === 'ELIMINADO') return false;
 
@@ -405,33 +468,11 @@ export function renderAcademy() {
         return true;
     });
 
-    const folders = currentItems.filter(i => i.is_folder).sort((a,b) => (a.titulo||'').localeCompare(b.titulo||''));
-    const files = currentItems.filter(i => !i.is_folder).sort((a,b) => (a.titulo||'').localeCompare(b.titulo||''));
-
-    let itemsHtml = '';
-    if (folders.length || files.length) {
-        itemsHtml += `<div class="ac-grid">` + folders.map(item => {
-            const n = allContent.filter(i => i.parent_id === item.id && i.tipo !== 'ELIMINADO').length;
-            return _acItem({
-                onclick: `window.mainAcademyFolder='${item.id}'; window.reloadAcademy()`,
-                attrs: 'data-is-folder="true"',
-                thumb: item.miniaturaUrl, ico: 'fa-folder', c: '#eab308',
-                title: item.titulo || 'Carpeta sin nombre',
-                meta: item.notas || `${n} ${n === 1 ? 'elemento' : 'elementos'}`,
-                delId: item.id, editId: item.id,
-            });
-        }).join('') + files.map(item => {
-            const m = _acFileMeta(item);
-            return _acItem({
-                onclick: m.isNote ? `window.viewAcademyNote('${item.id}')` : `window.openAcademyFile('${item.enlace}')`,
-                attrs: 'data-is-folder="false"',
-                thumb: _acPortada(item, m), ico: m.icon, c: m.c,
-                title: _acTitle(item, m),
-                meta: m.isVideo && !m.isYt ? 'Pasar a YouTube' : item.notas && !m.isNote ? item.notas : m.label,
-                delId: item.id, editId: item.id,
-            });
-        }).join('') + '</div>';
-    }
+    let itemsHtml = _acGrupos(currentItems, {
+        editable: true,
+        carpeta: (item) => ({ onclick: `window.mainAcademyFolder='${item.id}'; window.reloadAcademy()` }),
+        total: (item) => { const n = allContent.filter(i => i.parent_id === item.id && i.tipo !== 'ELIMINADO').length; return `${n} ${n === 1 ? 'elemento' : 'elementos'}`; },
+    });
     if (!itemsHtml && window.mainAcademyFolder) itemsHtml = _acEmpty(t('academy_empty') || 'Carpeta vacía');
 
     const sectionsHtml = window.mainAcademyFolder ? '' : `
@@ -552,6 +593,11 @@ export function renderAcademy() {
                             <label class="am-lbl" for="main-aca-yt">Enlace de YouTube</label>
                             <input type="url" inputmode="url" id="main-aca-yt" class="am-in" placeholder="https://youtu.be/…" autocomplete="off">
                             <p id="main-aca-yt-nota" style="margin:8px 0 0;font-size:.8rem;line-height:1.5;color:var(--text-muted);font-weight:500;"></p>
+                            <label class="am-lbl" style="margin-top:14px;">Formato</label>
+                            <div class="am-seg" id="main-aca-formato" style="margin-bottom:0;">
+                                <button type="button" data-f="h">Horizontal</button>
+                                <button type="button" data-f="v">Vertical (Short)</button>
+                            </div>
                             <img id="main-aca-yt-previa" alt="" style="display:none;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;margin-top:10px;background:var(--surface-alt);">
                         </div>
 
@@ -670,12 +716,16 @@ export function renderAcademy() {
         });
         // ── Video de YouTube: al pegar el enlace se ve su portada ──
         const ytInp = document.getElementById('main-aca-yt');
-        window._acaPintarYt = () => {
+        const esVertical = () => !!document.querySelector('#main-aca-formato [data-f=v].on');
+        window._acaPintarYt = (vertical = esVertical()) => {
+            document.querySelectorAll('#main-aca-formato button').forEach(b => b.classList.toggle('on', (b.dataset.f === 'v') === vertical));
             const src = ytPortada(ytInp.value), img = document.getElementById('main-aca-yt-previa');
             img.style.display = src ? 'block' : 'none';
+            img.style.aspectRatio = vertical ? '9/16' : '16/9'; img.style.width = vertical ? '130px' : '100%';
             if (src) img.src = src; else img.removeAttribute('src');
         };
-        ytInp.addEventListener('input', window._acaPintarYt);
+        ytInp.addEventListener('input', () => window._acaPintarYt(ytVertical(ytInp.value)));
+        document.querySelectorAll('#main-aca-formato button').forEach(b => b.addEventListener('click', () => window._acaPintarYt(b.dataset.f === 'v')));
         // ── Miniatura con vista previa ──
         // Estado: modo 'img' (imagen subida) o 'ico' (ícono con color); "actual" es la miniatura guardada al editar
         const miniInp = document.getElementById('main-aca-miniatura');
@@ -713,6 +763,10 @@ export function renderAcademy() {
             if (f) { const { uploadFile } = await import('../api.js'); return uploadFile(f, 'academia_thumbs', () => {}); }
             return _acImg(mini.actual);
         };
+        window._acaMarcarUnidad = (u) => {
+            document.querySelectorAll('#main-aca-unidad button').forEach(x => x.classList.toggle('on', x.dataset.u === u));
+            document.getElementById('main-aca-unidad-wrap').style.display = 'block';
+        };
         // ── Cabecera: icono, título y "Se guardará en" ──
         window._acaPrepararModal = (titulo, icono, color) => {
             document.getElementById('modal-main-academy-title').innerText = titulo;
@@ -725,9 +779,11 @@ export function renderAcademy() {
             else if (fid) destino = ((getDB().academiaContent || []).find(x => x.id === fid) || {}).titulo || 'Carpeta';
             document.querySelector('#main-aca-destino span').textContent = 'Se guardará en: ' + destino;
             fileInp.value = ''; window._acaPintarArchivos();
-            document.getElementById('main-aca-yt-wrap').style.display = 'none'; ytInp.value = ''; window._acaPintarYt();
+            document.getElementById('main-aca-yt-wrap').style.display = 'none'; ytInp.value = ''; window._acaPintarYt(false);
             mini.modo = 'img'; mini.icono = null; mini.actual = null;
-            document.getElementById('main-aca-unidad-wrap').style.display = 'none';
+            // Lo nuevo hereda la unidad de la carpeta donde está o, en Inicio y las secciones, la que esté abierta
+            const dentro = fid && !fid.startsWith('cat_') && (getDB().academiaContent || []).find(x => x.id === fid);
+            window._acaMarcarUnidad(dentro ? _acUnidad(dentro.permisos) : window.__acaDept || '');
             miniInp.value = ''; window._acaPintarMini();
             document.getElementById('main-aca-progress').classList.add('hidden');
         };
@@ -766,10 +822,8 @@ export function renderAcademy() {
                 const parentId = window.mainAcademyFolder || null;
                 const notas = document.getElementById('main-aca-notas').value.trim() || null;
                 
-                // Inherit permissions automatically based on current active tab
-                const dep = window.__acaDept || activeAcademyDeptFilter;
-                const autoPermiso = dep ? 'Renew ' + dep : null;
-                const permisos = autoPermiso ? [autoPermiso] : [];
+                const unidad = document.querySelector('#main-aca-unidad button.on')?.dataset.u || '';
+                const permisos = unidad ? ['Renew ' + unidad] : [];
                 
                 if (isEdit) {
                     const actualizado = {
@@ -777,10 +831,9 @@ export function renderAcademy() {
                         titulo: rawTitulo || (editItem.tipo === 'Nota' ? 'Nota' : null),
                         notas,
                         miniaturaUrl: await miniaturaFinal(),
-                        ...(ytNuevo ? { enlace: ytEnlace(ytNuevo) } : {}),
+                        ...(ytNuevo ? { enlace: ytEnlace(ytNuevo, esVertical()) } : {}),
                     };
-                    const uSel = document.querySelector('#main-aca-unidad button.on');
-                    if (uSel) actualizado.permisos = uSel.dataset.u ? ['Renew ' + uSel.dataset.u] : [];
+                    actualizado.permisos = permisos;
                     const { saveGranular } = await import('../api.js');
                     await saveGranular('academia_content', [actualizado]);
                     Object.assign(editItem, actualizado);
@@ -808,7 +861,7 @@ export function renderAcademy() {
                         id: 'doc_' + Date.now(),
                         titulo: rawTitulo,
                         tipo: 'Video de Entrenamiento', // desde Inicio queda en la sección Videos
-                        enlace: ytEnlace(ytNuevo),
+                        enlace: ytEnlace(ytNuevo, esVertical()),
                         miniaturaUrl: await miniaturaFinal(),
                         permisos,
                         is_folder: false,
@@ -1087,7 +1140,7 @@ export function renderAcademy() {
             if (meta.isVideo && !it.is_folder) {
                 document.getElementById('modal-main-academy-title').innerText = 'Editar video';
                 document.getElementById('main-aca-yt-wrap').style.display = 'block';
-                ytInp.value = meta.isYt ? it.enlace : ''; window._acaPintarYt();
+                ytInp.value = meta.isYt ? it.enlace : ''; window._acaPintarYt(ytVertical(it.enlace));
                 const nota = document.getElementById('main-aca-yt-nota');
                 nota.textContent = meta.isYt ? '' : 'Este video todavía es un archivo. Descárgalo, súbelo a YouTube como “No listado” y pega aquí su enlace. Mientras tanto se sigue viendo. ';
                 if (!meta.isYt && it.enlace) {
@@ -1102,11 +1155,7 @@ export function renderAcademy() {
             mini.icono = _acIcono(mini.actual) ? mini.actual : null;
             mini.modo = mini.icono ? 'ico' : 'img';
             window._acaPintarMini();
-            const perm = it.permisos || [];
-            const uAct = perm.includes('Renew Water') && !perm.includes('Renew Solar') ? 'Water'
-                : perm.includes('Renew Solar') && !perm.includes('Renew Water') ? 'Solar' : '';
-            document.querySelectorAll('#main-aca-unidad button').forEach(x => x.classList.toggle('on', x.dataset.u === uAct));
-            document.getElementById('main-aca-unidad-wrap').style.display = 'block';
+            window._acaMarcarUnidad(_acUnidad(it.permisos));
             const btn = document.getElementById('btn-main-save-academy');
             btn.dataset.isFolder = 'edit';
             btn.dataset.editId = id;
@@ -1122,6 +1171,7 @@ export function renderAcademy() {
         <div id="academia-menu-principal">
           <div class="ac-label">Secciones</div>
           <div class="ac-grid">${_acCatsHtml(activeAcademyDeptFilter)}</div>
+          <div id="ac-inicio">${_acGrupos(visibleContent.filter(i => i.is_folder && !i.parent_id), { carpeta: (f) => ({ attrs: `data-carpeta-inicio="${f.id}"` }) })}</div>
         </div>
 
         <div id="academia-subvista" class="hidden">
@@ -1129,7 +1179,7 @@ export function renderAcademy() {
             <button id="btn-regresar-academia" class="ac-icon-btn" title="Atrás"><i class="fa-solid fa-arrow-left"></i></button>
             <h2 id="titulo-subvista" class="ac-subhead">Categoría</h2>
           </div>
-          <div id="contenedor-recursos-finales" class="ac-grid"></div>
+          <div id="contenedor-recursos-finales"></div>
         </div>
       </div></div>
     `;
@@ -1181,6 +1231,16 @@ export function renderAcademy() {
     });
   });
 
+  document.querySelectorAll('[data-carpeta-inicio]').forEach(el => {
+    el.addEventListener('click', () => {
+      menuPrincipal.classList.add('hidden');
+      subVista.classList.remove('hidden');
+      const f = visibleContent.find(x => x.id === el.dataset.carpetaInicio);
+      tituloSub.innerText = f.titulo || 'Carpeta';
+      renderRecursosFinales(null, f.id);
+    });
+  });
+
   if (btnRegresar) {
       btnRegresar.addEventListener('click', () => {
         if (subVista) subVista.classList.add('hidden');
@@ -1223,7 +1283,8 @@ export function renderAcademy() {
         oldBackBtn.parentNode.replaceChild(newBackBtn, oldBackBtn);
         
         newBackBtn.addEventListener('click', () => {
-          if (parentFolderId) {
+          const arriba = visibleContent.find(x => x.id === parentFolderId)?.parent_id;
+          if (parentFolderId && (catKey || arriba)) { // una carpeta de Inicio regresa a Inicio
              const currentFolder = visibleContent.find(x => x.id === parentFolderId);
              const upperId = currentFolder ? currentFolder.parent_id : null;
              
@@ -1253,38 +1314,15 @@ export function renderAcademy() {
           return;
         }
 
-        contenedorFinal.innerHTML = resources.map(r => {
-          if (r.is_folder) {
-            return _acItem({
-              cls: 'recurso-carpeta-legacy',
-              attrs: `data-cat="${catKey}" data-id="${r.id}" data-titulo="${_escHtml(r.titulo)}"`,
-              thumb: r.miniaturaUrl, ico: 'fa-folder', c: '#eab308',
-              title: r.titulo, meta: r.notas || 'Carpeta',
-            });
-          }
-          const m = _acFileMeta(r);
-          if (m.isNote) {
-            return _acItem({ onclick: `window.viewAcademyNote('${r.id}')`, thumb: r.miniaturaUrl, ico: m.icon, c: m.c, title: r.titulo || 'Nota', meta: 'Nota' });
-          }
-          const title = _acTitle(r, m);
-          const cover = _acImg(r.miniaturaUrl) || _acPortada({ ...r, miniaturaUrl: null }, m);
-          if (cover || m.isVideo) {
-            return `
-              <div class="ac-media" onclick="window.openAcademyFile('${r.enlace}')" data-search="${_escHtml(title.toLowerCase())}">
-                <div class="ac-cover" ${cover ? `style="background-image:url('${_escHtml(cover)}')"` : ''}>
-                  ${m.isVideo ? '<span class="ac-play"><i class="fa-solid fa-play"></i></span>' : ''}
-                </div>
-                <div class="ac-txt"><h4>${_escHtml(title)}</h4><p>${_escHtml(r.notas || m.label)}</p></div>
-              </div>`;
-          }
-          return _acItem({ onclick: `window.openAcademyFile('${r.enlace}')`, thumb: r.miniaturaUrl, ico: m.icon, c: m.c, title, meta: r.notas || m.label });
-        }).join('');
+        contenedorFinal.innerHTML = _acGrupos(resources, {
+          carpeta: (r) => ({ cls: 'recurso-carpeta-legacy', attrs: `data-cat="${catKey || ''}" data-id="${r.id}" data-titulo="${_escHtml(r.titulo)}"` }),
+        });
 
         // Attach click listeners for folders
         document.querySelectorAll('.recurso-carpeta-legacy').forEach(el => {
             el.addEventListener('click', () => {
                 if (tituloSub) tituloSub.innerText = el.dataset.titulo;
-                renderRecursosFinales(el.dataset.cat, el.dataset.id);
+                renderRecursosFinales(el.dataset.cat || null, el.dataset.id);
             });
         });
       }
