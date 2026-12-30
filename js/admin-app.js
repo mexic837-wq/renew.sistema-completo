@@ -1381,6 +1381,12 @@ function bindGlobalEvents() {
   if (UI.hambBtn && UI.sidebar) {
     UI.hambBtn.addEventListener('click', (e) => {
       e.preventDefault();
+      // En el celular el menú se abre encima (css/admin-movil.css)
+      if (window.matchMedia('(max-width: 767px)').matches) {
+        UI.sidebar.classList.remove('collapsed');
+        document.body.classList.toggle('menu-abierto');
+        return;
+      }
       UI.sidebar.classList.toggle('collapsed');
       
       // Update kanban arrow positions if active
@@ -1389,6 +1395,10 @@ function bindGlobalEvents() {
       }
     });
   }
+
+  const cerrarMenuMovil = () => document.body.classList.remove('menu-abierto');
+  document.getElementById('menu-velo')?.addEventListener('click', cerrarMenuMovil);
+  UI.sidebar?.addEventListener('click', (e) => { if (e.target.closest('[data-view], a, button[onclick]')) cerrarMenuMovil(); });
 
   // ââ‚¬ââ‚¬ Global Action Button (Ensure reliability) ââ‚¬ââ‚¬
   if (UI.btnAddGlobal) {
