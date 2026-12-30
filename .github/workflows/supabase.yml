@@ -1,0 +1,55 @@
+name: Encender Supabase
+
+# Enciende los contenedores de Supabase y n8n que ya existen en el VPS.
+# No borra, no vuelve a crear y no actualiza nada.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/supabase.yml
+
+jobs:
+  encender:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Revisar y encender
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 5m
+          script: |
+            SUPA="supabase-db supabase-rest supabase-storage supabase-gateway supabase-meta supabase-studio"
+            estado() { docker ps -a --format '{{.Names}} | {{.Status}}'; }
+
+            echo "== Servidor"; uptime; df -h /; free -h
+            echo "== Cambios propios en docker-compose.yml"
+            git -C /home/apps/renew-group-system status --short docker-compose.yml
+
+            USO=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+            if [ "$USO" -ge 95 ]; then echo "ALTO: disco al $USO%"; exit 1; fi
+
+            if ! docker info >/dev/null 2>&1; then echo "Docker apagado: se enciende"; systemctl start docker; sleep 5; fi
+            echo "== Antes"; estado
+            if ! docker inspect supabase-db >/dev/null 2>&1; then echo "ALTO: no existe supabase-db"; exit 1; fi
+            docker inspect -f 'supabase-db: salida={{.State.ExitCode}} sin_memoria={{.State.OOMKilled}} termino={{.State.FinishedAt}}' supabase-db
+
+            docker start supabase-db
+            LISTA=no
+            for i in $(seq 30); do
+              if docker exec supabase-db pg_isready -U postgres >/dev/null 2>&1; then LISTA=si; break; fi
+              sleep 2
+            done
+            if [ "$LISTA" = no ]; then
+              echo "ALTO: la base de datos no arranca"
+              docker logs --tail 200 supabase-db 2>&1 | grep -E 'FATAL|PANIC|No space' | tail -5
+              exit 1
+            fi
+
+            for c in supabase-rest supabase-storage supabase-gateway supabase-meta supabase-studio n8n-app; do docker start "$c"; done
+            for c in $SUPA; do docker update --restart unless-stopped "$c"; done
+            sleep 10
+            echo "== Despues"; estado
