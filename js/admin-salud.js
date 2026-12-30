@@ -1,6 +1,6 @@
 /* ============================================================
    RENEW OS – admin-salud.js
-   Sección "Salud del sistema" (solo Admin y CEO): estado de Supabase, n8n, WhatsApp y el servidor,
+   Sección "Salud del sistema" (solo las dos cuentas de guardian.js): estado de Supabase, n8n, WhatsApp y el servidor,
    historial de errores con su causa y números que reciben los avisos. Los datos vienen de guardian.js.
    ============================================================ */
 import { api, esc } from './screens/servicios.js?v=13';
@@ -59,7 +59,7 @@ function pintar(canvas) {
                 <p class="s">${hoy ? `${hoy} ${hoy === 1 ? 'error' : 'errores'} en las últimas 24 horas` : 'Sin errores en las últimas 24 horas'}. ${d.auditoria ? `Última revisión completa: ${cuando(d.auditoria.t)}` : 'Todavía no hay una revisión completa'}.</p></div>
                 <button class="sal-btn p" data-a="revisar">Revisar ahora</button></div>
             <div class="sal-lista">${d.servicios.map(s => `<div class="sal-fila">${marca(s.ok)}<div><b>${esc(s.nombre)}</b><span class="s">${esc(s.texto || '')}</span></div></div>`).join('')}
-                <div class="sal-fila">${marca(d.docker === false ? null : d.docker ? !apagados.length : null)}<div><b>Programas del servidor</b><span class="s">${d.docker === false ? 'Sin permiso para verlos ni encenderlos' : apagados.length ? `Apagados: ${esc(apagados.map(c => c.nombre).join(', '))}` : d.docker ? `${d.contenedores.length} encendidos` : 'Revisando'}</span></div></div>
+                <div class="sal-fila">${marca(d.docker === false ? null : d.docker ? !apagados.length : null)}<div><b>Programas del servidor</b><span class="s">${d.docker === false ? 'Sin permiso para verlos' : apagados.length ? `Apagados: ${esc(apagados.map(c => c.nombre).join(', '))}` : d.docker ? `${d.contenedores.length} encendidos` : 'Revisando'}</span></div></div>
                 <div class="sal-fila">${marca(d.config.n8n_key ? !d.n8n.error : null)}<div><b>Flujos de n8n</b><span class="s">${!d.config.n8n_key ? 'Falta la clave de n8n' : esc(d.n8n.error) || `${d.n8n.flujos.filter(f => f.activo).length} activos de ${d.n8n.flujos.length}`}</span></div></div></div>
         </section>
         ${d.auditoria ? `<section class="sal-caja"><h3>Resultado de la última revisión completa</h3><div class="sal-lista">${d.auditoria.puntos.map(p => `<div class="sal-fila">${marca(p.ok)}<div>${esc(p.texto)}</div></div>`).join('')}</div></section>` : ''}
@@ -72,7 +72,7 @@ function pintar(canvas) {
                 <dl>${x.detalle ? `<div><dt>Detalle</dt><dd>${esc(x.detalle)}</dd></div>` : ''}${x.hacer ? `<div><dt>Qué hacer</dt><dd>${esc(x.hacer)}</dd></div>` : ''}${/^https:\/\//.test(x.enlace || '') ? `<div><dd><a href="${esc(x.enlace)}" target="_blank" rel="noopener">Abrir en n8n</a></dd></div>` : ''}</dl></details>`).join('') : '<p class="s">No hay nada que mostrar.</p>'}</div>
         </section>
         <section class="sal-caja">
-            <h3>Avisos</h3><p class="s" style="margin-top:4px">${falta.length ? `${falta.length > 1 || !d.config.numeros.length ? 'Faltan' : 'Falta'} ${falta.join(' y ')}.` : 'Los errores se avisan al momento, y cada 12 horas llega un resumen.'}${d.porEnviar ? ` Hay ${d.porEnviar} aviso(s) esperando a que WhatsApp responda.` : ''}</p>
+            <h3>Avisos</h3><p class="s" style="margin-top:4px">${falta.length ? `${falta.length > 1 || !d.config.numeros.length ? 'Faltan' : 'Falta'} ${falta.join(' y ')}.` : 'Los errores se avisan al momento, y cada 12 horas llega un resumen.'}${d.porEnviar ? ` Hay ${d.porEnviar} aviso(s) esperando a que WhatsApp responda.` : ''}${d.config.deCuentas && d.config.numeros.length ? ' Los números salen de los teléfonos de las dos cuentas; aquí puedes cambiarlos.' : ''}</p>
             <form data-f="config"><div class="sal-campos">
                 ${[0, 1].map(i => `<label>WhatsApp ${i + 1}<input name="n${i}" type="tel" inputmode="tel" autocomplete="off" value="${esc(d.config.numeros[i] ? '+' + d.config.numeros[i] : '')}"><small>Con el código del país, por ejemplo +1 para Estados Unidos.</small></label>`).join('')}
                 <label>Clave de n8n<input name="n8n_key" type="password" autocomplete="new-password"><small>${d.config.n8n_key ? 'Ya está guardada. Escribe otra solo para cambiarla.' : 'En n8n: Settings, n8n API, Create an API key.'}</small></label>

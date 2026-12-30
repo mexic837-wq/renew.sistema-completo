@@ -1,9 +1,8 @@
 name: Vigilante externo
 
 # Segunda vigilancia, desde fuera del servidor: si el servidor se apaga, guardian.js tampoco puede avisar.
-# Cada hora revisa la página, Supabase y n8n. Si algo no responde, enciende lo que ya existe en el VPS.
-# Si aun así no vuelve, la ejecución queda en rojo y GitHub manda un correo al dueño del repositorio.
-# No borra, no vuelve a crear y no actualiza nada.
+# Cada hora revisa la página, Supabase y n8n. Si algo no responde, la ejecución queda en rojo y GitHub manda un correo.
+# Solo mira: no entra al servidor ni cambia nada.
 on:
   schedule:
     - cron: '17 * * * *'
@@ -33,32 +32,7 @@ env:
 jobs:
   vigilar:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - name: Revisar
-        id: revisar
-        continue-on-error: true
-        run: bash -c "$REVISAR"
-
-      - name: Encender lo apagado
-        if: steps.revisar.outcome == 'failure'
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USERNAME }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          command_timeout: 5m
-          script: |
-            uptime; df -h /; free -h
-            docker info >/dev/null 2>&1 || { systemctl start docker; sleep 5; }
-            docker ps -a --format '{{.Names}} | {{.Status}}'
-            docker start supabase-db
-            for i in $(seq 30); do docker exec supabase-db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
-            for c in supabase-rest supabase-storage supabase-gateway supabase-meta supabase-studio n8n-app; do docker start "$c"; done
-            systemctl is-active --quiet renew-group-system.service || systemctl start renew-group-system.service
-            sleep 15
-            docker ps -a --format '{{.Names}} | {{.Status}}'
-
-      - name: Comprobar que volvió
-        if: steps.revisar.outcome == 'failure'
         run: bash -c "$REVISAR"

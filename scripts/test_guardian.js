@@ -1,18 +1,23 @@
 // Prueba del vigilante con fallas simuladas. No se conecta a nada: node scripts/test_guardian.js
 const fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
-const { iniciarGuardian, explicar, limpiar, fallosOcultos } = require('../guardian.js');
+// Las dos cuentas reales no se escriben aquí: se cambian sus huellas por las de correos de prueba
+const crypto = require('crypto'), Module = require('module'), archivo = require.resolve('../guardian.js');
+const huella = (c) => crypto.createHash('sha256').update(c).digest('hex');
+const mod = new Module(archivo); mod.filename = archivo; mod.paths = module.paths;
+mod._compile(fs.readFileSync(archivo, 'utf8').replace(/const CUENTAS = .*/, `const CUENTAS = ['${huella('uno@x.co')}', '${huella('dos@x.co')}'];`), archivo);
+const { iniciarGuardian, explicar, limpiar, fallosOcultos } = mod.exports;
 for (const k of ['N8N_API_KEY', 'EVOLUTION_API_KEY']) delete process.env[k];
 let T = Date.parse('2026-12-30T15:00:00Z');
 const res = (j, status = 200) => ({ ok: status < 400, status, json: async () => j });
 
 function mundo(carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'guardian-'))) {
-    const m = { carpeta, wa: [], cmds: [], apagados: new Set(), noEnciende: new Set(), docker: true, supa: null, n8nOk: true, waOk: true, evo: 'open', ejec: [], flujos: [{ id: 'w1', name: 'Tareas', active: true }], conteo: 100, rutas: {} };
-    const pon = (v) => (r, ...f) => { m.rutas[v + r] = f.at(-1); };
+    const m = { carpeta, wa: [], cmds: [], apagados: new Set(), docker: true, supa: null, n8nOk: true, waOk: true, evo: 'open', ejec: [], flujos: [{ id: 'w1', name: 'Tareas', active: true }], conteo: 100, rutas: {}, usuarios: [{ id: 'j', email: 'Uno@x.co' }, { id: 'm', email: 'dos@x.co' }, { id: 'a', email: 'admin@x.co', rol: 'CEO', telefono: '8135559999' }] };
+    const pon = (v) => (r, ...f) => { m.rutas[v + r] = f; };
     m.app = { get: pon('GET '), post: pon('POST '), put: pon('PUT ') };
     m.g = iniciarGuardian({
         app: m.app, carpeta, ahora: () => T, arrancar: false, tokenAgente: 'secreto', supabaseUrl: 'https://gateway.renewgroup.site', requiereSesion: () => (q, s, n) => n(), cron: null,
-        supabase: { from: () => ({ select: (c, o) => (o?.head ? Promise.resolve(m.supa ? { error: m.supa } : { count: m.conteo }) : { limit: async () => ({ data: [], error: m.supa }) }) }) },
-        enviarPorN8n: async (e, l) => { if (!m.waOk) return false; m.wa.push(...l); return true; },
+        supabase: { from: () => ({ select: (c, o) => (o?.head ? Promise.resolve(m.supa ? { error: m.supa } : { count: m.conteo }) : { limit: async () => ({ data: m.supa ? null : m.usuarios, error: m.supa }) }) }) },
+        enviarPorN8n: async (e, l) => { if (!m.waOk || m.sinN8n) return false; m.wa.push(...l); return true; },
         pedir: async (url, o = {}) => {
             if (url.includes('/healthz')) { if (!m.n8nOk) throw new Error('connect ECONNREFUSED'); return res({}); }
             if (url.includes('/storage/')) return res({});
@@ -28,38 +33,48 @@ function mundo(carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'guardian-'))) {
             m.cmds.push(a.join(' ')); if (!m.docker) throw new Error('permission denied');
             if (a[0] === 'ps') return ['supabase-db', 'supabase-rest', 'supabase-storage', 'supabase-gateway', 'n8n-app', 'otro'].map(n => `${n}|${m.apagados.has(n) ? 'exited' : 'running'}|x`).join('\n');
             if (a[0] === 'inspect') return '0|false|2026-12-29T22:25:00Z';
-            if (a[0] === 'start') { if (m.noEnciende.has(a[1])) throw new Error('No space left on device'); m.apagados.delete(a[1]); }
+            
             return '';
         },
     });
     m.g.auditar.vence = async () => 60;
-    m.llamar = async (r, body = {}, headers = {}) => { let out, st = 200; const s = { setHeader() {}, status(x) { st = x; return s; }, json(j) { out = j; } }; await m.rutas[r]({ body, headers, usuario: { nombre: 'Ana' } }, s); return { st, out }; };
+    m.llamar = async (r, body = {}, headers = {}, id = 'j') => {
+        let out, st = 200; const s = { setHeader() {}, status(x) { st = x; return s; }, json(j) { out = j; } }, q = { body, headers, usuario: { id, nombre: 'Ana' } };
+        for (const f of m.rutas[r].flat()) { let sigue = false; await f(q, s, () => { sigue = true; }); if (!sigue) break; }
+        return { st, out };
+    };
     m.config = (x) => m.llamar('PUT /api/guardian/config', x);
     return m;
 }
 const quieto = () => new Promise(ok => setTimeout(ok, 15));
 const casos = {
-    async 'contenedores apagados: enciende la base primero, no toca los ajenos y avisa a los dos números'() {
-        const m = mundo(); await m.config({ numeros: ['(813) 555-0101', '+58 416 555 0102'] }); await quieto(); m.wa.length = 0; m.cmds.length = 0;
-        ['otro', 'n8n-app', 'supabase-rest', 'supabase-db'].forEach(n => m.apagados.add(n));
-        await m.g.revisar(); await quieto();
-        assert.deepEqual(m.cmds.filter(c => c.startsWith('start')), ['start supabase-db', 'start supabase-rest', 'start n8n-app']);
-        assert.deepEqual(m.wa.map(x => x.whatsapp), ['18135550101', '584165550102']);
-        assert.match(m.wa[0].texto, /Se encendió/);
+    async 'contenedor apagado: avisa una vez a los dos números, dice la causa y avisa cuando vuelve'() {
+        const m = mundo(); await m.config({ numeros: ['(813) 555-0101', '+58 416 555 0102'] }); await quieto(); m.wa.length = 0;
+        m.apagados.add('otro').add('supabase-rest'); for (let i = 0; i < 3; i++) { T += 3e5; await m.g.revisar(); } await quieto();
+        assert.deepEqual(m.wa.map(x => x.whatsapp), ['18135550101', '584165550102']); assert.match(m.wa[0].texto, /supabase-rest está apagado[\s\S]*Motivo/);
+        m.apagados.clear(); await m.g.revisar(); await quieto(); assert.match(m.wa[2].texto, /volvió a encender/);
     },
-    async 'la base no enciende: aviso urgente con la causa, y no sigue con los demás'() {
-        const m = mundo(); await m.config({ numeros: ['8135550101'] }); await quieto(); m.wa.length = 0; m.cmds.length = 0;
-        m.apagados.add('supabase-db').add('supabase-rest'); m.noEnciende.add('supabase-db');
-        await m.g.revisar(); await m.g.revisar(); await quieto();
-        assert(!m.cmds.includes('start supabase-rest')); assert.equal(m.wa.filter(x => /URGENTE/.test(x.texto)).length, 1); assert.match(m.wa[0].texto, /disco del servidor está lleno/i);
+    async 'solo mira: con todo caído nunca enciende, reinicia ni ejecuta nada en el servidor'() {
+        const m = mundo(); await m.config({ numeros: ['8135550101'] }); m.apagados.add('supabase-db').add('n8n-app'); m.supa = { message: 'fetch failed' }; m.n8nOk = false;
+        for (let i = 0; i < 4; i++) { T += 3e5; await m.g.revisar(); } await m.g.auditar();
+        assert(m.cmds.length); assert.deepEqual([...new Set(m.cmds.map(c => c.split(' ')[0]))].sort(), ['inspect', 'ps']);
     },
-    async 'Supabase no responde: avisa a la segunda vez, reinicia solo rest y gateway, y avisa cuando vuelve'() {
-        const m = mundo(); await m.config({ numeros: ['8135550101'] }); await quieto(); m.wa.length = 0; m.cmds.length = 0;
+    async 'Supabase no responde: avisa a la segunda vez, una sola, y avisa cuando vuelve'() {
+        const m = mundo(); await m.config({ numeros: ['8135550101'] }); await quieto(); m.wa.length = 0;
         m.supa = { message: 'fetch failed' }; await m.g.revisar(); await quieto(); assert.equal(m.wa.length, 0);
-        for (let i = 0; i < 4; i++) { T += 3e5; await m.g.revisar(); } await quieto();
-        assert.deepEqual(m.cmds.filter(c => c.startsWith('restart')), ['restart supabase-rest', 'restart supabase-gateway']);
-        assert.equal(m.wa.length, 1); m.supa = null; T += 3e5; await m.g.revisar(); await quieto();
-        assert.match(m.wa[1].texto, /volvió a funcionar/); assert.equal(m.g.estado.servicios.supabase.ok, true);
+        for (let i = 0; i < 4; i++) { T += 3e5; await m.g.revisar(); } await quieto(); assert.equal(m.wa.length, 1);
+        m.supa = null; T += 3e5; await m.g.revisar(); await quieto(); assert.match(m.wa[1].texto, /volvió a funcionar/);
+    },
+    async 'acceso: solo las dos cuentas; ni un CEO, ni quien copie el correo'() {
+        const m = mundo(), ver = async (id) => (await m.llamar('GET /api/guardian', {}, {}, id)).st;
+        assert.deepEqual([await ver('j'), await ver('m'), await ver('a')], [200, 200, 403]);
+        for (const r of ['GET /api/guardian/acceso', 'PUT /api/guardian/config', 'POST /api/guardian/revisar', 'POST /api/guardian/probar']) assert.equal((await m.llamar(r, {}, {}, 'a')).st, 403, r);
+        m.usuarios.push({ id: 'x', email: ' UNO@x.co', telefono: '8135550666' }); assert.deepEqual([await ver('x'), await ver('j'), await ver('m')], [403, 403, 200]);
+        await m.g.revisar(); assert(!(m.g.estado.telefonos || []).includes('18135550666'));
+    },
+    async 'sin números escritos usa los teléfonos de las dos cuentas'() {
+        const m = mundo(); m.usuarios[0].telefono = '813-555-0101'; m.usuarios[1].telefono = '+584165550102'; m.n8nOk = true;
+        await m.g.revisar(); m.g.avisar('hola', 'z'); await quieto(); assert.deepEqual(m.wa.map(x => x.whatsapp), ['18135550101', '584165550102']);
     },
     async 'sin permiso sobre Docker: sigue revisando y avisando, sin intentar nada'() {
         const m = mundo(); m.docker = false; m.n8nOk = false; await m.g.revisar(); await m.g.revisar();
@@ -98,9 +113,9 @@ const casos = {
         m.g.avisar('hola', 'x'); await quieto(); assert.equal(m.g.estado.cola.length, 1);
         const n = mundo(m.carpeta); T += 12 * 6e4; await n.g.revisar(); await quieto(); assert.match(n.wa[0].texto, /hola[\s\S]*No se pudo avisar antes/); assert.equal(n.g.estado.cola.length, 0);
     },
-    async 'con clave de Evolution avisa directo, sin pasar por n8n'() {
-        const m = mundo(); await m.config({ numeros: ['8135550101'], evo_key: 'k' }); await quieto(); m.n8nOk = false; await m.g.revisar(); await m.g.revisar(); await quieto();
-        assert.equal(m.wa[0].number, '18135550101'); assert.match(m.wa[0].text, /n8n no funciona/);
+    async 'avisa por n8n; si n8n está caído y hay clave de Evolution, sale directo'() {
+        const m = mundo(); await m.config({ numeros: ['8135550101'], evo_key: 'k' }); await quieto(); m.g.avisar('a', 'a'); await quieto(); assert.equal(m.wa[0].whatsapp, '18135550101');
+        const n = mundo(); await n.config({ numeros: ['8135550101'], evo_key: 'k' }); await quieto(); n.sinN8n = true; n.g.avisar('b', 'b'); await quieto(); assert.equal(n.wa[0].number, '18135550101');
     },
     async 'el sistema estuvo apagado: al volver dice cuánto y por qué'() {
         const m = mundo(); await m.config({ numeros: ['8135550101'] }); await quieto(); T += 3 * 36e5;

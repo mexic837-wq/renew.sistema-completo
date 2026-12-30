@@ -1,9 +1,8 @@
-// Vigilante del sistema: revisa Supabase, n8n, WhatsApp y el servidor; enciende lo que esté apagado; avisa por WhatsApp y
-// guarda el historial de errores con su causa.
+// Vigilante del sistema: revisa Supabase, n8n, WhatsApp y el servidor, avisa por WhatsApp y guarda el historial de errores
+// con su causa. SOLO MIRA Y AVISA: no enciende, no reinicia y no cambia nada.
 //   - Revisión rápida cada 5 minutos, errores de los flujos de n8n cada minuto y auditoría completa a las 8:00 y 20:00 (Florida).
 //   - Todo se guarda en archivos del servidor, no en Supabase: tiene que funcionar justo cuando Supabase está caído.
-//   - Solo ENCIENDE contenedores que ya existen o reinicia los que no responden. Nunca borra, recrea ni actualiza nada,
-//     y nunca reinicia la base de datos si está encendida (podría cortar un guardado): en ese caso avisa.
+//   - Los avisos salen por n8n (n8n/vigilante.json). Si n8n está caído, salen directo por Evolution si está su clave.
 // La segunda vigilancia, por si se apaga el servidor entero, es .github/workflows/guardian.yml.
 const fs = require('fs'), os = require('os'), path = require('path'), tls = require('tls'), crypto = require('crypto');
 const { execFile } = require('child_process');
@@ -13,14 +12,11 @@ const ZONA = 'America/New_York';
 const DIAS_HISTORIAL = 60;
 const REPETIR_AVISO = 6 * HORA;     // el mismo error no se vuelve a avisar antes de esto
 const MAX_AVISOS_HORA = 12;
-const FALLOS_PARA_ACTUAR = 2;       // revisiones seguidas con fallo antes de avisar y reparar
-const ESPERA_REINICIO = 30 * MIN;   // entre reinicios del mismo contenedor
-const BASE = 'supabase-db';
-// En este orden se encienden: la base primero
-const CONTENEDORES = [BASE, 'supabase-rest', 'supabase-storage', 'supabase-gateway', 'supabase-meta', 'supabase-studio', 'n8n-app'];
+const FALLOS_PARA_AVISAR = 2;       // revisiones seguidas con fallo antes de avisar
+const CONTENEDORES = ['supabase-db', 'supabase-rest', 'supabase-storage', 'supabase-gateway', 'supabase-meta', 'supabase-studio', 'n8n-app'];
 const NOMBRES = { supabase: 'Supabase (base de datos)', archivos: 'Supabase (archivos)', n8n: 'n8n', whatsapp: 'WhatsApp', disco: 'Disco del servidor', memoria: 'Memoria del servidor', contenedores: 'Contenedores' };
-// Qué contenedores reiniciar cuando están encendidos pero el servicio no responde. La base nunca.
-const REINICIAR = { supabase: ['supabase-rest', 'supabase-gateway'], archivos: ['supabase-storage'], n8n: ['n8n-app'] };
+// Únicas cuentas que ven la sección (Jesús y Miguel). Es la huella SHA-256 del correo: el código no lleva el correo escrito.
+const CUENTAS = ['47771f7d42e1483c6cd60a5266e8af05c3bac815dc1c44730e850c936f06b16b', '483eb29f3dd188d1d93f1f59363ab7849a1355203e094b5f22326ed0cebd6af6'];
 const TABLAS = ['usuarios', 'clientes_maestro', 'proyectos_dinamicos', 'respuestas_dinamicas', 'admin_fases', 'admin_campos_formulario', 'admin_pipelines',
     'recibos_pagos', 'tareas', 'servicios_mantenimiento', 'referidos', 'referidores', 'solicitudes_firma', 'call_center_prospectos', 'calendario_eventos'];
 
@@ -35,7 +31,7 @@ const limpiar = (t) => String(t ?? '')
     .replace(/\s+/g, ' ').trim().slice(0, 600);
 
 const REGLAS = [
-    [/ECONNREFUSED|connection refused/i, 'El servicio está apagado o no acepta conexiones.', 'El vigilante intenta encenderlo. Si sigue, revisa el servidor.'],
+    [/ECONNREFUSED|connection refused/i, 'El servicio está apagado o no acepta conexiones.', 'Hay que encenderlo en el servidor.'],
     [/ENOTFOUND|EAI_AGAIN|getaddrinfo/i, 'No se encontró la dirección del servicio en internet.', 'Revisa el dominio y la conexión del servidor.'],
     [/ENOSPC|no space left/i, 'El disco del servidor está lleno.', 'Libera espacio en el servidor cuanto antes: con el disco lleno la base de datos se apaga.'],
     [/out of memory|OOM|heap/i, 'El servidor se quedó sin memoria.', 'Revisa qué consume memoria o amplía el plan del servidor.'],
@@ -135,16 +131,16 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
     }
 
     // ── WhatsApp a los números de guardia ──
+    const destinos = () => (config.numeros.length ? config.numeros : estado.telefonos || []).map(numeroWa).filter(Boolean);
     async function mandar(texto) {
-        const numeros = config.numeros.map(numeroWa).filter(Boolean);
+        const numeros = destinos();
         if (!numeros.length) return false;
-        if (claveEvo()) { // directo: funciona aunque n8n esté caído
-            const r = await Promise.allSettled(numeros.map(number => traer(`${EVO}/message/sendText/${encodeURIComponent(INST)}`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json', apikey: claveEvo() }, body: JSON.stringify({ number, text: texto }),
-            }, 20000).then(x => { if (!x.ok) throw new Error(`Evolution respondió ${x.status}`); })));
-            if (r.some(x => x.status === 'fulfilled')) return true;
-        }
-        try { return !!(await enviarPorN8n('vigilante', numeros.map(whatsapp => ({ nombre: 'Guardia', whatsapp, texto })))); } catch (e) { return false; }
+        try { if (await enviarPorN8n('vigilante', numeros.map(whatsapp => ({ nombre: 'Guardia', whatsapp, texto })))) return true; } catch (e) { /* n8n caído: se intenta directo */ }
+        if (!claveEvo()) return false;
+        const r = await Promise.allSettled(numeros.map(number => traer(`${EVO}/message/sendText/${encodeURIComponent(INST)}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', apikey: claveEvo() }, body: JSON.stringify({ number, text: texto }),
+        }, 20000).then(x => { if (!x.ok) throw new Error(`Evolution respondió ${x.status}`); })));
+        return r.some(x => x.status === 'fulfilled');
     }
     async function vaciarCola() {
         while (estado.cola.length) {
@@ -188,29 +184,6 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
             return `se detuvo el ${fechaFlorida(cuando)} con código ${cod}`;
         } catch (e) { return 'no se pudo saber por qué'; }
     }
-    const baseLista = async () => {
-        for (let i = 0; i < 30; i++) {
-            try { await correr('docker', ['exec', BASE, 'pg_isready', '-U', 'postgres'], 10000); return true; } catch (e) { await new Promise(ok => setTimeout(ok, 2000)); }
-        }
-        return false;
-    };
-    /** Enciende los apagados. Devuelve lo que hizo. */
-    async function encender(lista) {
-        const hecho = [];
-        for (const c of lista.filter(x => !x.encendido)) {
-            const motivo = await porQueSeApago(c.nombre);
-            try {
-                await correr('docker', ['start', c.nombre]);
-                if (c.nombre === BASE && !(await baseLista())) throw new Error('la base de datos no terminó de arrancar');
-                hecho.push({ nombre: c.nombre, ok: true, motivo });
-            } catch (e) {
-                hecho.push({ nombre: c.nombre, ok: false, motivo, error: e.message });
-                if (c.nombre === BASE) break; // sin base, lo demás no sirve
-            }
-        }
-        return hecho;
-    }
-
     // ── Revisiones: cada una lanza error si algo está mal, o devuelve un texto corto ──
     const REVISIONES = {
         async supabase() {
@@ -250,14 +223,20 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
         },
     };
 
-    async function reparar(clave) {
-        const out = [];
-        for (const nombre of REINICIAR[clave] || []) {
-            if (ahora() - (estado.reinicios[nombre] || 0) < ESPERA_REINICIO) continue;
-            estado.reinicios[nombre] = ahora();
-            try { await correr('docker', ['restart', nombre], 90000); out.push(`Se reinició ${nombre}.`); } catch (e) { out.push(`No se pudo reiniciar ${nombre}: ${limpiar(e.message)}`); }
-        }
-        return out.join(' ');
+    // Mientras no se escriban otros números, los avisos van al teléfono de las dos cuentas
+    const deGuardia = (correo) => CUENTAS.includes(crypto.createHash('sha256').update(String(correo || '').trim().toLowerCase()).digest('hex'));
+    // Cada quien puede cambiar el correo de su perfil: si dos usuarios tienen el mismo, no vale para ninguno
+    async function cuentas() {
+        const { data, error } = await supabase.from('usuarios').select('id, email, telefono').limit(5000);
+        if (error) throw new Error(error.message);
+        const suyas = (data || []).filter(u => deGuardia(u.email)), clave = (u) => String(u.email).trim().toLowerCase();
+        return suyas.map(u => ({ ...u, repetida: suyas.filter(x => clave(x) === clave(u)).length > 1 }));
+    }
+    async function leerTelefonos() {
+        try {
+            const t = (await cuentas()).filter(u => !u.repetida).map(u => numeroWa(u.telefono)).filter(Boolean);
+            if (t.length) estado.telefonos = [...new Set(t)];
+        } catch (e) { /* se usan los últimos leídos */ }
     }
 
     let revisando = null;
@@ -274,26 +253,28 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
         }
         estado.latido = ahora(); guardar();
 
-        // 1. Encender lo apagado, sin esperar a que falle dos veces
-        let arreglos = [];
+        // 1. Contenedores apagados (solo se miran)
         try {
-            const lista = await contenedores();
-            estado.contenedores = lista; estado.docker = true;
-            if (lista.some(c => !c.encendido)) {
-                arreglos = await encender(lista);
-                for (const a of arreglos) {
-                    const r = registrar({ origen: 'contenedores', nivel: a.ok ? 'aviso' : 'error', titulo: a.ok ? `${a.nombre} estaba apagado y se encendió` : `${a.nombre} está apagado y no enciende`,
-                        detalle: a.ok ? '' : `${a.error} (se apagó: ${a.motivo})`, ...(a.ok ? { causa: `Motivo: ${a.motivo}`, hacer: 'No hay que hacer nada.' } : {}) });
-                    if (!a.ok) avisar(mensaje(`URGENTE: ${a.nombre} no enciende`, r), r.h);
+            const lista = await contenedores(), antes = estado.contenedores || [];
+            for (const c of lista) {
+                const previo = antes.find(x => x.nombre === c.nombre);
+                if (!c.encendido) {
+                    c.desde = previo?.desde || ahora();
+                    if (previo?.desde) continue; // ya se avisó
+                    const r = registrar({ origen: 'contenedores', titulo: `${c.nombre} está apagado`, detalle: c.detalle, causa: `Motivo: ${await porQueSeApago(c.nombre)}`,
+                        hacer: 'Enciéndelo desde GitHub: Actions > Encender Supabase > Run workflow.' });
+                    avisar(mensaje(`ALERTA: ${c.nombre} está apagado`, r), 'apagado-' + c.nombre);
+                } else if (previo?.desde) {
+                    const r = registrar({ origen: 'contenedores', nivel: 'ok', titulo: `${c.nombre} volvió a encender`, detalle: `Estuvo apagado ${duracion(ahora() - previo.desde)}.` });
+                    delete estado.avisados['apagado-' + c.nombre];
+                    avisar(`*${r.titulo}*\n\n${r.detalle}`);
                 }
-                const bien = arreglos.filter(a => a.ok);
-                if (bien.length) avisar([`*Se encendió lo que estaba apagado*`, '', ...bien.map(a => `• ${a.nombre}`), '', `*Motivo:* ${bien[0].motivo}`, `*Hora:* ${fechaFlorida(ahora())} (Florida)`].join('\n'), 'encendido' + bien.map(a => a.nombre).join());
-                estado.contenedores = await contenedores();
             }
-        } catch (e) { estado.docker = false; estado.dockerError = limpiar(e.message); } // sin permiso sobre Docker solo se avisa
-        if (arreglos.length) await new Promise(ok => setTimeout(ok, arrancar ? 8000 : 0));
+            estado.contenedores = lista; estado.docker = true;
+        } catch (e) { estado.docker = false; } // sin permiso para ver Docker: se sigue con lo demás
 
         // 2. Preguntar a cada servicio
+        await leerTelefonos();
         const res = await Promise.all(Object.entries(REVISIONES).map(async ([k, f]) => { try { return [k, await f(), null]; } catch (e) { return [k, null, e]; } }));
         for (const [k, texto, error] of res) {
             const s = estado.servicios[k] || (estado.servicios[k] = { fallos: 0 });
@@ -307,12 +288,10 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
                 continue;
             }
             s.fallos++; s.ok = false; s.texto = limpiar(error.message); s.desde = s.desde || ahora();
-            if (s.fallos < FALLOS_PARA_ACTUAR) continue;
-            const encendida = estado.contenedores?.find(c => c.nombre === BASE)?.encendido !== false;
-            const hecho = estado.docker && encendida ? await reparar(k) : '';
-            if (!s.caido || hecho) {
-                const r = registrar({ origen: k, titulo: `${NOMBRES[k]} no funciona`, detalle: `${s.texto}${hecho ? ' ' + hecho : ''}` });
-                if (!s.caido) avisar(mensaje(`ALERTA: ${NOMBRES[k]} no funciona`, r), 'caido-' + k + s.desde);
+            if (s.fallos < FALLOS_PARA_AVISAR) continue;
+            if (!s.caido) {
+                const r = registrar({ origen: k, titulo: `${NOMBRES[k]} no funciona`, detalle: s.texto });
+                avisar(mensaje(`ALERTA: ${NOMBRES[k]} no funciona`, r), 'caido-' + k + s.desde);
             }
             s.caido = true;
         }
@@ -396,7 +375,7 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
         await revisar(); await revisarFlujos();
         for (const [k, s] of Object.entries(estado.servicios)) punto(s.ok, `${NOMBRES[k]}: ${s.texto}`);
         if (estado.docker) { const m = (estado.contenedores || []).filter(c => !c.encendido); punto(!m.length, m.length ? `Apagados: ${m.map(c => c.nombre).join(', ')}` : `Contenedores: ${(estado.contenedores || []).length} encendidos`); }
-        else punto(null, 'Contenedores: el vigilante no tiene permiso para verlos, no puede encenderlos');
+        else punto(null, 'Contenedores: el vigilante no tiene permiso para verlos');
 
         // Tablas: que respondan y que no se hayan vaciado
         const conteos = {}, malas = [];
@@ -460,9 +439,18 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
             enlace: b.workflow?.id && id ? `${N8N}/workflow/${encodeURIComponent(b.workflow.id)}/executions/${id}` : '' });
         res.json({ ok: true });
     });
-    const admin = requiereSesion({ soloAdmin: true });
-    const publica = () => ({ numeros: config.numeros, n8n_key: !!claveN8n(), evo_key: !!claveEvo() });
-    app.get('/api/guardian', admin, (req, res) => {
+    // La sección es solo para las dos cuentas, sin importar el rol
+    const soloGuardia = [requiereSesion(), async (req, res, next) => {
+        try {
+            const yo = (await cuentas()).find(u => String(u.id) === String(req.usuario.id));
+            if (!yo) return res.status(403).json({ error: 'Esta sección no está disponible para tu cuenta' });
+            if (yo.repetida) return res.status(403).json({ error: 'Hay dos usuarios con tu mismo correo. Corrige el otro en Equipo para poder entrar.' });
+            next();
+        } catch (e) { res.status(500).json({ error: 'No se pudo comprobar tu cuenta' }); }
+    }];
+    app.get('/api/guardian/acceso', ...soloGuardia, (req, res) => res.json({ ok: true }));
+    const publica = () => ({ numeros: destinos(), deCuentas: !config.numeros.length, n8n_key: !!claveN8n(), evo_key: !!claveEvo() });
+    app.get('/api/guardian', ...soloGuardia, (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.json({
             servicios: Object.entries(NOMBRES).filter(([k]) => estado.servicios[k]).map(([k, nombre]) => ({ clave: k, nombre, ...estado.servicios[k] })),
@@ -470,7 +458,7 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
             auditoria: estado.auditoria, porEnviar: estado.cola.length, config: publica(), historial: historial.slice(-300).reverse().map(({ h, ...x }) => x),
         });
     });
-    app.put('/api/guardian/config', admin, async (req, res) => {
+    app.put('/api/guardian/config', ...soloGuardia, async (req, res) => {
         const b = req.body || {}, nueva = { ...config };
         if ('numeros' in b) {
             const n = (Array.isArray(b.numeros) ? b.numeros : []).map(x => String(x || '').trim()).filter(Boolean);
@@ -487,11 +475,11 @@ function iniciarGuardian({ app, supabase, cron, requiereSesion, tokenAgente, env
         revisar().then(revisarFlujos).then(revisarActivos).catch(() => {});
         res.json({ ok: true, config: publica() });
     });
-    app.post('/api/guardian/revisar', admin, async (req, res) => {
+    app.post('/api/guardian/revisar', ...soloGuardia, async (req, res) => {
         try { res.json({ ok: true, auditoria: await auditar({ manual: true }) }); } catch (e) { consola.error('[GUARDIAN] revisar:', e.message); res.status(500).json({ error: 'No se pudo completar la revisión' }); }
     });
-    app.post('/api/guardian/probar', admin, async (req, res) => {
-        if (!config.numeros.length) return res.status(400).json({ error: 'Primero guarda los números de WhatsApp' });
+    app.post('/api/guardian/probar', ...soloGuardia, async (req, res) => {
+        if (!destinos().length) return res.status(400).json({ error: 'Primero guarda los números de WhatsApp' });
         const ok = await mandar(`*Prueba del vigilante de Renew*\n\nSi lees esto, los avisos de errores llegan a este número.\n*Hora:* ${fechaFlorida(ahora())} (Florida)`);
         res.status(ok ? 200 : 502).json(ok ? { ok } : { error: 'No se pudo enviar el WhatsApp' });
     });

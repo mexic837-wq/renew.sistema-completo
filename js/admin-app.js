@@ -887,8 +887,11 @@ const updateAdminNavLabels = () => {
     */
 
     if (!/\b(admin|administrador|ceo)\b/.test(rol)) {
-        document.querySelectorAll('#admin-nav a[data-view="referidos"], #admin-nav a[data-view="salud"]').forEach(el => { el.style.display = 'none'; });
+        document.querySelectorAll('#admin-nav a[data-view="referidos"]').forEach(el => { el.style.display = 'none'; });
     }
+
+    // Salud del sistema: el servidor decide qué cuentas la ven
+    fetch('/api/guardian/acceso').then(r => { if (r.ok) document.querySelectorAll('#admin-nav a[data-view="salud"]').forEach(el => { el.style.display = ''; }); }).catch(() => {});
 
     if (CHATS_AGENTE_DESACTIVADO) {
         document.querySelectorAll('#admin-nav a[data-view="chats-agente"]').forEach(el => { el.style.display = 'none'; });
