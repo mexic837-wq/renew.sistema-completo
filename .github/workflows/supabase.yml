@@ -1,14 +1,10 @@
 name: Encender Supabase
 
 # Enciende los contenedores de Supabase y n8n que ya existen en el VPS.
+# Se usa a mano: GitHub > Actions > Encender Supabase > Run workflow.
 # No borra, no vuelve a crear y no actualiza nada.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/supabase.yml
 
 jobs:
   encender:
