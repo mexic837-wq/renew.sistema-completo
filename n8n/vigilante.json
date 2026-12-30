@@ -1,0 +1,209 @@
+{
+  "name": "Renew - Vigilante (errores y avisos)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d6000000-0000-4000-8000-000000000001",
+      "name": "Falló un flujo",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://renewgroup.site/api/guardian/n8n-error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-agente-token",
+              "value": "PEGA_AQUI_EL_AGENTE_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "d6000000-0000-4000-8000-000000000002",
+      "name": "Avisar al vigilante",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// El servidor de Renew no contestó: se avisa directo a los números de guardia\nconst NUMEROS = ['PEGA_AQUI_NUMERO_1', 'PEGA_AQUI_NUMERO_2'];\nconst e = $('Falló un flujo').first().json;\nconst texto = [`*Error en n8n: ${e.workflow?.name || 'flujo sin nombre'}*`, '', `*Paso:* ${e.execution?.lastNodeExecuted || 'no indicado'}`, `*Qué pasó:* ${String(e.execution?.error?.message || e.trigger?.error?.message || 'sin detalle').slice(0, 350)}`, '', 'Además, el servidor de Renew no respondió: revísalo.', e.execution?.url || ''].join('\\n');\nreturn NUMEROS.map((n) => String(n).replace(/\\D/g, '')).filter((n) => n.length >= 11).map((whatsapp) => ({ json: { whatsapp, texto } }));"
+      },
+      "id": "d6000000-0000-4000-8000-000000000003",
+      "name": "Si el servidor no responde",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.whatsapp, text: $json.texto }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "d6000000-0000-4000-8000-000000000004",
+      "name": "WhatsApp directo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vigilante",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "d6000000-0000-4000-8000-000000000005",
+      "name": "Aviso del vigilante",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        320
+      ],
+      "webhookId": "vigilante"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Un mensaje por número (el servidor ya los manda redactados)\nconst mensajes = $input.first().json.body.mensajes || [];\nreturn mensajes.filter((m) => m.whatsapp && m.texto).map((m) => ({ json: m }));"
+      },
+      "id": "d6000000-0000-4000-8000-000000000006",
+      "name": "Separar por número",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://evolutionapi.renewgroup.site/message/sendText/RenewIA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "PEGA_AQUI_EL_APIKEY_DE_RENEWIA"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $json.whatsapp, text: $json.texto }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "d6000000-0000-4000-8000-000000000007",
+      "name": "WhatsApp a la guardia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "Falló un flujo": {
+      "main": [
+        [
+          {
+            "node": "Avisar al vigilante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avisar al vigilante": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Si el servidor no responde",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Si el servidor no responde": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp directo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aviso del vigilante": {
+      "main": [
+        [
+          {
+            "node": "Separar por número",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar por número": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp a la guardia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

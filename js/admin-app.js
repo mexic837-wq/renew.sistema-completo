@@ -887,7 +887,7 @@ const updateAdminNavLabels = () => {
     */
 
     if (!/\b(admin|administrador|ceo)\b/.test(rol)) {
-        document.querySelectorAll('#admin-nav a[data-view="referidos"]').forEach(el => { el.style.display = 'none'; });
+        document.querySelectorAll('#admin-nav a[data-view="referidos"], #admin-nav a[data-view="salud"]').forEach(el => { el.style.display = 'none'; });
     }
 
     if (CHATS_AGENTE_DESACTIVADO) {
@@ -3281,6 +3281,7 @@ window.renderView = async function renderView() {
       'proveedores': 'Operaciones',
       'inventario': 'Operaciones',
       'roles': 'Sistema',
+      'salud': 'Sistema',
       'constructor': 'Sistema',
       'lista-precios': 'Sistema',
       'calendario': 'Comercial',
@@ -3860,6 +3861,12 @@ window.renderView = async function renderView() {
     setGlobalButton(false, '');
     const mRef = await import('./admin-referidos.js?v=7');
     await mRef.renderReferidosAdmin(UI.canvas);
+  } else if (state.activeView === 'salud') {
+    if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-heart-pulse text-tealAccent"></i> Salud del sistema';
+    if (UI.viewDesc) UI.viewDesc.textContent = 'Supabase, n8n, WhatsApp y el servidor: cómo están y qué ha fallado.';
+    setGlobalButton(false, '');
+    const mSalud = await import('./admin-salud.js?v=1');
+    await mSalud.renderSalud(UI.canvas);
   } else if (state.activeView === 'mapa-admin') {
     if (UI.viewTitle) UI.viewTitle.innerHTML = '<i class="fa-solid fa-map-location-dot text-tealAccent"></i> Mapa Clientes';
     if (UI.viewDesc) UI.viewDesc.textContent = 'Ubicaci\u00f3n global de todos los clientes en Renew OS.';

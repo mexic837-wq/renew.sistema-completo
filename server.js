@@ -29,6 +29,7 @@ const { montarRecibosWhatsapp } = require('./recibos-whatsapp.js');
 const { montarRecordatoriosFases } = require('./fases-recordatorios.js');
 const { iniciarCreditos } = require('./creditos-protegidos.js');
 const { iniciarReferidos, direccionPagina } = require('./referidos.js');
+const { iniciarGuardian } = require('./guardian.js');
 
 // Lista de precios, catálogo e inventario = Excel: se sincroniza al arrancar el servidor y cada hora
 cron.schedule('0 * * * *', () => syncPreciosFromSheets(supabase));
@@ -7473,6 +7474,18 @@ const referidos = iniciarReferidos({
     authSecret: AUTH_SECRET, publicBaseUrl: PUBLIC_BASE_URL, grupoAdmin: TAR_GRUPO_ADMIN,
     asignacion: (vendedor, usuario) => conAsignacion({}, vendedor, usuario),
     enviarWhatsApp: enviarPorReferidos,
+});
+
+// ── Vigilante: revisa Supabase, n8n y WhatsApp, enciende lo apagado y avisa (guardian.js) ──
+iniciarGuardian({
+    app, supabase, cron, requiereSesion, tokenAgente: process.env.AGENTE_TOKEN, supabaseUrl: SUPABASE_URL,
+    // Flujo n8n/vigilante.json: confirma que el WhatsApp salió. Mientras no esté importado, se usa el de referidos.
+    enviarPorN8n: async (evento, mensajes) => {
+        const r = await fetch(process.env.GUARDIAN_WEBHOOK_URL || 'https://n8n.renewgroup.site/webhook/vigilante', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ evento, mensajes }), signal: AbortSignal.timeout(45000),
+        });
+        return r.status === 404 ? enviarPorReferidos(evento, mensajes) : r.ok;
+    },
 });
 
 app.listen(port, '0.0.0.0', () => {
