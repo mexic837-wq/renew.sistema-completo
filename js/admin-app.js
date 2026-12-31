@@ -10713,8 +10713,8 @@ async function renderListaPreciosAdmin() {
   const allProducts = (await getListaPrecios()).filter(p => p.es_activo !== false);
   
   const currentUsr = JSON.parse(localStorage.getItem('rs_user') || '{}');
-  const rolName = window.getUserRoles(currentUsr).join(" ").toLowerCase();
-  const isAdminPriceList = ['admin', 'administrador', 'ceo', 'desarrollador'].includes(rolName);
+  // Revisa rol por rol: una cuenta puede tener varios (ej. "CEO, Admin")
+  const isAdminPriceList = window.esAccesoTotal(currentUsr);
   const isRestrictedManager = !isAdminPriceList;
 
   let rankLabels = {
