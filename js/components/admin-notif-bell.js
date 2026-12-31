@@ -53,7 +53,7 @@ export function gatherAdminNotifications(db, user) {
     const notifs = [];
     const readIds = getReadIds();
     const archivedIds = getArchivedIds();
-    const isAdminUser = ['admin', 'administrador', 'ceo'].includes((user.rol || '').toLowerCase());
+    const isAdminUser = window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo'].includes(r));
 
     // ── 1. Eventos de Calendario ──────────────────────────────────
     const eventos = db.calendario_eventos || [];

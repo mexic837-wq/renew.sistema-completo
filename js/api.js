@@ -24,6 +24,11 @@ export function getCurrentUser() {
       });
     user.permisos = { ...(user.permisos || {}), ...merged };
   }
+  // Admin y CEO: todos los módulos de la app, sin importar las casillas de Roles y Permisos
+  if (window.esAccesoTotal(user)) {
+    user.permisos = { ...(user.permisos || {}) };
+    MODULOS_APP.forEach(m => { user.permisos[m] = true; });
+  }
   return user;
 }
 // Roles para mostrar: "Admin, Técnico" (sin corchetes ni comillas)
@@ -62,6 +67,8 @@ window.getUserRoles = function(user) {
 // ── Accesos manuales (casillas del usuario en Renew OS) ──
 // Catálogo y Partners: solo con su casilla (Admin/CEO siempre).
 // Lista de Precios: con su casilla; mientras no exista la columna ver_lista_precios, sigue la regla anterior (tener rango).
+const MODULOS_APP = ['app_clientes', 'app_callcenter', 'app_inventario', 'app_mapa', 'app_calendario', 'app_pagos', 'app_ranking', 'app_adelantos',
+  'app_servicios', 'app_tareas', 'app_referidos', 'app_precios', 'app_plantillas', 'app_calc', 'app_partners', 'app_os'];
 const ROLES_ACCESO_TOTAL = ['admin', 'administrador', 'administrator', 'ceo', 'desarrollador', 'desenvolvedor'];
 const marcado = (v) => v === true || v === 'true';
 window.esAccesoTotal = function(user) {
@@ -83,8 +90,8 @@ window.puedeVerPartners = function(user) {
 };
 window.puedeVerListaPrecios = function(user) {
   if (!user) return false;
-  if (user.permisos && 'app_precios' in user.permisos) return !!user.permisos.app_precios;
   if (window.esAccesoTotal(user)) return true;
+  if (user.permisos && 'app_precios' in user.permisos) return !!user.permisos.app_precios;
   if ('ver_lista_precios' in user) return marcado(user.ver_lista_precios);
   return !!user.rango && user.rango !== 'no_aplica';
 };

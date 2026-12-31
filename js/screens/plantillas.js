@@ -8,7 +8,7 @@ import { encabezado } from '../components/encabezado.js';
 
 export function renderPlantillas() {
     const user = getCurrentUser();
-    const isAdmin = user && window.getUserRoles(user).some(r => ['admin', 'ceo', 'ceo-renew', 'supervisión', 'supervision'].includes(r));
+    const isAdmin = user && window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'ceo-renew', 'supervisión', 'supervision'].includes(r));
     const screen = document.getElementById('screen-plantillas');
     if (!screen) return;
 

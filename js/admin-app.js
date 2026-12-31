@@ -627,7 +627,7 @@ async function init() {
       // Deep Linking Logic
       if (hash && hash.startsWith('#crmDetail?id=')) {
           const allowedRoles = ['Admin', 'admin', 'CEO', 'CEO-RENEW', 'Supervisión'];
-          if (allowedRoles.includes(window.getUserRoles(user).join(", "))) {
+          if (window.esAccesoTotal(user) || allowedRoles.includes(window.getUserRoles(user).join(", "))) {
               const qs = hash.split('?')[1];
               const params = new URLSearchParams(qs);
               const clientId = params.get('id');
@@ -897,7 +897,7 @@ const updateAdminNavLabels = () => {
         document.querySelectorAll('#admin-nav a[data-view="chats-agente"]').forEach(el => { el.style.display = 'none'; });
     }
 
-    if (!['admin', 'administrador', 'ceo'].includes(rol)) {
+    if (!window.getUserRoles(usr).some(r => ['admin', 'administrador', 'ceo'].includes(r))) {
         document.querySelectorAll('#admin-nav a[data-view="callcenter"], #admin-nav a[data-view="call_center"], #admin-nav a[data-view="call-center"], #admin-nav a[data-view="chats-agente"]').forEach(el => {
             el.style.display = 'none';
         });
@@ -6163,10 +6163,9 @@ window.mostrarDetalleEventoCalendario = async function(event) {
         if (btnEliminar) {
             const u = getCurrentUser();
             if (u) {
-                const r1 = window.getUserRoles(u).join(" ").toLowerCase().trim();
                 const r2 = (u.rango || '').toLowerCase().trim();
                 const allowedRoles = ['admin', 'administrador', 'ceo', 'ceo-renew', 'súper admin', 'gerente'];
-                if (allowedRoles.includes(r1) || allowedRoles.includes(r2)) {
+                if (window.getUserRoles(u).some(r => allowedRoles.includes(r)) || allowedRoles.includes(r2)) {
                     btnEliminar.classList.remove('hidden');
                 } else {
                     btnEliminar.classList.add('hidden');
@@ -8093,7 +8092,7 @@ function renderDiscussionHTML(discusion, pipelineColor, projectId = null) {
         
         const currentUser = getCurrentUser();
         const isMe = currentUser?.id === c.user_id;
-        const isAdminOrCEO = ['admin', 'administrador', 'ceo', 'desarrollador', 'supervisión'].includes(window.getUserRoles(currentUser).join(" ").toLowerCase());
+        const isAdminOrCEO = window.esAccesoTotal(currentUser) || window.getUserRoles(currentUser).join(" ").toLowerCase() === 'supervisión';
         const initials = ((c.user || '?')[0]).toUpperCase();
         const time = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         
@@ -8149,7 +8148,7 @@ function openKanbanDrawer(projectId, targetPhaseId = null) {
   const respuestas = (db.Respuestas_Dinamicas || []).filter(r => r.proyecto_id === p.id);
 
   const currentUser = getCurrentUser();
-  const isAdmin = ['admin','administrador','ceo','desarrollador'].includes(window.getUserRoles(currentUser).join(" ").toLowerCase());
+  const isAdmin = window.esAccesoTotal(currentUser);
   const isResponsable = currentUser?.id === p.responsable_id || currentUser?.id === p.asignado_a || (Array.isArray(p.colaboradores) && p.colaboradores.some(c => c.id === currentUser?.id));
   const canManageObservers = isAdmin || isResponsable;
   
@@ -12022,13 +12021,14 @@ window.deleteAdminRole = async function(roleId) {
 let cliChatMentionList = [];
 let cliChatSelectedMentions = [];
 
+const esAdminOCeo = (u) => window.getUserRoles(u).some(r => ['admin', 'administrador', 'ceo'].includes(r));
+
 async function initClientChat(cli) {
     const user = getCurrentUser();
     if (!user) return;
     
-    const role = window.getUserRoles(user).join(", ") || '';
-    const isAdminOrCEO = ['admin', 'administrador', 'ceo'].includes(role.toLowerCase());
-    const isCEO = role.toLowerCase() === 'ceo';
+    const isAdminOrCEO = esAdminOCeo(user);
+    const isCEO = isAdminOrCEO; // Admin y CEO tienen el mismo acceso
     const isAllowedManager = Array.isArray(cli.chat_managers) && cli.chat_managers.includes(user.id);
     
     const tabBtn = document.getElementById('cli-tab-btn-chat');
@@ -12079,8 +12079,8 @@ window.editCliChatMsg = async (msgId, clientId, content) => {
             const db = getDB();
             const cli = (db.Clientes_Maestro || []).find(c => c.id === clientId);
             const messages = await getInternalMessages(clientId);
-            const isAdminOrCEO = ['admin', 'administrador', 'ceo', 'desarrollador', 'supervisión'].includes(window.getUserRoles(user).join(" ").toLowerCase());
-            renderClientChat(cli, messages, user, window.getUserRoles(user).join(" ").toLowerCase()==='ceo', isAdminOrCEO, isAdminOrCEO);
+            const isAdminOrCEO = window.esAccesoTotal(user) || window.getUserRoles(user).join(" ").toLowerCase() === 'supervisión';
+            renderClientChat(cli, messages, user, esAdminOCeo(user), isAdminOrCEO, isAdminOrCEO);
         } catch (e) {
             console.error(e);
             showToast('Error al editar', 'error');
@@ -12098,8 +12098,8 @@ window.deleteCliChatMsg = async (msgId, clientId) => {
         const db = getDB();
         const cli = (db.Clientes_Maestro || []).find(c => c.id === clientId);
         const messages = await getInternalMessages(clientId);
-        const isAdminOrCEO = ['admin', 'administrador', 'ceo', 'desarrollador', 'supervisión'].includes(window.getUserRoles(user).join(" ").toLowerCase());
-        renderClientChat(cli, messages, user, window.getUserRoles(user).join(" ").toLowerCase()==='ceo', isAdminOrCEO, isAdminOrCEO);
+        const isAdminOrCEO = window.esAccesoTotal(user) || window.getUserRoles(user).join(" ").toLowerCase() === 'supervisión';
+        renderClientChat(cli, messages, user, esAdminOCeo(user), isAdminOrCEO, isAdminOrCEO);
     } catch (e) {
         console.error(e);
         showToast('Error al eliminar', 'error');
@@ -12160,10 +12160,10 @@ async function renderClientChat(cli, messages, user, isCEO, isAllowedManager, is
     const container = document.getElementById('cli-chat-messages');
     
     // Filter messages for privacy
-    // If you are CEO, you see EVERYTHING.
-    // If you are NOT CEO:
-    //   If message has mentions -> Only sender and tagged people can see it. (Admins cannot see private tagged messages unless tagged).
-    //   If message has NO mentions -> Everyone with access (Admins, allowed managers) can see it.
+    // If you are Admin or CEO, you see EVERYTHING.
+    // Everyone else:
+    //   If message has mentions -> Only sender and tagged people can see it.
+    //   If message has NO mentions -> Everyone with access (allowed managers, Supervisión) can see it.
     
     const visibleMessages = messages.filter(msg => {
         if (isCEO) return true;

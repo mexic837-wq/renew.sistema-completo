@@ -108,7 +108,7 @@ export function renderLogin() {
       }
 
       // Admin Redirection
-      if (window.getUserRoles(user).some(r => ['admin', 'manager'].includes(r))) {
+      if (window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'manager'].includes(r))) {
         window.location.href = 'admin.html';
         return;
       }

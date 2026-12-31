@@ -62,8 +62,8 @@ export function renderInventoryTech(dealId = null) {
   if (!screen) return;
 
   const user = getCurrentUser();
-  const isAdmin = user && window.getUserRoles(user).some(r => ['admin', 'ceo', 'ceo-renew', 'supervisión'].includes(r));
-  const verHistorial = user && window.getUserRoles(user).some(r => ['admin', 'ceo', 'ceo-renew'].includes(r));
+  const isAdmin = user && window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'ceo-renew', 'supervisión'].includes(r));
+  const verHistorial = user && window.getUserRoles(user).some(r => ['admin', 'administrador', 'ceo', 'ceo-renew'].includes(r));
 
   // Cliente por defecto: el del proyecto desde el que se abrió Inventario
   clienteSel = null;
