@@ -14,7 +14,7 @@ let activeTeamSede = null; // clave de sede, 'todas' (admin/CEO) o 'general'
 
 const SEDES_EQUIPO = [
   ['miami', 'Miami'], ['orlando', 'Orlando'], ['dallas', 'Dallas'], ['houston', 'Houston'], ['austin', 'Austin'],
-  ['north_carolina', 'North Carolina'], ['new_york', 'Nueva York'], ['tampa', 'Tampa'], ['venezuela', 'Venezuela'],
+  ['north_carolina', 'North Carolina'], ['new_york', 'Nueva York'], ['pensilvania', 'Pensilvania'], ['tampa', 'Tampa'], ['venezuela', 'Venezuela'],
   ['brasil', 'Brasil'], ['colombia', 'Colombia'], ['remoto', 'Remoto']
 ];
 

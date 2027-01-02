@@ -95,7 +95,8 @@ const INV_SEDES = [
   { id: 'houston', nombre: 'Houston' },
   { id: 'austin', nombre: 'Austin' },
   { id: 'north_carolina', nombre: 'North Carolina' },
-  { id: 'new_york', nombre: 'Nueva York' }
+  { id: 'new_york', nombre: 'Nueva York' },
+  { id: 'pensilvania', nombre: 'Pensilvania' }
 ];
 function sedeTieneEco(sede, eco) {
   return sede === 'orlando' || !eco || eco === 'water';

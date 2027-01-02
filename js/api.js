@@ -1545,7 +1545,7 @@ export function getInventario() {
 // Los productos de Water en inventario son los mismos de la lista de precios
 // (Water_Productos). El stock se toma de inventario_global emparejando por código:
 // "C-A04" en la lista ↔ "C-A04" o "C-A04-ORL" (sufijo de sede) en inventario.
-const SUFIJOS_SEDE = ['orlando', 'miami', 'dallas', 'houston', 'austin', 'north_carolina', 'new_york']
+const SUFIJOS_SEDE = ['orlando', 'miami', 'dallas', 'houston', 'austin', 'north_carolina', 'new_york', 'pensilvania']
   .map(s => s.substring(0, 3).toUpperCase());
 
 function normCodigo(c) {
