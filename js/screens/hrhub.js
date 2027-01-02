@@ -1,4 +1,7 @@
-import { getAdminWorkers, uploadFile, saveAdminWorker, getDB, deleteAdminWorker } from '../api.js';
+// Los trabajadores salen de la misma copia que usa admin-app.js (mismo ?v=): con otra copia,
+// el cambio automático de estatus guardaba datos viejos encima de lo recién editado.
+import { getAdminWorkers, saveAdminWorker, deleteAdminWorker } from '../api.js?v=12';
+import { uploadFile, getDB } from '../api.js';
 
 export async function renderHRHub() {
     const canvas = document.getElementById('main-canvas');
